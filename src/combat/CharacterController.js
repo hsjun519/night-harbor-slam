@@ -3,7 +3,7 @@
 import { clamp, approach, sgn } from '../core/util.js';
 import { mashJ, pressK } from './Mash.js';
 import { BALANCE as B, ATTACKS } from '../data/balance.js';
-import { FINISHERS } from '../data/moves.js';
+import { FINISHERS, MOVES } from '../data/moves.js';
 import { dimsFor, Joints } from '../anim/skeleton.js';
 import { Ragdoll } from '../anim/ragdoll.js';
 import { StateMachine, STATES } from './StateMachine.js';
@@ -13,11 +13,15 @@ import { springboard } from './ComboSystem.js';
 // one hold from the front: K and four directions, plus Q/E/R/F + K. A move list from before keeps its rear moves on
 // Q E R when those are empty (the career fills them itself, as they unlock).
 export const EXTRA_SLOTS = ['q', 'e', 'r', 'fk'];
+export const GRAB_SLOTS = ['n', 'f', 'b', 'u', 'd', ...EXTRA_SLOTS];
 export function frontSlots(mv) {
   if (!mv || !mv.front) return mv;
   const out = Object.assign({}, mv, { front: Object.assign({}, mv.front) }), R = mv.rear || {}, F = out.front;
   if (!mv.career) for (const [s, r] of [['q', 'n'], ['e', 'b'], ['r', 'u']]) if (!F[s] && R[r]) F[s] = R[r];
   return out;
+}
+export function ringOutSlot(front, allowed = () => true) {
+  return GRAB_SLOTS.find(slot => allowed(slot) && MOVES[front?.[slot]]?.tags?.includes('ringout'));
 }
 export function newIntent() { return { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, slot: null }; }
 const BUF_KEYS = ['jump', 'atk', 'grab', 'dodge', 'fin', 'downEdge'];
@@ -25,6 +29,7 @@ const BUF_KEYS = ['jump', 'atk', 'grab', 'dodge', 'fin', 'downEdge'];
 export class Fighter {
   constructor(match, char, o = {}) {
     this.match = match; this.idx = o.idx || 0; this.team = o.team != null ? o.team : this.idx; this.char = char; this.charId = char.id;
+    this.guest = !!o.guest;
     this.name = o.name || char.name; this.look = o.look || char.look; this.ctrl = o.ctrl || 'ai'; this.difficulty = o.difficulty || 'normal';
     this.dims = dimsFor(this.look.build, this.look.scale || 1);
     const s = this.stats = Object.assign({}, char.stats, o.stats || {});
@@ -54,7 +59,7 @@ export class Fighter {
   get exhausted() { return this.hp <= this.maxHp * .22; }
   get grabbable() { return this.alive && this.grabImm <= 0 && !this.link && ((this.st === 'DOWN' && (!this.rag || this.rag.ground)) || this.st === 'STAGGER' || (this.st === 'WHIPPED' && this.whip && this.whip.back)) && this.ground !== false; }
   get finisher() { return FINISHERS[this.finisherId]; }
-  isFoe(o) { return o !== this && o.team !== this.team; }
+  isFoe(o) { return o !== this && !o.guest && !this.guest && o.team !== this.team; }
   // ---- state changes ----
   set(to, opt) { return this.fsm.set(to, opt); }
   onState(from, to, opt) {
@@ -65,6 +70,8 @@ export class Fighter {
     if (to !== 'LADDER' && to !== 'CAGE_CLIMB') this.climb = null;
     if (to !== 'CASE_HANG') this.hang = null;
     if (to !== 'GUARD') this.guardT = 0;
+    if (from === 'FINISHER' && to !== 'FINISHER') this.finPhase = null;
+    if (to !== 'DOWN' && to !== 'GRABBED' && to !== 'PINNED') this.strongDown = false;
     if (this.prop && !keepsProp(to)) this.match.props.drop(this, to);
     this.match.emit('state', { f: this, from, to });
   }
@@ -129,7 +136,8 @@ export class Fighter {
 // ---- shared pieces -------------------------------------------------------------------------------------
 function groundMove(f, I, dt, scale = 1) {
   const run = f.running && Math.abs(I.mx) > .3;
-  const spd = (run ? (f.dash ? B.dash : B.run) : B.walk) * f.stats.spd * scale * (f.boost > 0 ? B.ropeBoost : 1) * (f.exhausted ? .9 : 1);
+  const pace = f.boost > 0 ? B.run * B.ropeBoost : run ? (f.dash ? B.dash : B.run) : B.walk;
+  const spd = pace * f.stats.spd * scale * (f.exhausted ? .9 : 1);
   const want = Math.abs(I.mx) > .3 ? sgn(I.mx) * spd : 0;
   f.vx = approach(f.vx, want, (want ? B.accel : B.decel) * dt);
   if (want && scale > 0) f.face = sgn(want);
@@ -138,9 +146,14 @@ function friction(f, dt, k = 1) { f.vx = approach(f.vx, 0, B.decel * k * dt); }
 function toFall(f) { if (!f.ground && !f.rag && !f.link) { f.set('FALL'); return true; } return false; }
 function recover(f) { f.set(f.ground ? 'IDLE' : 'FALL'); }
 
+export function attackMomentum(f) {
+  if (Math.abs(f.vx) < B.walk * .75) return 1;
+  return f.boost > 0 ? B.moveRopeHit : f.dash ? B.moveDashHit : f.running ? B.moveRunHit : 1;
+}
 export function startAttack(f, def, o = {}) {
+  const boost = def.run ? attackMomentum(f) : def.air && !def.dive ? Math.max(attackMomentum(f), f.jumpBoost || 1) : 1;
   if (!f.set(def.air ? 'AIR_ATTACK' : 'ATTACK')) return false;
-  f.atk = { def, t: 0, hit: new Set(), connected: false, chain: o.chain != null ? o.chain : -1, boost: f.boost > 0 ? 1.25 : 1, done: false };
+  f.atk = { def, t: 0, hit: new Set(), connected: false, chain: o.chain != null ? o.chain : -1, boost, outDive: !!o.outDive, done: false };
   f.match.emit('swing', { f, def });
   return true;
 }
@@ -158,7 +171,7 @@ function chooseAttack(f, I) {
   if (dirHeld) f.face = sgn(I.mx);
   else if (standing && Math.abs(standing.x - f.x) < 62) f.face = sgn(standing.x - f.x) || f.face;
   else if (downed) f.face = sgn(downed.x - f.x) || f.face;
-  if ((f.running || f.boost > 0) && Math.abs(f.vx) > 110 && sgn(f.vx) === f.face) { const d = ATTACKS[f.char.run]; f.vx = f.face * Math.max(Math.abs(f.vx), B.run * f.stats.spd) * (f.boost > 0 ? 1.1 : 1); if (startAttack(f, d)) { if (f.dash) f.atk.boost = Math.max(f.atk.boost, 1.15); if (d.hop) { f.vy = -d.hop; f.ground = false; } } return; }
+  if ((f.running || f.boost > 0) && Math.abs(f.vx) > 110 && sgn(f.vx) === f.face) { const d = ATTACKS[f.char.run]; f.vx = f.face * Math.max(Math.abs(f.vx), B.run * f.stats.spd); if (startAttack(f, d) && d.hop) { f.vy = -d.hop; f.ground = false; } return; }
   if (downed && !(standing && Math.abs(standing.x - f.x) < Math.abs(downed.x - f.x) + 8)) { startAttack(f, ATTACKS[f.char.ground || 'stomp']); f.vx = clamp((downed.x - f.x) * 2.4, -90, 90); return; }
   const n = f.chainT > 0 ? f.chainN : 0;
   const def = ATTACKS[f.chain[Math.min(n, f.chain.length - 1)]];
@@ -179,6 +192,7 @@ function startJump(f, I) {
     const dl = Math.abs(f.x - (ar.ropeL - ar.apron)), dr = Math.abs(f.x - (ar.ropeR + ar.apron));
     if (Math.min(dl, dr) < 46) { beginEnter(f); return; }
   }
+  f.jumpBoost = attackMomentum(f);
   f.vy = -B.jump * Math.sqrt(f.stats.jump) * (f.boost > 0 ? 1.06 : 1); f.ground = false;
   // Vaulting over the top rope is a choice: running at the ropes and jumping, where the rules allow leaving.
   f.vault = false;
@@ -212,7 +226,7 @@ function startDodge(f, I) {
 }
 // S + L: burst out of trouble. Costs finisher gauge and has a long cooldown.
 export function tryBurst(f) {
-  if (f.burstCd > 0 || f.fin < B.burstCost || f.st === 'KO') return false;
+  if (f.burstCd > 0 || f.fin < B.burstCost || f.st === 'KO' || f.strongDown) return false;
   if (f.link && f.link.kind === 'move') return false;
   f.fin -= B.burstCost; f.burstCd = B.burstCd;
   const m = f.match;
@@ -302,7 +316,8 @@ export const CONTROL = {
     }
     if (burstInput(f, I) && tryBurst(f)) { f.clearBuf(); return; }
     friction(f, dt, 1);
-    f.downClock = (f.downClock || 0) + dt * (.75 + .25 * f.stats.down) * (f.match.special ? f.match.special.rally(f) : 1) + mashInput(f) * B.mashDown;
+    f.downClock = (f.downClock || 0) + dt * (.75 + .25 * f.stats.down) * (f.match.special ? f.match.special.rally(f) : 1);
+    if (!f.strongDown) f.downClock += mashInput(f) * B.mashDown;
     if (f.downClock >= f.downTime) standUp(f, 0);
   },
   GET_UP(f, I, dt) {
@@ -495,11 +510,11 @@ function diveOut(f, I, out) {
   const T = .82;
   f.vault = true;
   f.vy = -270; f.vx = out * clamp(dx / T * (Math.abs(I.mx) > .3 && sgn(I.mx) === out ? 1.1 : 1), 90, 340); f.ground = false;
-  if (startAttack(f, d)) { m.addHype(6); m.emit('dive', { f, out: true }); }
+  if (startAttack(f, d, { outDive: true })) { m.addHype(6); m.emit('dive', { f, out: true }); }
 }
 function landAttack(f, a) {
   const d = a.def, ok = a.connected;
-  f.match.emit('landAttack', { f, def: d, ok });
+  f.match.emit('landAttack', { f, def: d, ok, landed: a.hitVictim || null });
   if (d.quake && !ok) { for (const o of f.match.fighters) if (f.isFoe(o) && o.alive && o.ground && Math.abs(o.x - f.x) < d.quake * .5 && STATES[o.st].hit && o.inv <= 0 && !o.link) f.match.combat.stunOnly(o, 8, f); }
   f.hs = d.recover * (ok ? .62 : d.dive ? 1.5 : 1.1);
   const lie = d.fallBack ? 'downSup' : d.fallFront ? 'downProne' : d.fallSit ? 'sit' : null;

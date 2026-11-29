@@ -288,7 +288,7 @@ try {
   // helpers for the town events
   const throughDoor = async (label) => { r = await walk(r.x < 700 ? 'KeyD' : 'KeyA', q => q.prompt && q.prompt.includes(label), 3000); await tap('KeyF'); await step(50); return st(); };
   const aiPlays = async (shot) => {
-    await ev(`const m=__NHS.game.scene.m, h=m.human; h.ai=new __m['combat/AIController.js'].AIController(h,'expert',m.rng); const sc=__NHS.game.scene; sc.pre=null; if (sc.talk) { sc.talk.close(); } m.holdIntro=false; return 1`);
+    await ev(`const m=__NHS.game.scene.m, h=m.human; h.ai=new __m['combat/AIController.js'].AIController(h,'expert',m.rng); const sc=__NHS.game.scene; sc.pre=null; if (sc.talk) { sc.talk.close(); } m.holdIntro=false; m.holdPreTalk=false; return 1`);
     for (let i = 0; i < 80; i++) { const q = await ev(`__NHS.step(240,1/60); const sc=__NHS.game.scene; return sc.m ? sc.m.phase+(sc.resultShown?'R':'') : sc.constructor.name`); if (/R$/.test(q)) { if (shot) await p.shot(shot); await tap('Enter'); await step(90); break; } if (!/fight|intro|ready|end/.test(q)) break; }
     return st();
   };
@@ -386,7 +386,8 @@ try {
   await p.shot('e2e_21_basics');
   for (let i = 0; i < 2; i++) { await tap('KeyW'); await step(50); }
   await step(90); T = await tut(); check(T.i === 3, 'basics: two jumps clear step 3', JSON.stringify(T));
-  await kd('KeyD'); for (let i = 0; i < 90; i++) { await step(2); if (await ev(`const m=__NHS.game.scene.m; return Math.abs(m.fighters[0].x-m.fighters[1].x) < 46`)) break; } await ku('KeyD');
+  // walk in with short steps (held, the key makes a run; tapped quickly, a dash: J in either is the lariat), toward wherever 도현 is
+  for (let i = 0; i < 60; i++) { const dx = await ev(`const m=__NHS.game.scene.m; return m.fighters[1].x-m.fighters[0].x`); if (Math.abs(dx) < 40) break; const k = dx > 0 ? 'KeyD' : 'KeyA'; await kd(k); await step(16); await ku(k); await step(22); }
   for (let k = 0; k < 4; k++) { for (let i = 0; i < 3; i++) { await tap('KeyJ', 2); await step(6); } await step(60); if ((await tut()).i === 4) break; }
   await step(90); T = await tut(); check(T.i === 4, 'basics: a three-hit string clears step 4', JSON.stringify(T));
   const left = await ev(`return __m['scenes/Tutorial.js'].TUTORIAL.length - __NHS.game.scene.tut.i`);   // the basics grow: skip whatever is left

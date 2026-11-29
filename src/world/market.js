@@ -19,6 +19,16 @@ function hash(...a) { let h = 2166136261; for (const x of a) { const s = String(
 export const marketOf = d => d.market || (d.market = { buys: {}, sold: {}, visit: null, gifts: {} });
 const dayKey = d => `${d.season || 1}-${d.day || 1}`;
 export const dayIndex = d => ((d.season || 1) - 1) * 28 + (d.day || 1) - 1;
+const LOBBY_DEALS = ['shop', 'merchant'];
+export const LOBBY_DISCOUNT = .25;
+export function discountVisitor(d) {
+  const deal = d.market?.sale;
+  return deal && deal.at === dayIndex(d) && SELLERS[deal.shop] ? { ...deal, ...SELLERS[deal.shop] } : null;
+}
+export function discountStock(deal, goods) {
+  return goods.slice().sort((a, b) => hash(deal.at, deal.shop, a.id) - hash(deal.at, deal.shop, b.id)).slice(0, deal.count);
+}
+export const discountPrice = value => Math.max(100, Math.round(value * (1 - LOBBY_DISCOUNT) / 100) * 100);
 export const inflation = d => 1 + MARKET.rise * Math.floor(dayIndex(d) / MARKET.every);
 export const swing = (d, shop, key) => 1 + (hash(dayKey(d), shop, key) * 2 - 1) * MARKET.swing;
 export const loyalToday = (d, shop) => (marketOf(d).buys[shop] || 0) >= MARKET.loyal && hash(dayKey(d), shop, 'loyal') < MARKET.loyalChance;
@@ -55,6 +65,12 @@ export function marketMorning(d, dayBefore) {
     if (!S.gift || (M.buys[s] || 0) < MARKET.visit || dayIndex(d) - (M.gifts[s] != null ? M.gifts[s] : -99) < MARKET.visitGap) continue;
     if (hash(dayKey(d), s, 'visit') < MARKET.visitChance) { M.visit = s; break; }
   }
+  M.sale = null;
+  const at = dayIndex(d);
+  if (!M.visit && at >= 2 && hash(dayKey(d), 'lobbySale') < .22) {
+    const seller = LOBBY_DEALS[Math.floor(hash(dayKey(d), 'seller') * LOBBY_DEALS.length)];
+    M.sale = { at, shop: seller, count: 2 + Math.floor(hash(dayKey(d), 'saleCount') * 2) };
+  }
   if (dayBefore != null && Math.floor(dayIndex(d) / MARKET.every) > Math.floor(dayBefore / MARKET.every)) msgs.push(`물가가 조금 올랐다 (평소보다 +${Math.round((inflation(d) - 1) * 100)}%)`);
   return msgs;
 }
@@ -62,6 +78,8 @@ export const visitor = d => { const M = marketOf(d); return M.visit && M.visit !
 export function takeGift(d) { const M = marketOf(d), V = visitor(d); if (!V) return null; d.buffs = d.buffs || {}; d.buffs[V.gift.buff] = V.gift.v; M.gifts[V.id] = dayIndex(d); M.visit = 'done'; return V; }
 // ---- 웨이브 상회 (from day 10): the better, dearer versions, the F+K slot, finishers
 export const waveOpen = d => (d.season || 1) > 1 || (d.day || 1) >= MARKET.waveDay;
+export const WEIGHT_FOOD_CAP = 18;
+export const WEIGHT_FOOD_GAIN = 6;
 export const WAVE_ITEMS = [
   { id: 'slotF', name: 'F+K 잡기 칸', price: 450000, desc: '정면 잡기에 F+K 칸이 생긴다. Tab → 기술에서 기술을 넣자.', once: 1 },
   { id: 'champBandage', name: '챔피언의 붕대', price: 46000, desc: '부상 -40. 소지품에 넣어 둔다. (붕대의 상위 호환)', give: 'champBandage', many: 1 },
@@ -69,6 +87,7 @@ export const WAVE_ITEMS = [
   { id: 'titanGuard', name: '티타늄 보호대', price: 58000, desc: '다음 경기에서 쌓이는 부상 -70%. (강철 보호대의 상위 호환)', buff: { guard: .3 } },
   { id: 'stormCharm', name: '폭풍 부적', price: 54000, desc: '다음 경기를 피니셔 게이지 80으로 시작. (파도 부적의 상위 호환)', buff: { finStart: 80 } },
   { id: 'eelGold', name: '황금 장어즙', price: 42000, desc: '피로 0, 부상 -12. 바로 마신다. (장어즙의 상위 호환)', now: { fat: 100, inj: 12 } },
+  { id: 'waveMeal', name: '선원의 고단백 정식', price: 90000, desc: `체중 +${WEIGHT_FOOD_GAIN}kg · 누적 +${WEIGHT_FOOD_CAP}kg 한도 · 들어 올리는 힘 증가`, weight: WEIGHT_FOOD_GAIN, many: 1 },
 ];
 // two books of finishers a day, from the ones the career does not know yet
 export function waveBooks(d, known) {

@@ -7,6 +7,7 @@ import { CHARACTERS } from '../data/characters.js';
 import { clamp, sgn, pick } from '../core/util.js';
 import { BALANCE as B } from '../data/balance.js';
 import { LOOKS } from '../data/looks.js';
+import { resolveEntrance } from '../data/entrances.js';
 
 const LINES = {
   bossShout: ['관객이 하품한다! 자, 선물이다!', '쇼는 이렇게 하는 거야! 받아라!', '표 값은 해야지! 이거나 먹게!'],
@@ -30,20 +31,22 @@ export class MatchEvents {
     const pre = this.plan.find(e => e.kind === 'chairs');
     if (pre) { pre.done = true; this.chairs(pre); }
   }
-  get busy() { return this.cameos.length > 0; }
+  get busy() { return this.cameos.length > 0 || !!this.revenge; }
   foeOf(f) { return f && this.m.fighters.find(o => o.isFoe(f) && o.alive && o.st !== 'TAGWAIT'); }
   due(e) {
     const m = this.m, h = m.human;
     if (e.kind === 'oceanQuake') return m.phase === 'fight' && m.clock >= (e.at || 0) && !m.pin && !m.links.length;
     if (e.kind === 'lightsOut') return m.phase === 'fight' && m.clock >= (e.at || 0);
-    if (m.phase !== 'fight' || m.pin || !h || this.busy) return false;
+    if (m.phase !== 'fight' || m.storyHold || m.pin || !h || this.busy) return false;
     if (m.clock < (e.at || 0)) return false;
+    if (e.kind === 'revengeFinisher') return !m.links.length && m.alive().every(f => f.side === 'in' && f.ground && f.fsm.is('IDLE', 'MOVE', 'GUARD'));
     if (e.when === 'foeLosing') { const foe = this.foeOf(h); return !!foe && foe.hp < foe.maxHp * (e.below || .6) && foe.side === 'in' && !foe.prop; }
     if (e.when === 'humanLosing') return h.hp < h.maxHp * (e.below || .5);
     return h.side === 'in' && h.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK');
   }
   update(dt) {
     for (const e of this.plan) if (!e.done && this.due(e)) { e.done = true; this.begin(e); }
+    if (this.revenge) this.tickRevenge(dt);
     for (const c of this.cameos) this.tick(c, dt);
     if (this.cameos.some(c => c.gone)) this.cameos = this.cameos.filter(c => !c.gone);
   }
@@ -52,10 +55,50 @@ export class MatchEvents {
     const m = this.m, ar = m.arena, h = m.human;
     if (e.kind === 'oceanQuake') { m.oceanQuake(); return; }
     if (e.kind === 'lightsOut') { m.emit('lightsOut', {}); return; }
+    if (e.kind === 'revengeFinisher') {
+      if (!CHARACTERS[e.who] || !h?.alive) return;
+      e.claim?.();
+      m.storyHold = true;
+      m.runIn = { who: e.who, special: true, hit: false };
+      this.revenge = { e, h, step: 'blackout', t: 0 };
+      m.emit('revengeBlackout', { who: e.who });
+      return;
+    }
     if (e.kind === 'bossChair') this.walkIn({ who: 'boss', name: '구만석 사장', look: LOOKS.boss, target: h, e, speed: 120, stance: 'arms' });
     else if (e.kind === 'rivalRunIn') { const C = CHARACTERS[e.who]; if (C && h) { m.runIn = { who: e.who, hit: false, nc: false }; this.walkIn({ who: 'rival', id: e.who, name: C.name, look: C.look, target: h, e, speed: 200, stance: 'street' }); } }
     else if (e.kind === 'coachChair') { const foe = this.foeOf(h); if (foe) this.walkIn({ who: 'coach', name: e.coachName || '상대 코치', look: LOOKS.coach || LOOKS.foreman, target: foe, e, speed: 230, stance: 'calm' }); }
     void ar;
+  }
+  tickRevenge(dt) {
+    const m = this.m, ar = m.arena, R = this.revenge, h = R.h;
+    R.t += dt;
+    if (R.step === 'blackout' && R.t >= .45 && m.phase === 'fight') {
+      const right = h.x < ar.mid, face = right ? -1 : 1;
+      const team = Math.max(...m.fighters.map(f => f.team)) + 1;
+      const f = m.addFighter({ char: R.e.who, ctrl: 'script', guest: true, team }, m.fighters.length,
+        { x: right ? ar.x1 - 35 : ar.x0 + 35, face, y: ar.floorY, side: 'out' });
+      R.f = f; R.step = 'entrance'; R.t = 0;
+      m.emit('revengeEntrance', { f, theme: resolveEntrance(f.charId).theme });
+    }
+    if (R.step === 'entrance' && R.t >= 1.1 && m.phase === 'fight') {
+      const f = R.f, F = f.finisher, x = clamp(h.x - f.face * 30, ar.ropeL + 12, ar.ropeR - 12);
+      f.side = 'in'; f.x = x; f.y = ar.matY; f.ground = true;
+      R.step = 'strike'; R.t = 0;
+      if (F && m.wrestle.begin(f, h, F.parts, { fin: F, noReverse: true, noCrit: true })) {
+        m.runIn.hit = true;
+        m.emit('finisherHit', { f, v: h, F });
+        return;
+      }
+    }
+    if (m.phase === 'fight' && (R.step !== 'strike' || R.f.link)) return;
+    if (R.step === 'strike' && m.runIn.hit && h.hp <= 0 && h.alive) m.knockOut(h, R.f, 0, -60, 1);
+    if (R.f) {
+      R.f.gone = true;
+      R.f.hidden = true;
+      m.emit('revengeExit', { f: R.f, won: m.result?.winner === R.f });
+    }
+    m.storyHold = false;
+    this.revenge = null;
   }
   // Come in from the near end of the hall to the floor beside the ring, on the target's side.
   walkIn(o) {

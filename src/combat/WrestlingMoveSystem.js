@@ -15,7 +15,7 @@ export class WrestlingMoveSystem {
     const { a, v } = L, i = this.m.links.indexOf(L);
     if (i >= 0) this.m.links.splice(i, 1);
     a.link = v.link = null;
-    return this.begin(a, v, [id], {});
+    return this.begin(a, v, [id], { fromDown: L.fromDown, heldAt: L.heldAt });
   }
   start(a, v, id, o = {}) { return this.begin(a, v, [id], o); }
   // a move made from behind, out of a front hold: spin the foe round first
@@ -24,9 +24,12 @@ export class WrestlingMoveSystem {
   begin(a, v, parts, o = {}) {
     const m = this.m, mv = MOVES[parts[0]];
     if (!mv || !v.alive || v.link && v.link.kind === 'move') return false;
-    const dazed = v.st === 'DOWN' && v.stun <= 0 && !v.postMove && !v.chairDazed, dazeLeft = dazed ? Math.max(0, (v.downTime || 0) - (v.downClock || 0)) : 0;   // stunned (the gauge broken), and for how much longer
+    const heldTime = m.time - (o.heldAt ?? v.link?.heldAt ?? m.time);
+    const remainingDown = (v.strongDown || o.fin && v.stun <= 0) && (v.strongDown || v.st === 'DOWN' || o.fromDown)
+      ? Math.max(0, (v.downTime || 0) - (v.downClock || 0) - heldTime) : 0;
     if (v.link) m.grapple.breakLink(v.link, 'move');
-    if (!a.fsm.is(o.state || 'WRESTLING_MOVE') && !a.set(o.state || 'WRESTLING_MOVE', { force: a.fsm.is('GRAB', 'IDLE', 'MOVE', 'FINISHER', 'COUNTER', 'DODGE', 'GUARD') })) return false;
+    if (!a.fsm.is(o.state || 'WRESTLING_MOVE') && !a.set(o.state || 'WRESTLING_MOVE', { force: a.fsm.is('GRAB', 'IDLE', 'MOVE', 'FINISHER', 'COUNTER', 'DODGE', 'GUARD') || o.airFollow && a.fsm.is('JUMP', 'FALL') })) return false;
+    if (o.airFollow && !a.ground) a.y = m.arena.ground(a.x, a.y, a.side);
     v.dropRag(); v.atk = null;
     v.set('GRABBED', { force: true });
     if (mv.need === 'rope' || mv.toRope) { const nr = m.arena.nearRope(a.x); a.face = nr.dir; }
@@ -37,8 +40,13 @@ export class WrestlingMoveSystem {
       power: a.stats.grp * stale * (o.power || 1) * (o.fin ? 1 : Math.pow(B.moveChainScale, v.moveChain || 0)), stunAlive: v.stun > 0, released: false, x0: a.x, shift: 0, rev: { tried: false, done: false }, swept: new Set(), front: false, mirror: o.mirror, follow: !!o.follow,
     };
     L.crit = !o.noCrit && m.combat.rollCrit(a);   // one roll for the whole move
+    L.remainingDown = remainingDown;
+    L.started = m.time;
+    L.momentum = o.momentum || 1;
+    L.synergy = o.synergy;
+    L.noFollow = !!o.noFollow;
+    if (o.fixedPower) L.power = a.stats.grp * (o.power || 1);
     if (a.evolved && a.evolved.has(mv.id)) L.power *= B.evolvedPower;   // a move grown out of mastery hits twice as hard
-    if (dazed && o.fin) { L.dazed = true; L.dazeLeft = dazeLeft; }
     L.whipCatch = !!o.whipCatch;
     a.link = v.link = L;
     m.links.push(L);
@@ -119,7 +127,7 @@ export class WrestlingMoveSystem {
     if (!v || L.released) return;
     if (mv.sub) this.subCheck(L, dt);
     if (mv.roll) { this.rollCheck(L); return; }
-    if (L.committed) return;
+    if (L.committed || v.strongDown && L.remainingDown > this.m.time - L.started) return;
     const n = v.reversals || 0;
     let lead = L.fin ? .2 : B.reversalLead, win = B.reversalWindow * Math.max(.5, 1 - n * .14) * (L.fin ? .7 : 1) * (v.char.style === 'tech' ? 1.2 : 1);
     if (mv.revAt) { lead = mv.revAt[0]; win = (mv.revAt[1] - mv.revAt[0]) * Math.max(.6, 1 - n * .1); }
@@ -157,6 +165,7 @@ export class WrestlingMoveSystem {
       const ocean = !!(a.char && a.char.ow), top = ocean && (a.charId === 'godong' || a.charId === 'simyeon');
       if (ocean) a.oceanOff = top ? B.tideOffBoss : B.tideOff;
       a.stun = Math.max(1, a.stun - a.maxStun * (top ? B.tideStunBoss : ocean ? B.tideStun : B.tideStunPlain));
+      a.regenDelay = B.stunRegenDelay;
       m.emit('reverseTide', { f: v, a, ocean });
     }
     this.begin(v, a, [id], { noReverse: true, counter: true });
@@ -224,13 +233,18 @@ export class WrestlingMoveSystem {
   cancel(L, why) {
     const { a, v } = L;
     this.unlink(L);
-    if (v) { this.m.anim.freezeBlend(v, .15); v.y = this.m.arena.ground(v.x, v.y, v.side); v.ground = true; v.grabImm = 1; v.inv = .4; v.stun = Math.max(v.stun, v.maxStun * .3); if (v.alive) v.set('IDLE', { force: true }); }
+    if (v) {
+      this.m.anim.freezeBlend(v, .15); v.y = this.m.arena.ground(v.x, v.y, v.side); v.ground = true;
+      const rest = v.strongDown ? L.remainingDown - (L.fin ? 0 : this.m.time - L.started) : 0;
+      if (v.alive && rest > 0) { v.downTime = rest; v.downClock = 0; v.grabImm = .45; v.set('DOWN', { force: true }); }
+      else if (v.alive) { v.grabImm = 1; v.inv = .4; v.stun = Math.max(v.stun, v.maxStun * .3); v.set('IDLE', { force: true }); }
+    }
     if (a.alive && a.st === 'WRESTLING_MOVE') a.set('IDLE', { force: true });
     this.m.emit('moveCancel', { a, v, why });
   }
   event(L, t, k, o) {
     const m = this.m, { a, move } = L, v = L.v || L.relV;
-    if (o.d && v) {
+    if (o.d && v?.alive) {
       // slammed onto a chair lying on the mat: the chair breaks and the rest of the move hits twice as hard
       if (k === 'impact' && !L.chairK) { const ch = m.props.under(v); if (ch) { L.chairK = L.fin ? B.chairSlamFin : B.chairSlam; m.emit('chairSlam', { a, v, x: ch.x, y: ch.y, k: L.chairK }); if (!ch.owned) m.props.breakProp(ch, 'slam'); } }
       // career mastery: a little more damage per level; each landed move (a finisher once) counts as one use
@@ -241,7 +255,11 @@ export class WrestlingMoveSystem {
       if (L.crit && k === 'impact' && !L.critSaid) { L.critSaid = 1; m.emit('crit', { a, v, x: v.x, y: v.y - 40, move }); }
       const ck = L.crit ? B.critMul : 1, hp = move.hp * L.power * o.d * (1 + (a.mastery && a.mastery[key] || 0)) * (L.chairK || 1) * (1 + ring) * ck, st = move.stun * o.d * (L.chairK ? 1.3 : 1) * (L.crit ? B.critStun : 1) + (L.crit && k === 'impact' ? v.maxStun * B.critStunFlat * o.d : 0);
       if (L.usedTag !== tag) { L.usedTag = tag; a.moveUses[key] = (a.moveUses[key] || 0) + 1; }
-      m.combat.damage(v, hp, st, a, { move });
+      m.combat.damage(v, hp * L.momentum, st * L.momentum, a, { move });
+      if (L.hitPart !== L.part && (hp > 0 || st > 0)) {
+        L.hitPart = L.part;
+        m.emit('moveLand', { L, a, v, move });
+      }
       if (!L.fin) m.combat.addFin(a, move.gain * o.d); else if (v) v.finishersTaken += o.d > .4 ? 1 : 0;
       v.combo.n = Math.max(1, v.combo.n); v.flash = .12; v.hitShake = .2;
     }
@@ -275,12 +293,13 @@ export class WrestlingMoveSystem {
     L.released = true; L.committed = true;
     if (!v) return;
     v.link = null; L.v = null; L.relV = v;
-    if (move.toSeat && v.hp > 0) { m.combo.seat(v, a); m.emit('release', { a, v, move }); return; }
+    const remaining = Math.max(0, L.remainingDown - (L.fin ? 0 : m.time - L.started));
+    if (!remaining && move.toSeat && v.hp > 0) { m.combo.seat(v, a); m.emit('release', { a, v, move, L }); return; }
     // a victim spun half way round (yaw) faces the other way when let go
     const yawFlip = move.yaw && Math.cos(yawAt(move, L.t) * Math.PI / 180) < 0 ? -1 : 1;
     v.side = a.side; v.ground = false; v.face = a.face * move.vf * (L.faceFlip || 1) * yawFlip;
     const vel = move.vel || [0, -60, 0], k = 1 / Math.sqrt(v.stats.kbr);
-    if (move.whip) {
+    if (!remaining && move.whip) {
       const dir = a.face;
       v.face = dir; v.ground = true; v.y = a.y;
       v.whip = { dir, t: 0, speed: 290, back: false, lean: 0, max: .85, by: a };
@@ -288,15 +307,23 @@ export class WrestlingMoveSystem {
       m.emit('whip', { a, v });
       return;
     }
-    if (move.stagger && v.hp > 0 && (v.grabCount || 0) < 2 && L.part === L.parts.length - 1) { v.ground = true; v.y = a.y; v.stun = Math.max(6, v.stun); m.combat.stagger(v, 1.0, a); v.vx = a.face * 110; v.face = move.vf > 0 ? a.face : -a.face; m.emit('release', { a, v, move }); return; }
+    if (!remaining && move.stagger && v.hp > 0 && (v.grabCount || 0) < 2 && L.part === L.parts.length - 1) { v.ground = true; v.y = a.y; v.stun = Math.max(6, v.stun); m.combat.stagger(v, 1.0, a); v.vx = a.face * 110; v.face = move.vf > 0 ? a.face : -a.face; m.emit('release', { a, v, move, L }); return; }
     const ringout = move.tags && move.tags.includes('ringout');
     if (v.hp <= 0 && m.koAllowed(v)) m.knockOut(v, a, a.face * vel[0] * k, vel[1], vel[2] * a.face);
     else {
       const broke = L.stunAlive && v.stun <= 0;
       v.downClock = 0;
-      if (broke && !L.fin) { v.downs++; v.downTime = m.stun.downTime(v); v.grabImm = 0; v.postMove = false; }
-      else if (L.fin && L.dazed) { v.stun = 0; v.downTime = Math.max(B.dazeAfterFin, L.dazeLeft); v.grabImm = 0; v.postMove = false; v.moveChain = 0; v.downs++; }   // still stunned after the finisher
+      if (remaining > 0) {
+        v.downTime = remaining;
+        if (!L.fin) v.moveChain = (v.moveChain || 0) + 1;
+        v.grabImm = L.fin ? 0 : v.moveChain < chainAllow(v).n ? .45 : 60;
+      } else if (broke) {
+        v.strongDown = true;
+        v.downs++; v.downTime = m.stun.downTime(v); v.grabImm = 0; v.postMove = false;
+      }
       else {
+        if (v.strongDown) v.stun = Math.max(v.stun, v.maxStun * B.stunAfterMove);
+        v.strongDown = false;
         // one down can carry a short chain of moves; after the last one the body is left alone until it stands
         v.postMove = true; v.moveChain = (v.moveChain || 0) + 1;
         const ca = chainAllow(v), more = !L.fin && v.moveChain < ca.n;
@@ -310,7 +337,7 @@ export class WrestlingMoveSystem {
       m.emit('down', { f: v, a, n: v.downs, quiet: !broke, fin: !!L.fin });
     }
     v.expr = 'dizzy'; v.exprT = 1.6;
-    m.emit('release', { a, v, move });
+    m.emit('release', { a, v, move, L });
   }
   finish(L) {
     const { a, move } = L, m = this.m;

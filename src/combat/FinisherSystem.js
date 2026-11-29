@@ -9,13 +9,14 @@ export class FinisherSystem {
     const F = f.finisher, m = this.m;
     if (!F || f.fin < B.finMax) return false;
     // a helpless foe in reach: no need for the attempt phase
-    const g = m.grapple.grabTarget(f);
+    const target = m.grapple.grabTarget(f), g = target && target.inv <= 0 ? target : null;
+    const waiting = !g && f.nearestFoe(Math.max(125, F.reach + 28), v => v.side === f.side && v.fsm.is('DOWN', 'GET_UP', 'PINNED') && Math.abs(v.y - f.y) < 40);
     f.faceFoe(220);
     if (!f.set('FINISHER')) return false;
     f.vx = 0;
-    f.finPhase = { F, t: 0, stage: 'charge', armor: !!F.armor, target: g, direct: !!g, tx: 0, hit: false };
+    f.finPhase = { F, t: 0, stage: waiting ? 'wait' : 'charge', armor: !waiting && !!F.armor, target: g || waiting, direct: !!g, locked: !!waiting, tx: 0, hit: false };
     f.expr = 'fierce'; f.exprT = 3;
-    m.emit('finisherStart', { f, F, direct: !!g });
+    m.emit(waiting ? 'finisherWait' : 'finisherStart', { f, F, direct: !!g });
     return true;
   }
   fromHold(f, L) {
@@ -25,14 +26,14 @@ export class FinisherSystem {
     f.link = v.link = null;
     f.fin = 0;
     m.emit('finisherStart', { f, F, direct: true, hold: true });
-    this.connect(f, v, F, true);
+    this.connect(f, v, F, true, L.fromDown, L.heldAt);
     return true;
   }
-  connect(f, v, F, canReverse) {
+  connect(f, v, F, canReverse, fromDown = false, heldAt) {
     const m = this.m;
     f.fin = 0; f.finPhase = null;
     f.face = sgn(v.x - f.x) || f.face;
-    const ok = m.wrestle.begin(f, v, F.parts, { fin: F, noReverse: !canReverse });
+    const ok = m.wrestle.begin(f, v, F.parts, { fin: F, noReverse: !canReverse, fromDown, heldAt });
     if (ok) { m.emit('finisherHit', { f, v, F }); m.addHype(22); }
     else f.set('IDLE', { force: true });
     return ok;
@@ -52,14 +53,27 @@ export class FinisherSystem {
     if (!P) { f.set('IDLE', { force: true }); return; }
     P.t += dt;
     const F = P.F;
+    if (P.stage === 'wait') {
+      const v = P.target;
+      f.vx = 0;
+      if (!v.alive || !f.isFoe(v) || v.side !== f.side || Math.abs(v.x - f.x) > Math.max(125, F.reach + 28) || P.t > B.finWait || f.fin < B.finMax || Math.abs(I.mx) > .3 || I.down || f.has('atk') || f.has('grab') || f.has('jump') || f.has('dodge') || f.consume('fin')) {
+        f.finPhase = null; f.set('IDLE', { force: true }); return;
+      }
+      f.face = sgn(v.x - f.x) || f.face;
+      if (!v.fsm.is('DOWN', 'GET_UP', 'PINNED') && this.catchable(v, F.type === 'strike')) {
+        P.stage = 'charge'; P.t = 0; P.armor = !!F.armor;
+        m.emit('finisherStart', { f, F, direct: false });
+      }
+      return;
+    }
     if (P.stage === 'charge') {
       f.vx = 0;
       const T = P.direct ? .34 : F.type === 'quake' ? .55 : F.type === 'stance' ? .2 : .42;
-      if (P.t < T * .8) { const n = f.nearestFoe(400); if (n) f.face = sgn(n.x - f.x) || f.face; }
+      if (P.t < T * .8) { const n = P.locked ? P.target : f.nearestFoe(400); if (n) f.face = sgn(n.x - f.x) || f.face; }
       if (P.t >= T) {
-        if (P.direct) { const v = P.target; if (v && v.alive && !v.link && m.grapple.canReach(f, v) && (v.grabbable || this.catchable(v))) { this.connect(f, v, F, false); return; } this.miss(f, 'gone'); return; }
+        if (P.direct) { const v = P.target; if (v && v.alive && v.inv <= 0 && !v.link && m.grapple.canReach(f, v) && (v.grabbable || this.catchable(v))) { this.connect(f, v, F, false); return; } this.miss(f, 'gone'); return; }
         P.stage = F.type === 'stance' ? 'stance' : F.type === 'dive' ? 'leap' : F.type === 'quake' ? 'lunge' : 'lunge'; P.t = 0;
-        const n = f.nearestFoe(420);
+        const n = P.locked ? P.target : f.nearestFoe(420);
         P.tx = n ? n.x : f.x + f.face * 120;
         if (P.stage === 'leap') { f.ground = false; f.vy = -330; f.vx = clamp((P.tx - f.x) / .72, -F.reach * 1.9, F.reach * 1.9); f.floatT = 0; }
         m.emit('finisherGo', { f, F });
@@ -70,7 +84,7 @@ export class FinisherSystem {
       const T = F.type === 'strike' ? .36 : F.type === 'quake' ? .3 : .3;
       f.vx = f.face * (F.type === 'strike' ? 330 : 270) * (1 - P.t / T * .4);
       for (const v of m.fighters) {
-        if (!f.isFoe(v) || !this.catchable(v, F.type === 'strike')) continue;
+        if (P.locked && v !== P.target || !f.isFoe(v) || v.side !== f.side || !this.catchable(v, F.type === 'strike')) continue;
         const dx = (v.x - f.x) * f.face;
         if (dx > -14 && dx < 40 && Math.abs(v.y - f.y) < (F.type === 'strike' ? 46 : 30)) {
           if (v.st === 'GUARD' && v.face === -f.face && F.type === 'strike') { m.combat.damage(v, 4, 20, f, { chip: true }); m.hitstop(.12); m.emit('block', { a: f, v, d: { lv: 3 }, x: v.x, y: v.y - 50 }); this.miss(f, 'blocked'); return; }
@@ -86,7 +100,7 @@ export class FinisherSystem {
     if (P.stage === 'leap') {
       const down = f.vy > 0;
       for (const v of m.fighters) {
-        if (!f.isFoe(v) || !this.catchable(v, true)) continue;
+        if (P.locked && v !== P.target || !f.isFoe(v) || v.side !== f.side || !this.catchable(v, true)) continue;
         if (Math.abs(v.x - f.x) < 38 && down && f.y > v.y - 74) { f.y = v.ground ? v.y : f.y; f.ground = true; f.vx = f.vy = 0; f.y = m.arena.ground(f.x, f.y, f.side); if (v.rag) { v.dropRag(); v.y = f.y; } this.connect(f, v, F, true); return; }
       }
       if (f.ground && P.t > .1) this.miss(f, 'crash');
@@ -95,7 +109,7 @@ export class FinisherSystem {
     if (P.stage === 'stance') {
       f.vx = 0;
       // strikes landing on the stance are read in stanceCatch()
-      for (const v of m.fighters) if (f.isFoe(v) && this.catchable(v) && Math.abs(v.x - f.x) < F.reach && P.t > .1 && (v.st === 'STAGGER' || v.st === 'ATTACK' || v.st === 'GRAB')) { this.connect(f, v, F, false); return; }
+      for (const v of m.fighters) if ((!P.locked || v === P.target) && f.isFoe(v) && v.side === f.side && this.catchable(v) && Math.abs(v.x - f.x) < F.reach && P.t > .1 && (v.st === 'STAGGER' || v.st === 'ATTACK' || v.st === 'GRAB')) { this.connect(f, v, F, false); return; }
       if (P.t > 1.35) this.miss(f, 'stance');
     }
   }

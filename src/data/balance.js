@@ -2,7 +2,10 @@
 export const BALANCE = {
   // movement
   gravity: 980, walk: 104, run: 196, runAfter: .85, doubleTap: .24, accel: 1250, decel: 1500, airAccel: 520, jump: 322, maxFall: 620,
-  ropeBoost: 1.42, ropeBoostTime: .75, ropeLean: .22,
+  ropeBoost: 1.55, ropeBoostTime: .75, ropeLean: .22,
+  moveRunHit: 1.08, moveDashHit: 1.15, moveRopeHit: 1.28,
+  diveHp: .8, diveOutHp: 1.5, diveDownHp: 1.25, diveHpCap: 1.8,
+  finWait: 9,
   // tap a direction twice and keep holding: dash (faster than running). K while dashing into a standing foe: the dash move
   dash: 272, dashSigCost: 15, dashSigCd: 6,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after
@@ -16,7 +19,7 @@ export const BALANCE = {
   // moves allowed per down and how long the body stays down after the last one, by the victim's down count:
   // the first down lets in one move and the victim is back up quickly, so one knockdown cannot decide a match
   moveChainByDown: [1, 2, 2, 3], moveDownTimes: [1.05, 1.4, 1.7, 1.9],
-  getUpProtect: .665, hitGetUpProtect: .35, getUpInv: .42, dazeAfterFin: 1.2,   // getting up: 30% shorter than it was (.95 / .5 / .6)
+  getUpProtect: .665, hitGetUpProtect: .35, getUpInv: .42,   // getting up: 30% shorter than it was (.95 / .5 / .6)
   mashDown: .07,
   // every wrestler's health is multiplied by this (tuned with tests/sim.mjs so single matches are not over in a minute)
   hpScale: 1.5,
@@ -68,7 +71,7 @@ export const BALANCE = {
   // emergency escape
   burstCost: 46,
   // critical hits: a chance on every hit and every move (once per move); damage x critMul, stun x critStun + critStunFlat of the gauge
-  critBase: .05, critMul: 2, critStun: 2.4, critStunFlat: .1,
+  critBase: .05, critMul: 2, critStun: 1.98, critStunFlat: .07,
   // a move that slams the foe onto the mat in the ring hits a little harder, more so against a bigger, stronger foe
   slamBonus: .1, slamBonusStrong: .25,
   chairSlam: 2, chairSlamFin: 1.5,   // a move that slams the foe onto a chair lying on the mat: the chair breaks, damage x2 (finishers x1.5) burstCd: 18, burstRange: 92,   // 2026-11-27: +30% (was 35)
@@ -82,7 +85,7 @@ export const BALANCE = {
   mashHuman: 2.8, mashWrong: .3, mashFirst: 1.4, mashShiftFrom: .34, mashShiftSlow: 2.6, mashShiftFast: 1.15, mashBoss: .3, mashBig: .22, mashCarry: .42, mashHard: .4,   // (2026-11-30: easier, the key changes less often)
   pinStep: .92, pinBase: 26, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5, pinTotal: 70, pinRecent: 150, pinRecentCap: .45, pinBig: 48, pinBigWindow: 6, pinFollowK: .25,
   // tag
-  tagHeal: 3.2, tagStun: 14, tagRange: 46, tagMaxHeal: .5,
+  tagHeal: 3.2, tagStun: 9.8, tagRange: 46, tagMaxHeal: .5,
   // rumble
   rumbleInterval: 21, rumbleStart: 2, rumbleMaxInRing: 5,
   // injuries (career only). Points out of 100 for losing a full health bar, plus extras.

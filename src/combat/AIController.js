@@ -4,6 +4,7 @@ import { clamp, sgn } from '../core/util.js';
 import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { MOVES } from '../data/moves.js';
 import { SPECIALS, COUNTERS } from '../data/combos.js';
+import { GRAB_SLOTS } from './CharacterController.js';
 
 export const DIFFICULTY = {
   easy: { name: '쉬움', punish: .06, react: .48, err: .38, guard: .12, dodge: .05, counter: 0, rev: .03, mash: 3.2, hang: .12, plan: .9, aggr: .62, combo: .3, pick: .45, pinKick: .55, spacing: 1.25 },
@@ -40,6 +41,7 @@ export class AIController {
     this.observe();
     if (f.ctrl === 'dummy' || this.behavior) { this.dummy(dt); return; }
     if (f.st === 'INTRO') return;
+    if (f.st === 'FINISHER' && f.finPhase?.stage === 'wait') return;
     this.goalT += dt; this.planT -= dt; if (this.defHeat > 0) this.defHeat = Math.max(0, this.defHeat - dt * .3);
     if (this.wait > 0) { this.wait -= dt; }
     // situations that are not choices
@@ -129,7 +131,7 @@ export class AIController {
   // lying down with a foot coming: L with energy grabs the leg
   stompCounterCheck() {
     const f = this.f, D = this.D;
-    if (f.fin < COUNTERS.stomp.cost || f.counterCd > 0) return false;
+    if (f.strongDown || f.fin < COUNTERS.stomp.cost || f.counterCd > 0) return false;
     for (const o of f.match.fighters) {
       if (!f.isFoe(o) || !o.alive) continue;
       const s = this.seen(o);
@@ -144,7 +146,7 @@ export class AIController {
   faceTo(o) { if (o && Math.abs(o.x - this.f.x) > 4) this.f.intent.mx = 0, this.f.face = sgn(o.x - this.f.x); }
   burstCheck() {
     const f = this.f;
-    if (f.burstCd > 0 || f.fin < B.burstCost) return;
+    if (f.burstCd > 0 || f.fin < B.burstCost || f.strongDown) return;
     const danger = f.hp < f.maxHp * .35 || f.combo.n >= 4;
     if (danger && this.rng.chance(this.D.rev * .05)) { f.intent.down = true; this.tap('dodge'); this.note = '긴급 탈출'; }
   }
@@ -502,6 +504,7 @@ export class AIController {
     const f = this.f, F = f.finisher;
     if (!F || f.fin < B.finMax) { this.goal = null; return; }
     if (t.grabbable && dist < B.grabRange) { f.face = dir; this.tap('fin'); this.goal = null; return; }
+    if (t.side === f.side && t.fsm.is('DOWN', 'GET_UP', 'PINNED') && dist < Math.min(104, F.reach + 45)) { this.tap('fin'); this.goal = null; return; }
     const want = F.type === 'dive' ? 120 : F.type === 'strike' ? 50 : F.type === 'quake' ? 40 : F.type === 'stance' ? 60 : 32;
     if (F.type === 'stance') { if (dist < 90 && t.fsm.is('ATTACK', 'MOVE')) { this.tap('fin'); this.goal = null; } else this.move(t.x - dir * want, 10); return; }
     if (Math.abs(dist - want) < 18 && t.fsm.is('IDLE', 'MOVE', 'ATTACK', 'GUARD', 'STAGGER', 'TAUNT', 'HITSTUN') && (F.type !== 'grab' || t.st !== 'DODGE')) { f.face = dir; this.tap('fin'); this.goal = null; }
@@ -521,21 +524,20 @@ export class AIController {
     if (!this.holdPlan) {
       const v = L.v, ar = m.arena;
       const choices = [];
-      if (f.fin >= B.finMax && this.rng.chance(D.pick)) { this.holdPlan = { fin: 1, at: .25 + this.rng.next() * .3 }; return; }
-      const slots = ['n', 'f', 'b', 'u', 'd', 'q', 'e', 'r', 'fk'];
-      for (const pos of ['front']) for (const s of slots) {
-        const id = f.moves[pos] && f.moves[pos][s], mv = MOVES[id];
+      const preferThrow = m.mode === 'rumble' && ar.hasRing && f.side === 'in';
+      if (!preferThrow && f.fin >= B.finMax && this.rng.chance(D.pick)) { this.holdPlan = { fin: 1, at: .25 + this.rng.next() * .3 }; return; }
+      for (const s of GRAB_SLOTS) {
+        const id = f.moves.front[s], mv = MOVES[id];
         if (!mv) continue;
         const ringOut = mv.tags && mv.tags.includes('ringout'), elim = m.rules.ringOut === 'elim';
-        const ok = m.grapple.check(f, v, mv).ok || (ringOut && elim && ar.hasRing && f.side === 'in');   // far from the ropes: it drags them there first
-        if (!ok) continue;
+        const check = m.grapple.check(f, v, mv);
+        if (!check.ok && !(ringOut && elim && check.why === '로프가 멀다')) continue;
         let w = 1 + mv.hp * .08;
-        if (ringOut) w = elim ? 14 : m.rules.ringOut === 'count' ? .4 : .1;
+        if (ringOut) w = preferThrow ? 18 : elim ? 14 : m.rules.ringOut === 'count' ? .4 : .1;
         if (mv.tags && mv.tags.includes('whip')) w = (this.tr.rope || .3) * 2;
-        if (pos === 'rear') w *= .8;
         w *= 1 / (1 + (f.moveStale[id] || 0) * 1.2);
-        if (mv.lift > f.stats.lift) w *= .5;
-        choices.push({ pos, s, id, w });
+        if (!(ringOut && preferThrow) && mv.lift > f.stats.lift) w *= .5;
+        choices.push({ s, id, w });
       }
       if (L.pos === 'front' && f.fin < B.finMax) {   // Space: 로프 회전 킥 near the ropes, 어깨 메기 elsewhere
         const id = m.combo.holdSpecialId(f), cost = SPECIALS[id];

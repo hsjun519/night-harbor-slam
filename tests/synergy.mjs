@@ -17,7 +17,7 @@ function setup(syn, foe = 'dohyun') {
   h.face = 1; h.x = 380; v.x = 404; v.face = -1;
   const ev = { synergy: [], followOpen: [], moveStart: [], power: {} };
   const b0 = m.wrestle.begin.bind(m.wrestle); m.wrestle.begin = (a, v, parts, o = {}) => { if (a === h) ev.power[parts[parts.length - 1]] = o.power || 1; return b0(a, v, parts, o); };
-  for (const k in ev) m.on(k, e => ev[k].push(e));
+  for (const k of ['synergy', 'followOpen', 'moveStart']) m.on(k, e => ev[k].push(e));
   const step = (n = 1, press = []) => { for (let i = 0; i < n; i++) { for (const k of KEYS) h.intent[k] = i === 0 && press.includes(k); h.intent.mx = 0; m.update(1 / 60); } };
   return { m, h, v, ev, step };
 }
@@ -30,33 +30,35 @@ const opened = (ev, from) => (ev.followOpen.find(e => e.from === from) || { opts
   check(!opened(A.ev, 'bodySlam').includes('fElbow') && !opened(A.ev, 'bodySlam').includes('bodySlam'), 'a career that has learned nothing: no elbow, no second slam after a body slam', JSON.stringify(opened(A.ev, 'bodySlam')));
   check(opened(B.ev, 'bodySlam').includes('fElbow') && !opened(B.ev, 'bodySlam').includes('bodySlam'), 'with 항구의 밤 learned: the elbow, not the 연계', JSON.stringify(opened(B.ev, 'bodySlam')));
   check(opened(Q.ev, 'bodySlam').includes('fElbow') && opened(Q.ev, 'bodySlam').includes('bodySlam'), 'a quick match (or the computer) has every chain', JSON.stringify(opened(Q.ev, 'bodySlam')));
-  // do it: J in the window
-  for (let i = 0; i < 60 && !B.ev.moveStart.some(e => e.mv.id === 'fElbow'); i++) B.step(2, i === 0 ? ['atk'] : []);
+  B.step(100, ['jump', 'atk']);
   const st = B.ev.moveStart.find(e => e.mv.id === 'fElbow');
   check(!!st && B.ev.power.fElbow === SYNERGY.slamElbow.power && B.ev.synergy.some(e => e.id === 'slamElbow'), `the 시너지 runs, hits ${SYNERGY.slamElbow.power}x and is called out`, B.ev.power.fElbow);
 }
 // ---- the whip: a learned whip 시너지 turns the catch into its move
-function whip(syn) {
+function whip(syn, keys = ['grab']) {
   const S = setup(syn); S.h.x = 520; S.v.x = 544;
   S.m.wrestle.start(S.h, S.v, 'irishWhip', { noReverse: true });
   let caught = null;
   for (let i = 0; i < 400 && !caught; i++) {
     const near = S.v.st === 'WHIPPED' && S.v.whip && S.v.whip.back && Math.abs(S.v.x - S.h.x) < 60;
-    S.step(1, near ? ['grab'] : []);
+    S.step(1, near ? keys : []);
     caught = S.ev.moveStart.find(e => e.mv.id !== 'irishWhip');
   }
+  S.step(150);
   return { caught, S };
 }
 {
   const plain = whip([]), syn = whip(['whipBomb']);
   check(plain.caught && plain.caught.mv.id === (plain.S.h.moves.catch || 'backBody'), 'without the 시너지 the catch is the catch move', plain.caught && plain.caught.mv.id);
   check(syn.caught && syn.caught.mv.id === 'powerbomb' && syn.S.ev.synergy.some(e => e.id === 'whipBomb') && syn.S.ev.power.powerbomb === SYNERGY.whipBomb.power, `with 파워밤 받아치기: a powerbomb off the ropes, ${SYNERGY.whipBomb.power}x`, syn.caught && syn.caught.mv.id);
+  const both = whip(['whipBomb', 'whipChoke'], ['up', 'grab']);
+  check(both.caught?.mv.id === 'chokeslam' && both.S.ev.synergy.some(e => e.id === 'whipChoke'), 'up + K chooses the second learned catch');
 }
 // ---- 연속 저먼 is learned too
 {
-  const A = setup([]); A.m.wrestle.start(A.h, A.v, 'german', { noReverse: true }); A.step(2);
-  const B = setup(['german2']); B.m.wrestle.start(B.h, B.v, 'german', { noReverse: true }); B.step(2);
-  check(!A.h.link.up && B.h.link.up, '연속 저먼 can only be pressed once it is learned at 파식대 학원');
+  const A = setup([]); A.m.wrestle.start(A.h, A.v, 'german', { noReverse: true }); A.step(160);
+  const B = setup(['german2']); B.m.wrestle.start(B.h, B.v, 'german', { noReverse: true }); B.step(160);
+  check(!opened(A.ev, 'german').includes('german') && opened(B.ev, 'german').includes('german'), '연속 저먼 opens after a confirmed hit if learned at 파식대 학원');
 }
 // ---- the same move twice at most (the old endless suplex)
 {
@@ -75,6 +77,7 @@ function whip(syn) {
     S.step(1, near ? ['grab'] : spined && S.h.follow && i % 4 === 0 ? ['atk'] : []);
     elbow = S.ev.moveStart.find(e => e.mv.id === 'bigElbow');
   }
+  S.step(180);
   check(!!elbow && S.ev.synergy.some(e => e.id === 'harborStorm') && S.ev.power.bigElbow === SYNERGY.harborStorm.power, `부두의 폭풍: whip → spinebuster → elbow, the last one ${SYNERGY.harborStorm.power}x`, JSON.stringify({ elbow: !!elbow, syn: S.ev.synergy.map(e => e.id) }));
 }
 // ---- the career side

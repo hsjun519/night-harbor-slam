@@ -15,7 +15,7 @@ export class StunSystem {
   // Floored by a chair: a short down of its own. The stun gauge is not what dropped them and the down count stays.
   chairDown(v, a, dir) {
     if (!v.alive || v.st === 'DOWN' || v.st === 'PINNED') return;
-    v.downTime = B.chairDownTime; v.downClock = 0; v.postMove = false; v.chairDazed = true;
+    v.downTime = B.chairDownTime; v.downClock = 0; v.postMove = false; v.chairDazed = true; v.strongDown = false;
     v.stun = Math.max(v.stun, 1);
     v.set('DOWN', { force: true });
     v.ragdoll(dir * 80 / v.stats.kbr, -110, dir * 2.4);
@@ -26,9 +26,9 @@ export class StunSystem {
   }
   // STUN hit zero: knock the body down.
   breakStun(v, a, vx, vy, dir) {
-    if (!v.alive || v.st === 'DOWN') return;
+    if (!v.alive || v.strongDown) return;
     v.stun = 0; v.downs++;
-    v.downTime = this.downTime(v); v.downClock = 0; v.postMove = false;
+    v.downTime = this.downTime(v); v.downClock = 0; v.postMove = false; v.strongDown = true;
     v.set('DOWN', { force: true });
     v.ragdoll(vx, vy, dir * 4.2);
     v.wallHit = false; v.grabImm = 0; v.combo.n = 0; v.expr = 'dizzy'; v.exprT = v.downTime + 1;

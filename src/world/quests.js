@@ -5,8 +5,9 @@
 //   d.quest = { id, kind: 'item' | 'spar' | 'teach', item, move, day, until, done }   d.aff = { id: 0..100 }
 import { CHARACTERS } from '../data/characters.js';
 import { MOVES } from '../data/moves.js';
+import { dayIndex } from './market.js';
 
-export const QUEST = { from: 3, chance: .35, days: 3, gain: { item: 18, spar: 22, teach: 20 }, sparWin: 8, fish: 6, bigFish: 14, steps: [30, 60, 90] };
+export const QUEST = { from: 3, chance: .35, days: 3, missedFame: 10, missedAff: 15, gain: { item: 18, spar: 22, teach: 20 }, sparWin: 8, fish: 6, bigFish: 14, steps: [30, 60, 90] };
 export const QUEST_ITEMS = [{ id: 'bandage', name: '붕대', where: '돛대 상회' }, { id: 'drink', name: '이온 음료', where: '돛대 상회' }];
 export const affOf = (d, id) => (d.aff && d.aff[id]) || 0;
 export function addAff(d, id, n) {
@@ -15,24 +16,45 @@ export function addAff(d, id, n) {
   return QUEST.steps.filter(s => before < s && A[id] >= s);   // the thresholds crossed: gifts are due
 }
 const hash = (...a) => { let h = 2166136261; for (const x of a) { const s = String(x); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } } return ((h >>> 0) % 100003) / 100003; };
+const questDueAt = (d, q) => q.dueAt ?? dayIndex({ season: d.season, day: q.until });
+export const questActive = (d, q = d.quest) => !!q && !q.done && dayIndex(d) <= questDueAt(d, q);
+export function questDeadline(d, q = d.quest) {
+  const at = questDueAt(d, q), season = Math.floor(at / 28) + 1, day = at % 28 + 1;
+  return season === d.season ? `${day}일까지` : `시즌 ${season} ${day}일까지`;
+}
+export function questMorning(d, pause, previousDay) {
+  const q = d.quest;
+  if (!q || q.done || !CHARACTERS[q.id]) return null;
+  const due = questDueAt(d, q), day = dayIndex(d);
+  if (pause && previousDay <= due && previousDay < day) {
+    q.dueAt = due + 1;
+    return `선항 레슬링 사건으로 부탁 기한이 연장됐다. ${questDeadline(d, q)}.`;
+  }
+  if (day <= due) return null;
+  q.done = 'expired';
+  d.fame = Math.max(0, d.fame - QUEST.missedFame);
+  addAff(d, q.id, -QUEST.missedAff);
+  return `${CHARACTERS[q.id].name}와의 약속을 지키지 못했다. 명성 -${QUEST.missedFame} · 호감도 -${QUEST.missedAff}.`;
+}
 // one of the wrestlers in the lobby today asks for something (one quest at a time)
 export function questDue(d, here) {
   const q = d.quest;
   if ((d.season || 1) === 1 && d.day < QUEST.from) return null;   // not in the first days of a career
   if (d.contract && d.contract.day === d.day) return null;          // nor on the day of a contract match
-  if (q && !q.done && d.day <= q.until) return null;
-  if (q && q.day === d.day) return null;
+  if (questActive(d, q)) return null;
+  if (q && (q.at ?? dayIndex({ season: d.season, day: q.day })) === dayIndex(d)) return null;
   const ids = here.filter(id => CHARACTERS[id] && !CHARACTERS[id].thug && !CHARACTERS[id].boss);
   if (!ids.length || hash(d.season, d.day, 'quest') >= QUEST.chance) return null;
   return ids[Math.floor(hash(d.day, 'who') * ids.length) % ids.length];
 }
-export function makeQuest(d, id, equipped) {
+export function makeQuest(d, id, equipped, accept = true) {
   const r = hash(d.season, d.day, id), moves = equipped.filter(m => MOVES[m] && MOVES[m].pos !== 'dash');
   const kind = r < .4 ? 'item' : r < .7 || !moves.length ? 'spar' : 'teach';
-  const q = { id, kind, day: d.day, until: d.day + QUEST.days, done: 0 };
+  const at = dayIndex(d);
+  const q = { id, kind, day: d.day, until: d.day + QUEST.days, at, dueAt: at + QUEST.days, done: 0 };
   if (kind === 'item') q.item = QUEST_ITEMS[Math.floor(hash(d.day, id, 'item') * QUEST_ITEMS.length) % QUEST_ITEMS.length].id;
   if (kind === 'teach') q.move = moves[Math.floor(hash(d.day, id, 'move') * moves.length) % moves.length];
-  d.quest = q;
+  if (accept) d.quest = q;
   return q;
 }
 export function questAsk(q) {

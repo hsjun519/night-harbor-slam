@@ -8,6 +8,7 @@ import { rect, ellipse } from './painter.js';
 import { panel, gauge, icon, keycap, prompt, banner } from './ui.js';
 import { BALANCE as B } from '../data/balance.js';
 import { MOVES } from '../data/moves.js';
+import { SYNERGY } from '../data/synergy.js';
 import { MODES } from '../combat/MatchManager.js';
 import { chainAllow } from '../combat/WrestlingMoveSystem.js';
 import { topPick } from '../combat/CharacterController.js';
@@ -33,9 +34,9 @@ export class HUD {
   }
   draw(g, m, camX, o = {}) {
     if (o.hide) return;
-    const two = m.fighters.length === 2 || (m.mode === 'tag' && m.fighters.length === 4);
+    const fighters = m.fighters.filter(f => !f.guest);
     if (m.mode === 'tag') this.tagPanels(g, m);
-    else if (two) { this.bigPanel(g, m.fighters[0], 6, false, m); this.bigPanel(g, m.fighters[1], 634, true, m); }
+    else if (fighters.length === 2) { this.bigPanel(g, fighters[0], 6, false, m); this.bigPanel(g, fighters[1], 634, true, m); }
     else this.smallPanels(g, m);
     this.center(g, m);
     this.worldMarks(g, m, camX);
@@ -74,7 +75,8 @@ export class HUD {
   chip(f, m) {
     if (f.st === 'KO') return ['K.O.', '#ff5b5b'];
     if (f.eliminated) return ['탈락', '#ff5b5b'];
-    if (f.st === 'DOWN') return ['다운', '#ffb347'];
+    if (f.st === 'DOWN') return f.strongDown ? ['강한 쓰러짐', '#ff7096'] : ['쓰러짐', '#ffb347'];
+    if (f.finPhase?.stage === 'wait') return ['기상 대기', '#3fe0d0'];
     if (f.st === 'STAGGER') return ['비틀', '#ffd65a'];
     if (f.st === 'GRABBED') return ['잡힘', '#ff8fc4'];
     if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount > .5) return ['링 밖 ' + Math.floor(f.outCount), '#ff8a2b'];
@@ -82,7 +84,7 @@ export class HUD {
     return null;
   }
   smallPanels(g, m) {
-    const list = m.fighters.filter(f => !f.gone);
+    const list = m.fighters.filter(f => !f.gone && !f.guest);
     // two groups so the clock in the middle stays clear
     const n = list.length, left = Math.ceil(n / 2), right = n - left, per = Math.max(left, right);
     const w = Math.min(126, Math.floor((280 - 4 * (per - 1)) / per));
@@ -134,6 +136,7 @@ export class HUD {
     for (const f of m.fighters) {
       if (f.gone || !f.alive || f.hidden) continue;
       const hx = Math.round(f.joints.x(J.head) - camX), hy = Math.round(Math.min(f.joints.y(J.head), f.joints.y(J.pelvis) - 20) - 22);
+      if (f.st === 'DOWN' && f.strongDown) gauge(g, hx - 22, f.y - 17, 44, 4, 1 - (f.downClock || 0) / Math.max(.01, f.downTime), 'fin', { col: '#ff7096', colD: '#55293c' });
       // grab mark over helpless foes
       if (h && h.isFoe(f) && f.grabbable && f.side === h.side) {
         const near = Math.abs(f.x - h.x) < B.grabRange + 6, bob = Math.round(Math.sin(this.t * 8) * 2);
@@ -166,7 +169,7 @@ export class HUD {
         const k = Math.floor(this.t * 10) % 3;
         void k; this.mashKey(g, f, x, y, '연타해서 벗어나기!');
         gauge(g, x - 30, y + 14, 60, 4, f.escape / B.grabEscape, 'stun', { col: '#6be38a', colD: '#1f6a3a' });
-        if (f.burstCd <= 0 && f.fin >= B.burstCost) prompt(g, [inp.label('down') + '+' + inp.label('dodge')], '긴급 탈출', x, y + 22, { align: 'c' });
+        if (!f.strongDown && f.burstCd <= 0 && f.fin >= B.burstCost) prompt(g, [inp.label('down') + '+' + inp.label('dodge')], '긴급 탈출', x, y + 22, { align: 'c' });
       } else if (L.kind === 'move' && L.subOn) {
         const k = Math.floor(this.t * 10) % 3, yy = Math.round(f.y - 70);
         void k; this.mashKey(g, f, x, yy, '연타해서 버티기!');
@@ -185,10 +188,23 @@ export class HUD {
     // contextual prompts
     const P = [];
     const ar = m.arena;
-    if (L && L.kind === 'move' && L.a === f && L.up) for (const o of L.up) if (L.t <= o.until) P.push([[inp.label(o.key === 'down' ? 'down' : o.key)], o.cost ? `${o.name.replace('!', '')} (에너지 ${o.cost})` : o.name]);
+    const returning = !L && m.grapple.whipTarget(f, 180);
+    if (returning) {
+      const opts = m.grapple.catchOptions(f, returning);
+      if (opts.length) {
+        const front = returning.x > f.x ? 'right' : 'left', back = front === 'right' ? 'left' : 'right';
+        const mods = { f: front, b: back, u: 'up', d: 'down', q: 'mq', e: 'me', r: 'mr', fk: 'mf' };
+        const y = 272 - Math.ceil(opts.length / 2) * 14;
+        panel(g, 120, y - 4, 400, 10 + Math.ceil(opts.length / 2) * 14, { alpha: .88 });
+        opts.forEach(({ id, slot }, i) => {
+          const key = (mods[slot] ? inp.label(mods[slot]) + '+' : '') + inp.label('grab');
+          drawText(g, `${key}  ${SYNERGY[id].name}`, 132 + i % 2 * 194, y + Math.floor(i / 2) * 14, { size: 11, color: '#ffd65a' });
+        });
+      }
+    }
     if (f.follow && !f.follow.want) {
       const F = f.follow;
-      for (const o of F.opts) P.push([[inp.label(o.key === 'down' ? 'down' : o.key)], '연계: ' + (o.spring ? '스프링보드 문설트' : o.pin ? (o.name || '바로 핀 (보너스)') : (o.name || (MOVES[o.id] && MOVES[o.id].name) || ''))]);
+      for (const o of F.opts) P.push([[(o.air ? inp.label('up') + '+' : '') + inp.label(o.key)], (o.name || (o.spring ? '스프링보드 문설트' : o.pin ? '연계 핀' : MOVES[o.id]?.name || '연계')) + (o.cost ? ` (에너지 ${o.cost})` : '')]);
       const fx = Math.round(f.x - camX), fy = Math.round(f.y - 104);
       gauge(g, fx - 20, fy, 40, 3, 1 - F.t / F.life, 'fin', { col: '#ffd65a', colD: '#3a2a10' });
       drawText(g, '연계!', fx, fy - 13, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' });
@@ -245,7 +261,7 @@ export class HUD {
     if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4 && f.st !== 'HANG') { const d = Math.min(Math.abs(f.x - (ar.ropeL - ar.apron)), Math.abs(f.x - (ar.ropeR + ar.apron))); if (d < 46) P.push([[inp.label('up')], '링으로 올라가기']); }
     if (ar.hasRing && f.side === 'in' && f.fsm.is('IDLE', 'MOVE') && ar.nearRope(f.x).dist < 34) P.push([[inp.label('up')], m.rules.cage ? '철창 오르기' : '코너 오르기']);
     if (m.mode === 'tag' && f.legal && f.partner && f.partner.st === 'TAGWAIT' && Math.abs(f.x - (f.team === 0 ? ar.ropeL : ar.ropeR)) < B.tagRange) P.push([[inp.label('down')], '교대']);
-    if ((f.st === 'HITSTUN' || f.st === 'DOWN' || f.st === 'STAGGER') && f.burstCd <= 0 && f.fin >= B.burstCost) P.push([[inp.label('down') + '+' + inp.label('dodge')], '긴급 탈출']);
+    if (!f.strongDown && f.fsm.is('HITSTUN', 'DOWN', 'STAGGER') && f.burstCd <= 0 && f.fin >= B.burstCost) P.push([[inp.label('down') + '+' + inp.label('dodge')], '긴급 탈출']);
     // laid out by their real widths, centred, so long labels never run into each other
     const PL = P.slice(0, 3), ww = PL.map(([k, t]) => k.reduce((s, kk) => s + Math.max(11, textWidth(kk, 11) + 6) + 2, 0) + textWidth(t, 11) + 14);
     let px = 320 - (ww.reduce((s, w) => s + w, 0) + (PL.length - 1) * 8) / 2;
@@ -254,7 +270,8 @@ export class HUD {
     const parts = [];
     if (f.downs) parts.push(`다운 ${f.downs}회`);
     if (f.dodgeCd > 0) parts.push('회피 대기');
-    if (f.burstCd > 0) parts.push(`긴급탈출 ${Math.ceil(f.burstCd)}초`);
+    if (f.strongDown) parts.push('강한 쓰러짐 · 긴급 탈출 불가');
+    else if (f.burstCd > 0) parts.push(`긴급탈출 ${Math.ceil(f.burstCd)}초`);
     else if (f.fin < B.burstCost) parts.push('긴급탈출: 게이지 부족');
     if (f.boost > 0) parts.push('로프 가속');
     if (f.exhausted) parts.push('지침');

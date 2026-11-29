@@ -113,7 +113,7 @@ export const COMBO_MOVES = {
   },
   // ---------------------------------------------------------------- rope swing kick (619형): shove onto the middle rope, swing through, land on the apron
   ropeKick: {
-    name: '로프 회전 킥', pos: 'special', hp: 12, stun: 28, gain: 14, lift: 0, self: .2, push: 1, endApron: 1, revMove: 'ropeLariat', revCost: 25, desc: '상대를 가운데 로프에 걸쳐 놓고 달려와 톱로프를 잡고 몸을 돌려 걷어찬다. 끝나면 에이프런에 선다.',
+    name: '로프 회전 킥', pos: 'special', hp: 12, stun: 28, gain: 14, lift: 0, self: .2, push: 1, endApron: 1, revMove: 'ropeLariat', revCost: 44, desc: '상대를 가운데 로프에 걸쳐 놓고 달려와 톱로프를 잡고 몸을 돌려 걷어찬다. 끝나면 에이프런에 선다.',
     dur: 1.8, rel: 1.36, vf: -1, vel: [-110, -60, .9], land: 'prone',
     A: [[0, HOLD_A], [.18, 'sp34 hd-14 a70/40 b76/36 t40/50 u-20/30', 'io'], [.36, 'sp40 hd-16 a90/10 b96/10 t50/30 u-40/20', 'out'], [.6, 'sp6 hd-6 a20/90 b55/84 t30/30 u-30/20', 'io'], [.8, 'sp30 hd-10 a-20/80 b60/80 t50/40 u-30/30'], [.95, 'sp30 hd-10 a60/80 b-20/80 t-30/30 u50/40'], [1.08, 'sp16 hd-10 a160/20 b150/30 t50/40 u-10/30 lift8'], [1.2, 'r-40 sp-20 hd-10 a120/0 b116/0 t62/0 u56/0 lift34', 'out'], [1.32, 'r-76 sp-10 hd-6 a94/0 b90/0 t26/0 u20/0 lift46', 'in'], [1.46, 'r-40 sp0 hd-4 a120/0 b116/0 t40/20 u30/20 lift30 ox30'], [1.62, 'sp20 hd-6 a40/60 b40/60 t40/60 u20/50 ox50', 'in'], [1.8, 'sp6 hd-4 a70/50 b40/70 t8/6 u-8/8 ox50', 'io']],
     V: [[0, HOLD_V], [.18, 'sp0 hd0 a60/30 b70/30 t10/30 u-10/30'], [.36, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [.8, 'sp-34 hd-36 a166/26 b158/34 t-52/12 u-56/14'], [1.3, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [1.36, 'sp30 hd30 a60/40 b70/40 t20/30 u0/30']],
@@ -200,21 +200,21 @@ ATTACKS.springMoon = { ...ATTACKS.diveMoon, id: 'springMoon', name: '스프링�
 //   key: atk | grab | down | fin. id: a move started on the foe where they lie. lift: haul them up first (liftUp + id).
 //   pin: start a cover at once; the number multiplies how hard it is to kick out. spring: springboard from the apron.
 export const FOLLOW = {
-  bodySlam: [{ key: 'atk', id: 'fElbow' }, { key: 'grab', id: 'bodySlam', lift: 1, name: '일으켜 한 번 더' }],
+  bodySlam: [{ key: 'atk', id: 'fElbow', air: true, finishChain: true, name: '항구의 밤' }, { key: 'grab', id: 'bodySlam', lift: 1, name: '일으켜 한 번 더' }],
   spinebuster: [{ key: 'atk', id: 'bigElbow' }],
   backbreaker: [{ key: 'grab', id: 'backStretch' }],
   suplex: [{ key: 'grab', id: 'suplex', lift: 1, name: '끌어올려 한 번 더' }],
   ddt: [{ key: 'down', pin: 1.3 }],
-  powerbomb: [{ key: 'grab', id: 'powerbomb', lift: 1, name: '다시 들어 올려 한 번 더' }, { key: 'down', pin: 1.35 }],
+  powerbomb: [{ key: 'grab', id: 'powerbomb', lift: 1, name: '다시 들어 올려 한 번 더' }, { key: 'fin', id: 'spb3', parts: ['pbAgain', 'spb3'], lift: 1, cost: 50, syn: 'superBomb', name: '슈퍼 파워밤' }, { key: 'down', pin: 1.35 }],
   piledriver: [{ key: 'grab', id: 'anchorHammer' }, { key: 'down', pin: 1.35 }],
   chokeslam: [{ key: 'atk', id: 'bigElbow' }, { key: 'down', pin: 1.3 }],
   giantSwing: [{ key: 'atk', id: 'fElbow' }, { key: 'down', pin: 1.2 }],
   airplane: [{ key: 'atk', id: 'bigElbow' }, { key: 'down', pin: 1.2 }],
-  german: [{ key: 'down', pin: 1.2 }],
+  german: [{ key: 'grab', id: 'german', lift: 1, fixedPower: true, finishChain: true, name: '연속 저먼' }, { key: 'down', pin: 1.2 }],
   runningBulldog: [{ key: 'down', pin: 1.25 }],
   f5: [{ key: 'down', pin: 1.4 }],
   powerSlam: [{ key: 'atk', id: 'fElbow' }, { key: 'down', pin: 1.4, direct: 1, name: '그대로 누르기' }],
-  dragonSuplex: [{ key: 'down', pin: 1.5 }],
+  dragonSuplex: [{ key: 'grab', id: 'dragonSuplex', lift: 1, finishChain: true, name: '저먼에서 드래곤으로' }, { key: 'down', pin: 1.5 }],
   cutter: [{ key: 'grab', id: 'anchorHammer' }, { key: 'down', pin: 1.2 }],
   spear: [{ key: 'grab', id: 'anchorHammer' }, { key: 'down', pin: 1.2 }],
   anchorHammer: [{ key: 'down', pin: 1.45, direct: 1, name: '그대로 누르기' }],
@@ -228,19 +228,13 @@ export const FOLLOW = {
   ropeKick: [{ key: 'atk', spring: 1, name: '스프링보드 문설트' }],
   springMoon: [{ key: 'down', pin: 1.35 }],
 };
-// Pressed early in a move, these turn it into a longer one. to: the parts that replace it. cost: energy (finisher gauge).
-export const UPGRADE = {
-  german: [{ key: 'grab', to: ['gRoll', 'german'], until: .22, name: '연속 저먼!' }],
-  dragonSuplex: [{ key: 'grab', to: ['gRoll', 'dragonSuplex'], until: .22, name: '저먼에서 드래곤으로!' }],
-  powerbomb: [{ key: 'fin', to: ['spb1', 'pbAgain', 'spb3'], until: .24, cost: 50, name: '슈퍼 파워밤!' }],
-};
 // L at the right moment with enough energy: these replace the plain counter.
 //   dash: dash moves and dives at a standing body; run: running strikes; heavy: big standing strikes; stomp: stomps on you while down.
 export const COUNTERS = {
-  dash: { id: 'cutter', cost: 25, name: '번개 커터 반격' },
-  run: { id: 'netTrip', parts: ['netTrip', 'backStretch'], cost: 25, name: '그물 조르기' },
-  heavy: { id: 'rollUp', cost: 20, name: '기습 롤업' },
-  stomp: { id: 'calfLock', cost: 20, name: '종아리 꺾기' },
+  dash: { id: 'cutter', cost: 44, name: '번개 커터 반격' },
+  run: { id: 'netTrip', parts: ['netTrip', 'backStretch'], cost: 44, name: '그물 조르기' },
+  heavy: { id: 'rollUp', cost: 42, name: '기습 롤업' },
+  stomp: { id: 'calfLock', cost: 46, name: '종아리 꺾기' },
 };
 // Space in a front hold when the finisher gauge is not full: the specials.
 export const SPECIALS = { ropeKick: 20, shoulderLift: 10, superGerman: 50 };
@@ -250,7 +244,7 @@ export const SIGNATURES = [
   { name: '닻 내리기', seq: ['spear', 'anchorHammer'] },
   { name: '번개 닻', seq: ['cutter', 'anchorHammer'] },
   { name: '항구의 밤', seq: ['bodySlam', 'fElbow'] },
-  { name: '북해 삼연타', seq: ['spb1', 'pbAgain', 'spb3'] },
+  { name: '북해 삼연타', seq: ['powerbomb', 'pbAgain', 'spb3'] },
   { name: '코너 폭격', seq: ['turnbuckleDrop', 'superGerman'] },
 ];
 // maxChain: moves in one chain before only a pin is left; maxSame: the same move in a row (suplex into suplex: twice)

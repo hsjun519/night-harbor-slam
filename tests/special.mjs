@@ -93,9 +93,9 @@ run('ladder: low on it, J kicks a foe standing underneath', { special: 'ladder' 
 run('ladder: at the top A/D picks the side, S climbs down the other side', { special: 'ladder' }, (m, h, v) => { const L = m.special.ladder; L.state = 'open'; L.k = 1; h.x = L.x - 30; m.special.ladderClimb(h); h.climb.p = 1; v.x = AR.ropeR - 30; },
   [{ t: .1, mx: 1 }, { t: 1.2, hold: ['down'], until: (m, h) => h.st === 'IDLE' }],
   (m, h, v, ev) => (h.st === 'IDLE' && h.x > m.special.ladder.x && (ev.ladderCross || []).length === 1) || `st=${h.st} x=${h.x | 0} lx=${m.special.ladder.x}`);
-run('ladder: a dive from the top onto a downed foe hurts far more than from the corner', { special: 'ladder' }, (m, h, v) => { const L = m.special.ladder; L.state = 'open'; L.k = 1; h.x = L.x - 30; m.special.ladderClimb(h); h.climb.p = 1; v.x = L.x - 140; v.set('DOWN', { force: true }); v.downTime = 9; v.hp0 = v.hp; },
+run('ladder: the height bonus survives under the total dive damage cap', { special: 'ladder' }, (m, h, v) => { const L = m.special.ladder; L.state = 'open'; L.k = 1; h.x = L.x - 30; m.special.ladderClimb(h); h.climb.p = 1; v.x = L.x - 140; v.set('DOWN', { force: true }); v.downTime = 9; v.hp0 = v.hp; },
   [{ t: .1, mx: -1 }, { t: .05, press: ['atk'] }, { t: 1.6 }],
-  (m, h, v) => { const dmg = v.hp0 - v.hp; return (dmg > 13) || `dmg=${dmg.toFixed(1)}`; });
+  (m, h, v) => { const dmg = v.hp0 - v.hp; return (dmg > 12 && dmg < 13.1) || `dmg=${dmg.toFixed(1)}`; });
 run('ladder: no pins, no KOs', { special: 'ladder' }, null, [{ t: .1 }], m => (m.rules.pin === false && m.rules.ko === false) || 'rules');
 for (const lv of ['normal', 'hard']) {
   let cases = 0, done = 0, len = 0;

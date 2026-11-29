@@ -1,6 +1,6 @@
 // Windows opened in the world: contracts, matches, shop, clinic, food, moves, info (Tab), map, ranking, results.
 import { BR } from './blackRope.js';
-import { price as mPrice, stock as mStock, bought as mBought, trend as mTrend, marketNote, WAVE_ITEMS, waveBooks } from './market.js';
+import { price as mPrice, stock as mStock, bought as mBought, trend as mTrend, marketNote, WAVE_ITEMS, WEIGHT_FOOD_CAP, waveBooks, discountStock, discountPrice } from './market.js';
 import { SYNERGY, SYN_KIND, synMoves, needMoves, synName, comboOnly } from '../data/synergy.js';
 import { clamp, fmtMoney, fmtTime, josa, RNG } from '../core/util.js';
 import { drawText, textWidth, wrapText } from '../render/pixelfont.js';
@@ -11,6 +11,7 @@ import { drawPortrait } from '../render/head.js';
 import { CHARACTERS } from '../data/characters.js';
 import { MOVES, FINISHERS } from '../data/moves.js';
 import { ATTACKS } from '../data/balance.js';
+import { questActive, questDeadline, questText } from './quests.js';
 import { BALANCE as B } from '../data/balance.js';
 import { MODES } from '../combat/MatchManager.js';
 import { ARENAS } from '../combat/arena.js';
@@ -117,7 +118,13 @@ export class ArenaMenu extends Menu {
     const pool = ['taesan', 'haneul', 'neon', 'mandeok', 'dongsu', 'bokja', 'dueok', 'palcho', 'baeksang', 'bjorn', 'baekpa', 'dohyun'];
     this.free = r.shuffle(pool).slice(0, 2).map((id, i) => ({ opp: id, oppName: CHARACTERS[id].name, mode: i ? 'pin' : 'single', arena: r.pick(['hall', 'pier']), reward: 0, fame: 0, kind: 'free', difficulty: d.season >= 2 ? 'hard' : r.pick(['easy', 'normal']), desc: '자유 경기: 기록과 부상은 남지만 랭킹은 그대로.' }));
     this.items = [];
-    if (d.mitb && d.mitb.holder === 'player' && d.day <= d.mitb.until && !d.flags.champion) { const ch = this.c.champion, nm = CHARACTERS[ch] ? CHARACTERS[ch].name : '챔피언'; this.items.push({ label: `머니 인 더 뱅크 캐시인: ${nm}에게 지금 도전`, sub: `챔피언은 방어전 직후라 지쳐 있다 · ${d.mitb.until - d.day + 1}일 남음`, act: () => { this.W.closeTop(); this.W.startMatch('title', { opp: ch, oppName: nm, mode: 'single', arena: this.c.titleVenue.arena, reward: 200000, fame: 30, kind: 'title', title: 1, cashIn: 'player', difficulty: d.season >= 2 ? 'expert' : 'hard', bossPhases: 1 }); } }); }
+    if (this.W.canCashIn) {
+      const ch = this.c.champion, name = CHARACTERS[ch].name;
+      this.items.push({ label: `머니 인 더 뱅크 캐시인 · ${name}에게 도전`, sub: `방어전에 합류해 3인 챔피언십 · ${this.c.mitbDays}일 남음`, act: () => {
+        this.W.closeTop();
+        this.W.startPlayerCashIn();
+      } });
+    }
     if (d.contract) this.items.push({ label: `계약 경기: ${d.contract.oppName} 입장`, sub: `${matchName(d.contract)} · ${ARENAS[d.contract.arena].name} · 보수 ${fmtMoney(d.contract.reward)}`, act: () => this.startOfficial() });
     const wf = this.c.weeklyOffer();
     if (wf) this.items.push({ label: `주간 파이널: ${wf.oppName} (${wf.rank}위)`, sub: `보너스 경기 · AI ${DIFFICULTY[wf.difficulty].name} · 이기면 기술 전수 + ${fmtMoney(wf.reward)}`, act: () => { this.W.closeTop(); this.W.startMatch('weekly', wf); } });
@@ -142,13 +149,20 @@ export class ArenaMenu extends Menu {
 
 // ---- shop ----
 export class ShopMenu extends Menu {
-  constructor(W) { super(W); this.tab = 0; }
-  list() { const k = ['item', 'gear', 'outfit', 'book'][this.tab]; return SHOP_ITEMS.filter(i => i.kind === k && !i.rare); }
-  price(it) { const d = this.c.d; return mPrice(d, 'shop', it.id, it.kind === 'item' ? salePrice(d, it.price) : it.price); }
+  constructor(W, deal = null) { super(W); this.tab = 0; this.deal = deal; }
+  list() {
+    if (this.deal) return discountStock(this.deal, SHOP_ITEMS.filter(i => (i.kind === 'item' || i.kind === 'gear') && !i.rare));
+    const k = ['item', 'gear', 'outfit', 'book'][this.tab];
+    return SHOP_ITEMS.filter(i => i.kind === k && !i.rare);
+  }
+  price(it) {
+    const d = this.c.d, p = mPrice(d, 'shop', it.id, it.kind === 'item' ? salePrice(d, it.price) : it.price);
+    return this.deal ? discountPrice(p) : p;
+  }
   update(dt) {
     super.update(dt);
     const inp = this.game.input, A = this.game.audio, c = this.c, d = c.d, L = this.list();
-    if (inp.pressed('left') || inp.pressed('right')) { this.tab = (this.tab + (inp.pressed('left') ? 3 : 1)) % 4; this.sel = 0; A.sfx('ui'); }
+    if (!this.deal && (inp.pressed('left') || inp.pressed('right'))) { this.tab = (this.tab + (inp.pressed('left') ? 3 : 1)) % 4; this.sel = 0; A.sfx('ui'); }
     this.nav(L.length);
     if (this.back()) return;
     if (this.ok() && L[this.sel]) {
@@ -181,8 +195,9 @@ export class ShopMenu extends Menu {
   }
   draw(u) {
     const d = this.c.d, L = this.list();
-    this.frame(u, '돛대 상회', 60, 30, 520, 296, '#ffb347');
-    ['소모품', '장비', '의상', '기술의 서'].forEach((t, i) => { const x = 140 + i * 100, on = i === this.tab; rect(u, on ? '#5a3a1a' : '#1a1a2a', x - 40, 50, 80, 16); drawText(u, t, x, 52, { size: 11, align: 'c', color: on ? '#ffd65a' : UI.dim }); });
+    this.frame(u, this.deal ? '돛대 상회 · 로비 특가' : '돛대 상회', 60, 30, 520, 296, '#ffb347');
+    if (this.deal) drawText(u, '오늘 로비에서만 25% 추가 할인', 320, 53, { size: 11, align: 'c', color: '#ff8fc4' });
+    else ['소모품', '장비', '의상', '기술의 서'].forEach((t, i) => { const x = 140 + i * 100, on = i === this.tab; rect(u, on ? '#5a3a1a' : '#1a1a2a', x - 40, 50, 80, 16); drawText(u, t, x, 52, { size: 11, align: 'c', color: on ? '#ffd65a' : UI.dim }); });
     drawText(u, '소지금 ' + this.c.money(), 568, 282, { size: 11, align: 'r', color: UI.money });
     L.forEach((it, i) => {
       const y = 74 + i * 30, on = i === this.sel, own = d.owned.includes(it.id), worn = (d.gear[it.slot] === it.id) || (d.outfit || []).includes(it.id);
@@ -196,7 +211,7 @@ export class ShopMenu extends Menu {
     });
     if (saleOn(d)) drawText(u, '오늘은 항구 대세일! 소모품 30% 할인', 320, 296, { size: 11, align: 'c', color: '#ff8fc4' });
     else { const n = marketNote(d, 'shop'); if (n) drawText(u, n, 320, 296, { size: 11, align: 'c', color: '#ffd65a' }); }
-    this.foot(u, this.tab === 3 ? '←→ 분류 · Enter 사기/바꾸기 · 배운 잡기 기술은 Tab → 기술에서 장착' : '←→ 분류 · Enter 구입/착용 · Esc 나가기', 312);
+    this.foot(u, this.deal ? '↑↓ 고르기 · Enter 구입/착용 · Esc 나가기' : this.tab === 3 ? '←→ 분류 · Enter 사기/바꾸기 · 배운 잡기 기술은 Tab → 기술에서 장착' : '←→ 분류 · Enter 구입/착용 · Esc 나가기', 312);
   }
 }
 
@@ -250,7 +265,16 @@ export class ClinicMenu extends Menu {
 
 // ---- travelling merchant: rare goods for one day ----
 export class MerchantMenu extends Menu {
-  stock() { const d = this.c.d, r = new RNG(d.day * 17 + d.season * 3), pool = r.shuffle(RARE_ITEMS.filter(i => !i.many)).slice(0, 4); return [...pool, RARE_ITEMS.find(i => i.many)]; }
+  constructor(W, deal = null) { super(W); this.deal = deal; }
+  stock() {
+    const d = this.c.d, r = new RNG(d.day * 17 + d.season * 3), ordinary = r.shuffle(RARE_ITEMS.filter(i => !i.many)).slice(0, 4);
+    ordinary.push(RARE_ITEMS.find(i => i.many));
+    return this.deal ? discountStock(this.deal, ordinary) : ordinary;
+  }
+  price(item) {
+    const p = mPrice(this.c.d, 'merchant', item.id, item.price);
+    return this.deal ? discountPrice(p) : p;
+  }
   update(dt) {
     super.update(dt); const L = this.stock(), c = this.c, d = c.d, A = this.game.audio;
     this.nav(L.length + 1);
@@ -259,7 +283,7 @@ export class MerchantMenu extends Menu {
       if (this.sel === L.length) { this.W.closeTop(); return; }
       const it = L[this.sel], bought = d.flags.merchant && d.flags.merchant.day === d.day ? d.flags.merchant.ids : [];
       if (!it.many && bought.includes(it.id)) { A.sfx('deny'); this.W.toast('이건 오늘 한 개뿐이었어!', '#ff8a8a'); return; }
-      if (!c.pay(mPrice(d, 'merchant', it.id, it.price))) { A.sfx('deny'); this.W.toast('돈이 모자란다', '#ff8a8a'); return; }
+      if (!c.pay(this.price(it))) { A.sfx('deny'); this.W.toast('돈이 모자란다', '#ff8a8a'); return; }
       mBought(d, 'merchant', it.id);
       d.flags.merchant = { day: d.day, ids: [...bought, it.id] };
       if (it.buff) Object.assign(d.buffs, it.buff);
@@ -272,8 +296,8 @@ export class MerchantMenu extends Menu {
   draw(u) {
     const d = this.c.d, L = this.stock(), bought = d.flags.merchant && d.flags.merchant.day === d.day ? d.flags.merchant.ids : [];
     this.frame(u, '떠돌이 상인 보부의 보따리', 60, 30, 520, 300, '#c98aff');
-    drawText(u, '오늘만 파는 물건. 내일이면 다음 항구로 떠난다.' + (marketNote(d, 'merchant') ? ' · ' + marketNote(d, 'merchant') : ''), 320, 50, { size: 11, align: 'c', color: '#e0c8ff' });
-    L.forEach((it, i) => { const y = 70 + i * 36, on = i === this.sel, sold = !it.many && bought.includes(it.id); rect(u, on ? '#3a2a5a' : '#141a36', 72, y, 496, 32); if (on) rect(u, '#c98aff', 72, y, 2, 32); drawText(u, it.name + (sold ? ' [품절]' : ''), 80, y + 3, { color: sold ? UI.faint : on ? '#ffffff' : '#e6d8ff' }); drawText(u, it.desc, 80, y + 18, { size: 11, color: UI.dim }); drawText(u, fmtMoney(mPrice(d, 'merchant', it.id, it.price)), 560, y + 9, { align: 'r', color: UI.money }); });
+    drawText(u, this.deal ? '오늘 로비 특가 · 25% 추가 할인' : '오늘만 파는 물건. 내일이면 다음 항구로 떠난다.' + (marketNote(d, 'merchant') ? ' · ' + marketNote(d, 'merchant') : ''), 320, 50, { size: 11, align: 'c', color: '#e0c8ff' });
+    L.forEach((it, i) => { const y = 70 + i * 36, on = i === this.sel, sold = !it.many && bought.includes(it.id); rect(u, on ? '#3a2a5a' : '#141a36', 72, y, 496, 32); if (on) rect(u, '#c98aff', 72, y, 2, 32); drawText(u, it.name + (sold ? ' [품절]' : ''), 80, y + 3, { color: sold ? UI.faint : on ? '#ffffff' : '#e6d8ff' }); drawText(u, it.desc, 80, y + 18, { size: 11, color: UI.dim }); drawText(u, fmtMoney(this.price(it)), 560, y + 9, { align: 'r', color: UI.money }); });
     const y = 70 + L.length * 36; rect(u, this.sel === L.length ? '#3a2a5a' : '#141a36', 72, y, 496, 18); drawText(u, '나가기', 320, y + 2, { size: 11, align: 'c', color: this.sel === L.length ? '#ffffff' : UI.dim });
     drawText(u, '소지금 ' + this.c.money(), 320, 296, { size: 11, align: 'c', color: UI.money });
     this.foot(u, '↑↓ 고르기 · Enter/E 사기 · Esc 나가기', 312);
@@ -290,8 +314,9 @@ export class WaveMenu extends Menu {
     if (!this.ok()) return;
     if (this.sel === L.length) { this.W.closeTop(); return; }
     const it = L[this.sel], p = mPrice(d, 'wave', it.id, it.price);
+    if (it.weight && c.weightGain >= WEIGHT_FOOD_CAP) { A.sfx('deny'); this.W.toast('정식으로 늘릴 수 있는 체중 한도에 도달했다.', '#ff8a8a'); return; }
     if (it.many && mStock(d, 'wave', it.id) === 0) { A.sfx('deny'); this.W.toast('오늘 물량은 다 나갔습니다. 다음 배로 들어옵니다.', '#ff8a8a'); return; }
-    if (!c.pay(p)) { A.sfx('deny'); this.W.toast('돈이 모자란다. 웨이브 상회는 비싸다.', '#ff8a8a'); return; }
+    if (!(it.weight ? c.buyWeightFood(it.weight, p) : c.pay(p))) { A.sfx('deny'); this.W.toast('돈이 모자란다. 웨이브 상회는 비싸다.', '#ff8a8a'); return; }
     mBought(d, 'wave', it.id);
     if (it.once) d.flags.waveBought = (d.flags.waveBought || []).concat([it.id]);
     if (it.id === 'slotF') d.flags.slotF = 1;
@@ -304,9 +329,9 @@ export class WaveMenu extends Menu {
   draw(u) {
     const d = this.c.d, L = this.list();
     this.frame(u, '웨이브 상회 — 부두 입고품', 60, 26, 520, 306, '#49d6ff');
-    drawText(u, '비싼 것만 판다. 대신 확실하다.' + (marketNote(d, 'wave') ? ' · ' + marketNote(d, 'wave') : ''), 320, 46, { size: 11, align: 'c', color: '#bff3ff' });
-    L.forEach((it, i) => { const y = 62 + i * 27, on = i === this.sel; rect(u, on ? '#14405a' : '#141a36', 72, y, 496, 25); if (on) rect(u, '#49d6ff', 72, y, 2, 25); drawText(u, it.name, 80, y + 2, { size: 11, color: on ? '#ffffff' : '#d8f4ff', bold: true }); drawText(u, it.desc, 80, y + 13, { size: 11, color: UI.dim }); drawText(u, fmtMoney(mPrice(d, 'wave', it.id, it.price)), 560, y + 6, { align: 'r', color: UI.money }); if (it.many) { const s = mStock(d, 'wave', it.id); if (s != null) drawText(u, s ? `남은 ${s}` : '품절', 470, y + 6, { size: 11, align: 'r', color: s ? '#ffb347' : '#ff5b5b' }); } });
-    const y = 62 + L.length * 27; rect(u, this.sel === L.length ? '#14405a' : '#141a36', 72, y, 496, 18); drawText(u, '나가기', 320, y + 2, { size: 11, align: 'c', color: this.sel === L.length ? '#ffffff' : UI.dim });
+    drawText(u, '비싼 것만 판다. 대신 확실하다.' + (marketNote(d, 'wave') ? ' · ' + marketNote(d, 'wave') : ''), 320, 49, { size: 11, align: 'c', color: '#bff3ff' });
+    L.forEach((it, i) => { const y = 62 + i * 24, on = i === this.sel; rect(u, on ? '#14405a' : '#141a36', 72, y, 496, 23); if (on) rect(u, '#49d6ff', 72, y, 2, 23); drawText(u, it.name, 80, y + 1, { size: 11, color: on ? '#ffffff' : '#d8f4ff', bold: true }); drawText(u, it.desc, 80, y + 12, { size: 11, color: UI.dim }); drawText(u, fmtMoney(mPrice(d, 'wave', it.id, it.price)), 560, y + 5, { align: 'r', color: UI.money }); if (it.many) { const s = mStock(d, 'wave', it.id); if (s != null) drawText(u, s ? `남은 ${s}` : '품절', 470, y + 5, { size: 11, align: 'r', color: s ? '#ffb347' : '#ff5b5b' }); } });
+    const y = 62 + L.length * 24; rect(u, this.sel === L.length ? '#14405a' : '#141a36', 72, y, 496, 18); drawText(u, '나가기', 320, y + 2, { size: 11, align: 'c', color: this.sel === L.length ? '#ffffff' : UI.dim });
     drawText(u, '소지금 ' + this.c.money(), 320, 300, { size: 11, align: 'c', color: UI.money });
     this.foot(u, '↑↓ 고르기 · Enter/E 사기 · Esc 나가기', 316);
   }
@@ -504,7 +529,7 @@ const STAT_HELP = {
   grp: '잡기 기술과 피니셔의 피해. 들어 올리는 힘도 조금 는다.',
   agi: '이동 속도와 점프 높이가 함께 오른다.',
   crit: '공격이 크게 들어갈 확률. 크리티컬은 피해 2배에 짧은 기절까지 준다.',
-  rec: '기술을 쓴 뒤 다시 움직일 수 있을 때까지가 짧아진다.',
+  rec: '기술 사용 후 회복이 빨라지고, 기술별 기준을 넘기면 무거운 상대도 조금씩 더 잘 들어 올린다.',
   tough: '맷집. 쓰러지거나 기절했을 때 더 빨리 일어나고 기절 게이지가 빨리 돌아온다. 맞고 밀려나는 거리도 줄어든다.',
   fin: '피니셔 게이지가 차는 속도.',
   brk: '상대를 기절시키는 힘. 가드 위로도 기절 게이지를 더 깎는다.',
@@ -515,6 +540,7 @@ const SYN_ORDER = { ready: 0, learned: 1, missing: 2 };
 function statVal(s, k, long) {
   if (k === 'hp' || k === 'stun') return String(Math.round(s[k]));
   if (k === 'agi') return long ? `속도 ${Math.round(s.spd * 100)}% · 점프 ${Math.round(s.jump * 100)}%` : `${Math.round(s.spd * 100)}%`;
+  if (k === 'tough') return long ? `회복 ${Math.round(s.down * 100)}% · 넉백 저항 ${Math.round(s.kbr * 100)}%` : `${Math.round(s.down * 100)}%`;
   if (k === 'crit') return `${(s.crit * 100).toFixed(1)}%`;
   if (k === 'tough') return long ? `기상 ${Math.round(s.down * 100)}% · 넉백 저항 ${Math.round(s.kbr * 100)}%` : `${Math.round(s.down * 100)}%`;
   return `${Math.round(s[k] * 100)}%`;
@@ -678,6 +704,7 @@ export class InfoMenu extends Menu {
     P.title(STAT_GROWTH[k][1]);
     P.text(STAT_HELP[k] || '', '#c9d4ff', 3);
     P.rule();
+    if (k === 'rec') P.kv('현재 체중', `${s.weight}kg`);
     P.kv('지금', statVal(s, k, true));
     if (lv0 < 20) { d.lv[k] = lv0 + 1; const n = c.stats; d.lv[k] = lv0; P.kv('+1 하면', statVal(n, k, true), '#6be38a'); } else P.kv('+1 하면', '최고 레벨', UI.dim);
     P.gap(4);
@@ -691,7 +718,7 @@ export class InfoMenu extends Menu {
     infoBox(u, 22, 78, 290, 118, col, '기록');
     drawText(u, `${rc.w}승 ${rc.l}패 ${rc.d}무`, 30, 100, { color: '#ffffff', bold: true });
     drawText(u, `KO ${rc.ko} · 핀 ${rc.pin}` + (rc.streak > 0 ? ` · ${rc.streak}연승 중` : rc.streak < 0 ? ` · ${-rc.streak}연패 중` : ''), 30, 118, { size: 11, color: rc.streak > 0 ? '#6be38a' : rc.streak < 0 ? '#ff8a8a' : UI.dim });
-    kv('랭킹', d.flags.champion ? '챔피언' : `${c.rank}위 / ${c.rankList().length}명`, 140, d.flags.champion ? '#ffd65a' : '#ffffff');
+    kv('랭킹', `${c.rank}위 / ${c.rankList().length}명${c.champion === 'player' ? ' · 챔피언' : ''}`, 140, c.champion === 'player' ? '#ffd65a' : '#ffffff');
     kv('명성', String(d.fame), 155);
     kv('타이틀', d.titles.length ? d.titles.map(t => t.name).join(', ') : '없음', 170, d.titles.length ? '#ffd65a' : UI.dim);
     const inj = d.injury, lvl = c.injuryLevel, ic = lvl === 'danger' ? '#ff5b5b' : lvl === 'warn' ? '#ffb347' : UI.inj;
@@ -706,6 +733,10 @@ export class InfoMenu extends Menu {
     infoBox(u, 22, 202, 290, 116, '#9be3ff', '지금');
     kv('날짜', c.timeText, 226); kv('소지금', c.money(), 242, '#ffd65a'); kv('계약', d.contract ? `${d.contract.oppName} (${d.contract.day}일)` : '없음', 258, d.contract ? '#ffffff' : UI.dim);
     if (d.br && d.br.stage !== 'NONE') { const RL = d.br.rivals.brLeader || { w: 0, l: 0, hostility: 0 }, all = BR.ids.reduce((n, id) => { const r = d.br.rivals[id] || { w: 0, l: 0 }; n.w += r.l; n.l += r.w; return n; }, { w: 0, l: 0 }); kv(BR.name, `${all.w}승 ${all.l}패 · 리더 적대 ${RL.hostility}${d.br.lobby === 'damaged' ? ' · 로비 파손' : ''}`, 274, '#b066d8'); }
+    if (questActive(d)) {
+      kv('부탁', questText(d.quest), 289, '#ff8fc4');
+      kv('기한', questDeadline(d), 303, '#ff8fc4');
+    }
     infoBox(u, 320, 202, 298, 116, '#c9d4ff', '최근 경기');
     const h = d.history.slice(-5).reverse();
     if (!h.length) drawText(u, '아직 치른 경기가 없다', 328, 228, { size: 11, color: UI.faint });
@@ -925,13 +956,28 @@ MapMenu.prototype.shipMap = function (u) {
 };
 // ---- ranking ----
 export class RankMenu extends Menu {
-  update(dt) { super.update(dt); if (this.back() || this.ok()) { if (this.ok()) this.W.closeTop(); } }
+  constructor(W) { super(W); this.sel = this.c.rank - 1; }
+  update(dt) {
+    super.update(dt);
+    this.nav(this.c.rankList().length);
+    if (this.back()) return;
+    if (this.ok()) this.W.closeTop();
+  }
   draw(u) {
-    const c = this.c, L = c.rankList();
+    const c = this.c, L = c.rankList(), champion = c.champion;
+    const rows = 15, first = clamp(this.sel - rows + 1, 0, Math.max(0, L.length - rows));
     this.frame(u, '선수 랭킹', 120, 20, 400, 320, '#ffd65a');
-    drawText(u, `챔피언: ${c.d.flags.champion ? c.d.name : '안개왕'}`, 320, 40, { color: '#ffd65a', align: 'c' });
-    L.forEach((e, i) => { const y = 60 + i * 17, me = e.id === 'player', name = me ? c.d.name : CHARACTERS[e.id].name; if (me) rect(u, '#3a3a1a', 134, y - 2, 372, 16); drawText(u, `${i + 1}`, 150, y, { size: 11, align: 'r', color: me ? '#ffd65a' : UI.dim }); drawText(u, name, 162, y, { size: 11, color: me ? '#ffd65a' : '#ffffff' }); drawText(u, me ? CHARACTERS.rookie.nick : CHARACTERS[e.id].nick, 270, y, { size: 11, color: UI.dim }); drawText(u, `${e.w}승 ${e.l}패`, 496, y, { size: 11, align: 'r', color: UI.dim }); });
-    this.foot(u, 'Enter/Esc 닫기', 324);
+    const belt = champion === 'player' ? c.d.name : CHARACTERS[champion]?.name || '공석';
+    drawText(u, `내 랭킹 ${c.rank}위 · 챔피언 ${belt}`, 320, 44, { size: 11, color: '#ffd65a', align: 'c' });
+    L.slice(first, first + rows).forEach((e, i) => {
+      const y = 60 + i * 17, me = e.id === 'player', on = i + first === this.sel, wrestler = CHARACTERS[e.id];
+      if (me || on) rect(u, me ? '#3a3a1a' : '#26315f', 134, y - 2, 372, 16);
+      drawText(u, `${first + i + 1}`, 150, y, { size: 11, align: 'r', color: me ? '#ffd65a' : UI.dim });
+      drawText(u, me ? c.d.name : wrestler?.name || e.id, 162, y, { size: 11, color: me ? '#ffd65a' : '#ffffff' });
+      drawText(u, e.id === champion ? '챔피언' : me ? c.styleDef.label : wrestler?.nick || '', 270, y, { size: 11, color: UI.dim });
+      drawText(u, `${e.w}승 ${e.l}패`, 496, y, { size: 11, align: 'r', color: UI.dim });
+    });
+    this.foot(u, '↑↓ 랭킹 이동 · Enter/Esc 닫기', 324);
   }
 }
 

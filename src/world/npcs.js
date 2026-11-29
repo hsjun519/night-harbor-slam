@@ -4,6 +4,8 @@ import { CHARACTERS } from '../data/characters.js';
 import { BALANCE as B } from '../data/balance.js';
 import { josa, fmtMoney, pick } from '../core/util.js';
 import { merchantOn } from './CareerManager.js';
+import { discountVisitor, visitor } from './market.js';
+import { questActive } from './quests.js';
 import { beggarTalk } from './beggar.js';
 import { HARBOR, harborBroken, harborRepaired, harborRatio, worldReady } from './harbor.js';
 import { canFinish } from './endings.js';
@@ -56,8 +58,8 @@ export function peopleAt(loc, c) {
       if (day % 3 !== 1) add(roster[(day * 3 + 4) % roster.length], 1000, -1, { stance: 'sit', y: -10 });
       if (day % 2 === 0) add('reporter', 860, -1);
       if (d.fame >= 30 && !d.flags.sponsored) add('sponsor', 260, 1);
-      { const Q = d.quest; if (Q && !Q.done && day <= Q.until && CHARACTERS[Q.id] && !out.some(p => p.id === Q.id)) add(Q.id, 900, -1, { quest: 1 }); }   // the one who asked a favour waits here
-      { const M = d.market, V = M && M.visit && M.visit !== 'done' ? M.visit : null, npc = V && { shop: 'shop', clinic: 'nurse', food: 'auntie', merchant: 'merchant' }[V]; if (npc) add(npc, 150, 1, { visitor: 1 }); }   // a regular's seller drops by
+      { const Q = d.quest; if (questActive(d, Q) && CHARACTERS[Q.id] && !out.some(p => p.id === Q.id)) add(Q.id, 900, -1, { quest: 1 }); }
+      { const seller = visitor(d) || discountVisitor(d); if (seller?.npc) add(seller.npc, 150, 1, { visitor: 1 }); }
       if (day % 4 === 0) add('dohyun', 620, 1);
       if (d.flags.champion) { add('fankid', 232, 1, { stance: 'cheer' }); if (day % 2) add('reporter', 900, -1); }   // the champion's lobby: fans and the press
       // a wrestler beaten earlier waits by the stairs to the basement
@@ -161,6 +163,7 @@ function talk0(id, c, W) {
       out.push(S(pick([CATCHPHRASE, CATCHPHRASE, '그래, 무슨 일로 왔나? 짧게 하게, 수족관 밥 줄 시간이거든.', '그래, 무슨 일인가? 계약서는 언제나 준비돼 있네.', '오, 왔나. 무슨 일인가? 커피는 없네. 바닷바람이면 충분하지.'])));
       out.push({ choice: [
         { label: '경기 제안 보기', act: () => W.openOffers() },
+        ...(W.canCashIn ? [{ label: '머니 인 더 뱅크 캐시인 신청', act: () => W.startPlayerCashIn() }] : []),
         { label: '사장님 이야기', go: bossStory(c) },
         { label: '항구 챔피언십에 대해', go: championshipTalk(c) },
         { label: '랭킹에 대해', go: [S(`지금 자네는 ${rank}위. 위 순위를 이기면 그 자리를 빼앗고, 지면 조금 미끄러지지. 다른 놈들도 매일 싸우니 순위는 파도처럼 출렁여.`), S('1위가 되고 명성이 55를 넘으면 타이틀전이야. 14일엔 {y}만선 럼블{/}, 21일엔 {y}태그 대전{/}. 달력에 동그라미 쳐 두게.')] },
@@ -172,7 +175,7 @@ function talk0(id, c, W) {
     }
     case 'trainer': {
       const weak = Object.entries(d.lv).sort((a, b) => a[1] - b[1])[0][0];
-      const names = { hp: '체력', stun: '기절 저항', atk: '공격력', grp: '레슬링 기술', spd: '속도', jump: '점프', rec: '기술 회복', tough: '맷집', fin: '피니셔 충전', agi: '민첩성', crit: '크리티컬', brk: '스턴 브레이커' };
+      const names = { hp: '체력', stun: '기절 저항', atk: '공격력', grp: '레슬링 기술', spd: '속도', jump: '점프', rec: '테크닉', tough: '맷집', fin: '피니셔 충전', agi: '민첩성', crit: '크리티컬', brk: '스턴 브레이커' };
       const first = !c.rel('trainer').seen; c.rel('trainer').seen = 1;
       return [
         ...(first ? [S('네가 새로 온 애구나. 백 관장이다. 링 위에선 근육보다 기본기가 먼저야. 근육은 거짓말을 해도 기본기는 안 하거든.'), S('벤치프레스는 힘, 줄넘기는 발, 미트는 손기술, 목 브릿지는 맷집. 기구 앞에서 {y}E{/}를 눌러. 훈련 한 번에 시간이 한 칸 지나고, 돈도 조금 든다. 공짜 땀은 없어.')] : []),

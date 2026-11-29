@@ -40,9 +40,9 @@ const run = (m, t, until) => { for (let i = 0; i < t * 60 && !(until && until(m)
   const c = Career.create(2, { name: '파도', style: 'all', look }), d = c.d;
   d.day = 12; d.flags.rankPts = d.league.find(e => e.id === 'dohyun').pts + 1;
   const offers = c.makeOffers();
-  check(!offers.some(o => o.kind === 'rival'), 'the rival match is no longer in the boss\'s list');
-  c.sleep();
-  check(d.rivalCall && d.rivalCall.opp === 'dohyun' && d.rivalCall.kind === 'rival' && d.rivalCall.arena === 'pier', '서도현 comes to book it himself (the next morning)', JSON.stringify(d.rivalCall));
+  const rival = offers.find(o => o.kind === 'rival');
+  check(!!rival && rival.reward === d.rivalCall.reward, 'the boss lists the same rival match as the lobby');
+  check(d.rivalCall && d.rivalCall.opp === 'dohyun' && d.rivalCall.kind === 'rival' && d.rivalCall.arena === 'pier', '서도현 comes to offer the match in the lobby', JSON.stringify(d.rivalCall));
   d.rivalCall = null; d.contract = { opp: 'x', day: d.day + 2 }; c.rivalCall();
   check(!d.rivalCall, 'not while another contract is booked');
 }

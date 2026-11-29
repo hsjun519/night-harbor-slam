@@ -1,14 +1,14 @@
-// Follow-ups (연계) after a move lets go, upgrades pressed early in a move (연속 저먼, 슈퍼 파워밤), the Space specials
+// Follow-ups (연계) after a confirmed hit, the Space specials
 // in a front hold (로프 회전 킥, 어깨 메기), the foe sitting on the top turnbuckle, and the counters that cost energy.
 // Humans and the computer go through the same calls; the computer decides through its reaction delay.
 import { sgn, clamp } from '../core/util.js';
 import { SYNERGY, synAllowed, synergyOf } from '../data/synergy.js';
 import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { MOVES } from '../data/moves.js';
-import { FOLLOW, UPGRADE, COUNTERS, SPECIALS, SIGNATURES, COMBO } from '../data/combos.js';
+import { FOLLOW, COUNTERS, SPECIALS, SIGNATURES, COMBO } from '../data/combos.js';
 import { EVOLVE } from '../data/mastery.js';
-// an evolved move keeps the follow-ups and upgrades of the move it grew out of (its own come first)
-for (const b in EVOLVE) { const e = EVOLVE[b]; if (FOLLOW[b]) FOLLOW[e] = (FOLLOW[e] || []).concat(FOLLOW[b].filter(x => !(FOLLOW[e] || []).some(y => y.id === x.id))); if (UPGRADE[b] && !UPGRADE[e]) UPGRADE[e] = UPGRADE[b]; }
+// an evolved move keeps the follow-ups of the move it grew out of (its own come first)
+for (const b in EVOLVE) { const e = EVOLVE[b]; if (FOLLOW[b]) FOLLOW[e] = (FOLLOW[e] || []).concat(FOLLOW[b].filter(x => !(FOLLOW[e] || []).some(y => y.id === x.id))); }
 import { J } from '../anim/skeleton.js';
 
 const KEYBUF = { atk: 'atk', grab: 'grab', fin: 'fin', down: 'downEdge' };
@@ -19,62 +19,38 @@ export class ComboSystem {
     this.m = m;
     m.on('moveStart', e => this.onMoveStart(e));
     m.on('release', e => this.onRelease(e));
+    m.on('moveLand', e => {
+      const { a, v, L } = e;
+      if (L.part === L.parts.length - 1) {
+        if (L.follow) this.signature(a);
+        const S = SYNERGY[L.synergy];
+        if (S) m.emit('synergy', { a, v, id: L.synergy, name: S.name, kind: S.kind });
+      }
+      if (L.released) this.onRelease(e);
+    });
     m.on('moveEnd', e => this.onMoveEnd(e));
-    m.on('landAttack', e => { if (e.ok && e.def.id === 'springMoon') { const v = e.f.nearestFoe(80, o => o.st === 'DOWN' || (o.st === 'HITSTUN' && o.hsKind === 'lie')); this.chainPush(e.f, 'springMoon'); if (v) this.open(e.f, v, 'springMoon'); } });
+    m.on('landAttack', e => { if (e.landed && e.def.id === 'springMoon') { const v = e.landed; this.chainPush(e.f, 'springMoon'); if (v.fsm.is('DOWN') || v.st === 'HITSTUN' && v.hsKind === 'lie') this.open(e.f, v, 'springMoon'); } });
   }
   // ---- per fighter, after its input is read and before its state runs. True: this frame is used up.
   pre(f, dt) {
-    const L = f.link;
-    if (L && L.kind === 'move' && L.a === f && L.up) return this.upgradeTick(f, L);
     if (f.follow) return this.followTick(f, dt);
     return false;
   }
-  // ---- 이어 걸기: pressed while a move is still early
   onMoveStart(e) {
-    const { a, L } = e, U = UPGRADE[e.mv.id];
-    if (U && !e.fin && !L.counter && L.parts.length === 1 && synAllowed(a, e.mv.id, e.mv.id, 'upgrade').ok) {
-      L.up = U;
-      if (a.ai && a.ctrl === 'ai') { const D = a.ai.D, o = U.find(o => !o.cost || a.fin >= o.cost); if (o && a.ai.rng.chance(D.pick * (o.cost ? .55 : .45))) L.upAi = { o, at: .04 + a.ai.rng.next() * Math.max(.02, o.until - .08) }; }
-    }
+    const { a, L } = e;
+    this.close(a);
     // the chain this move belongs to
     const ch = a.comboSeq || (a.comboSeq = []);
-    if (!L.follow && !L.upgraded) { ch.length = 0; if (L.whipCatch) ch.push('irishWhip'); }   // a catch off the ropes starts with the whip
+    if (!L.follow) { ch.length = 0; if (L.whipCatch) ch.push('irishWhip'); }
     const lead = MOVES[L.parts[0]];
-    ch.push(L.parts.length > 1 && lead && lead.pos === 'chain' ? L.parts[L.parts.length - 1] : e.mv.id);   // 끌어올리기 + suplex counts as the suplex
-    if (L.follow) this.signature(a);
-  }
-  upgradeTick(f, L) {
-    const U = L.up;
-    if (L.part !== 0 || !U) { L.up = null; return false; }
-    for (const o of U) {
-      if (L.t > o.until) continue;
-      const ai = L.upAi && L.upAi.o === o && L.t >= L.upAi.at;
-      const want = ai || (f.ctrl !== 'ai' && f.has(KEYBUF[o.key]));
-      if (!want) continue;
-      if (!ai) f.consume(KEYBUF[o.key]);
-      if (o.cost && f.fin < o.cost) { this.m.emit('deny', { f, why: `에너지 ${o.cost} 필요`, mv: MOVES[o.to[o.to.length - 1]] }); continue; }
-      this.upgrade(f, L, o);
-      return false;
-    }
-    if (U.every(o => L.t > o.until)) L.up = null;
-    return false;
-  }
-  upgrade(a, L, o) {
-    const m = this.m, mv = MOVES[o.to[0]], from = L.move.id, sid = synergyOf(from, from, 'upgrade');
-    if (sid) m.emit('synergy', { a, v: L.v, id: sid, name: SYNERGY[sid].name, kind: SYNERGY[sid].kind });
-    if (o.cost) a.fin -= o.cost;
-    L.parts = o.to.slice(); L.part = 0; L.move = mv; L.up = null; L.upAi = null; L.upgraded = o.name;
-    L.evI = 0; while (L.evI < mv.ev.length && mv.ev[L.evI][0] <= L.t) L.evI++;
-    m.anim.freezeBlend(a, .06); if (L.v) m.anim.freezeBlend(L.v, .06);
-    if (a.comboSeq) { a.comboSeq.pop(); for (const id of o.to) a.comboSeq.push(id); }
-    m.addHype(o.cost ? 10 : 5);
-    m.emit('upgrade', { a, v: L.v, o, L });
-    this.signature(a);
+    if (L.synergy === 'superBomb') ch.push(...L.parts);
+    else ch.push(L.parts.length > 1 && lead && lead.pos === 'chain' ? L.parts[L.parts.length - 1] : e.mv.id);
   }
   // ---- 연계: a window after a move lets go
   onRelease(e) {
-    const { a, v, move } = e;
-    if (!a || !v || !a.alive || !v.alive || v.st !== 'DOWN' || a.ctrl === 'dummy') return;
+    const { a, v, move, L } = e;
+    if (!L || L.hitPart !== L.part || L.followOpened || L.noFollow || !a.alive || !v.alive || v.st !== 'DOWN' || a.ctrl === 'dummy') return;
+    L.followOpened = true;
     this.open(a, v, move.id);
   }
   open(a, v, id) {
@@ -83,7 +59,7 @@ export class ComboSystem {
     // a chain ends: after COMBO.maxChain moves only the pin is left, and the same move only COMBO.maxSame times in a row
     const seq = (a.comboSeq || []).filter(x => x !== 'pin');
     let same = 0; for (let i = seq.length - 1; i >= 0 && seq[i] === id; i--) same++;
-    const opts = list.filter(o => (!o.pin || (m.rules.pin && v.side === 'in' && !(m.mode === 'tag' && !v.legal))) && (o.pin || o.spring || (seq.length < COMBO.maxChain && !(o.id === id && same >= COMBO.maxSame) && synAllowed(a, id, o.id, 'follow').ok)));
+    const opts = list.filter(o => (!o.pin || (m.rules.pin && v.side === 'in' && !(m.mode === 'tag' && !v.legal))) && (o.pin || o.spring || (seq.length < COMBO.maxChain && !(o.id === id && same >= COMBO.maxSame) && (o.syn ? !a.syn || a.syn.has(o.syn) : synAllowed(a, id, o.id, 'follow').ok))));
     if (!opts.length) { a.follow = null; return; }
     const spring = opts.some(o => o.spring);
     a.follow = { from: id, v, opts, t: 0, life: spring ? COMBO.springWindow : COMBO.window, want: null, ai: null };
@@ -100,22 +76,29 @@ export class ComboSystem {
         if (F.t >= F.ai) F.want = this.aiPick(f, F) || 'none';
       } else for (const o of F.opts) {
         if (o.spring) continue;   // J from the apron does it
-        if (f.has(KEYBUF[o.key])) { f.consume(KEYBUF[o.key]); F.want = o; break; }
+        if (o.air && f.ground && !f.intent.up && !f.has('jump')) continue;
+        if (f.has(KEYBUF[o.key])) {
+          f.consume(KEYBUF[o.key]);
+          if (o.air) f.consume('jump');
+          F.want = o;
+          break;
+        }
       }
     }
     const o = F.want;
     if (!o || o === 'none') return false;
     if (o.spring) { if (f.st === 'APRON' && f.ctrl === 'ai') { f.intent.atk = true; f.buf.atk = B.inputBuffer; } return false; }
     if (o.direct && f.link && f.link.kind === 'move' && f.link.a === f) return false;   // done when the move ends (onMoveEnd)
-    const free = f.fsm.is('IDLE', 'MOVE', 'GUARD') || (o.pin && (f.st === 'GET_UP' || (f.st === 'HITSTUN' && f.hsKind === 'lie')));
-    if (!free || f.link || !f.ground) return false;
+    const air = o.air && f.fsm.is('JUMP', 'FALL');
+    const free = air || f.fsm.is('IDLE', 'MOVE', 'GUARD') || (o.pin && (f.st === 'GET_UP' || (f.st === 'HITSTUN' && f.hsKind === 'lie')));
+    if (!free || f.link || !f.ground && !air) return false;
     if (v.rag && !v.rag.ground && v.rag.t < .45) return false;
     return this.run(f, v, o, F.from);
   }
   close(f) { if (f.follow) { f.follow = null; } }
   aiPick(f, F) {
     const D = f.ai.D, v = F.v, r = f.ai.rng;
-    const pin = F.opts.find(o => o.pin), mv = F.opts.find(o => o.id || o.spring);
+    const pin = F.opts.find(o => o.pin), mv = F.opts.find(o => (o.id || o.spring) && f.fin >= (o.cost || 0));
     if (pin && v.hp < v.maxHp * (.35 + D.pick * .15) && r.chance(.55 + D.pick * .35)) return pin;
     if (mv && r.chance(D.pick * .7)) return mv;
     if (pin && v.hp < v.maxHp * .55 && r.chance(D.pick * .4)) return pin;
@@ -133,23 +116,23 @@ export class ComboSystem {
     }
     const mv = MOVES[o.id];
     if (!mv) return false;
-    const c = m.grapple.check(a, v, mv);
+    if (a.fin < (o.cost || 0)) { m.emit('deny', { f: a, why: `에너지 ${o.cost} 필요`, mv }); return false; }
+    const c = m.grapple.check(a, v, o.syn === 'superBomb' ? MOVES.powerbomb : mv);
     if (!c.ok) { m.emit('deny', { f: a, why: c.why, mv }); return false; }
     // stand at the head end of the body, looking down it
     v.dropRag();
     const hx = v.joints.x(J.head), px = v.joints.x(J.pelvis), side = sgn(hx - px) || -a.face, k = a.dims.height / 94 * .75 + .25;
     a.face = side; a.x = clamp(px - side * 34 * k, m.arena.x0 + 20, m.arena.x1 - 20); v.x = px;
     if (m.arena.hasRing && a.side === 'in') a.x = clamp(a.x, m.arena.ropeL + 14, m.arena.ropeR - 14);
-    const parts = o.lift ? ['liftUp', o.id] : [o.id];
+    const parts = o.parts || (o.lift ? ['liftUp', o.id] : [o.id]);
     // a 시너지 or a 연계 hits harder; a learned three-move special (whip, catch, this) harder still
-    let sid = from ? synergyOf(from, o.id, 'follow') : null;
+    let sid = o.syn || (from ? synergyOf(from, o.id, 'follow') : null);
     const seq = (a.comboSeq || []).filter(x => x !== 'pin');
     for (const k in SYNERGY) { const S = SYNERGY[k]; if (S.run === 'seq' && S.b === o.id && (!a.syn || a.syn.has(k)) && S.seq.slice(0, -1).every((x, i, A) => seq[seq.length - A.length + i] === x)) sid = k; }
     const power = sid ? SYNERGY[sid].power : 1;
-    if (!m.wrestle.begin(a, v, parts, { noReverse: !o.lift && !mv.roll, follow: true, power })) return false;
-    a.link.follow = true;
+    if (!m.wrestle.begin(a, v, parts, { noReverse: !o.lift && !mv.roll, follow: true, power, synergy: sid, noFollow: o.finishChain, airFollow: o.air, fixedPower: o.fixedPower })) return false;
+    if (o.cost) a.fin -= o.cost;
     m.emit('followUp', { a, v, o, name: sid ? SYNERGY[sid].name : o.name || mv.name });
-    if (sid) m.emit('synergy', { a, v, id: sid, name: SYNERGY[sid].name, kind: SYNERGY[sid].kind });
     return true;
   }
   chainPush(a, id) { const ch = a.comboSeq || (a.comboSeq = []); ch.push(id); this.signature(a); }
@@ -244,7 +227,7 @@ export class ComboSystem {
     return cv ? this.counter(cv, f, 'dash') : false;
   }
   stompCounter(v, a, d) {
-    if (v.st !== 'DOWN' || v.rag || !d.ground || d.air || !v.has('dodge') || v.counterCd > 0 || this.m.phase !== 'fight') return false;
+    if (v.st !== 'DOWN' || v.strongDown || v.rag || !d.ground || d.air || !v.has('dodge') || v.counterCd > 0 || this.m.phase !== 'fight') return false;
     if (v.ctrl === 'ai' && !v.wantStompCounter) return false;
     return this.counter(v, a, 'stomp');
   }

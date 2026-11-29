@@ -271,7 +271,7 @@ export class SpecialRules {
     f.set('JUMP', { force: true });
     f.vy = -180; f.vx = f.face * clamp(dx / T, lad ? 20 : 60, 320); f.ground = false;
     f.set('AIR_ATTACK', { force: true });
-    f.atk = { def: d, t: 0, hit: new Set(), connected: false, chain: -1, boost: 1 + h / 100 * B.climbDiveBoost, done: false };
+    f.atk = { def: d, t: 0, hit: new Set(), connected: false, chain: -1, boost: 1 + h / 100 * B.climbDiveBoost, highDive: true, done: false };
     m.addHype(8);
     m.emit('dive', { f, high: true });
     m.emit('climbDive', { f, h });

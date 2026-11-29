@@ -2,7 +2,7 @@
 // cloud server only introduces the two browsers; the match data goes directly between them. A room code is five
 // characters; the host's peer id is PREFIX + code.
 const PREFIX = 'nhs-slam-v1-', ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const NET_V = 1;
+export const NET_V = 3;
 export function newCode() { let s = ''; for (let i = 0; i < 5; i++) s += ALPHA[Math.floor(Math.random() * ALPHA.length)]; return s; }
 export function cleanCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); }
 

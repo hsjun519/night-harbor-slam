@@ -1,6 +1,7 @@
 // Career state and rules: stats, money, fame, ranking, season calendar, contracts, injuries, saving.
 import { playerStage } from '../data/entrances.js';
-import { marketMorning } from './market.js';
+import { dayIndex, marketMorning, WEIGHT_FOOD_CAP } from './market.js';
+import { questActive, questMorning } from './quests.js';
 import { SYNERGY, needMoves, synReady } from '../data/synergy.js';
 import { BR, isBR, brState, brAfterMatch, brOffer, brLobbyFix } from './blackRope.js';
 import { RNG, clamp, deepClone, fmtMoney } from '../core/util.js';
@@ -8,16 +9,29 @@ import { Save } from '../core/SaveManager.js';
 import { CHARACTERS, ROSTER_IDS } from '../data/characters.js';
 import { BALANCE as B } from '../data/balance.js';
 import { MOVES, FINISHERS } from '../data/moves.js';
+import { ringOutSlot } from '../combat/CharacterController.js';
 import { MASTERY, EVOLVE, MAX_LV, masteryLv, lvText } from '../data/mastery.js';
 import { harborBegin, harborAdd, harborBroken, leagueShare, morningGifts } from './harbor.js';
-import { OCEAN, oceanBegin, oceanBeltLost, oceanMigrate, oceanDue, domeWrecked } from './ocean.js';
+import { OCEAN, bossMissing, oceanBegin, oceanBeltLost, oceanMigrate, oceanDue, domeWrecked } from './ocean.js';
 
 export const SLOT_NAMES = ['오전', '오후', '저녁'];
 export const SEASON_DAYS = 28;
+const RIVAL = { from: 3, callGap: 5, decline: 35, loss: 35, crew: ['bokja', 'taesan'] };   // from: not in the first days of a career (as the favours and the gang)
+const FOG_MAX_GROWTH = 4;
+const FOG_CHALLENGE = { rank: { matches: 5, decline: 100 }, title: { matches: 10, decline: 150 } };
+const MITB_RATE = .05;
+const MITB_DAYS = 7;
+const MITB_RETAKE_WINS = 3;
+const REVENGE_RUN_IN = { chance: .06, maxAff: 60, days: 7 };
+function finiteNumber(value) {
+  const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : 0;
+  return Number.isFinite(n) ? n : 0;
+}
+const injuryValue = value => clamp(finiteNumber(value), 0, 100);
 // Growth per trained level (levels go 0..20).
 // 기본 공격력: J strings, running strikes, dives, punches in a hold. 스킬 공격력: every move and finisher (and the grip in a
 // tie-up). 민첩성: one stat for speed and the jump (AGI). 크리티컬 확률: a chance on every hit and move (B.crit*).
-export const STAT_GROWTH = { hp: [2.6, '최대 체력'], stun: [2.3, '최대 기절 저항'], atk: [.022, '기본 공격력'], grp: [.022, '스킬 공격력'], agi: [.012, '민첩성'], crit: [.0075, '크리티컬 확률'], rec: [.02, '기술 회복'], tough: [.018, '맷집'], fin: [.025, '피니셔 충전'], brk: [.03, '스턴 브레이커'] };
+export const STAT_GROWTH = { hp: [2.6, '최대 체력'], stun: [2.3, '최대 기절 저항'], atk: [.022, '기본 공격력'], grp: [.022, '스킬 공격력'], agi: [.012, '민첩성'], crit: [.0075, '크리티컬 확률'], rec: [.02, '테크닉'], tough: [.018, '맷집'], fin: [.025, '피니셔 충전'], brk: [.03, '스턴 브레이커'] };
 export const AGI = { spd: .012, jump: .016 };   // one level of 민첩성: +1.2% speed and +1.6% jump
 export const TOUGH = { down: .018, kbr: .02 };   // one level of 맷집: +1.8% getting up (and the stun gauge back) and +2% against knockback
 export const STYLE_BASE = {
@@ -165,7 +179,7 @@ export class Career {
   oldSyn(raw) { if (raw && !('syn' in raw)) { const n = (this.d.record.w || 0) + (this.d.record.l || 0); this.d.syn = n ? OLD_FREE.slice() : []; } }
   constructor() {
     this.d = {
-      v: 2, saveSlot: 1, name: '신인', style: 'all', look: null, money: 60000, fame: 0, xp: 0, level: 1, points: 0, injury: 0, fatigue: 0,
+      v: 2, saveSlot: 1, name: '신인', style: 'all', look: null, money: 60000, fame: 0, xp: 0, level: 1, points: 0, injury: 0, fatigue: 0, weightGain: 0,
       record: { w: 0, l: 0, d: 0, ko: 0, pin: 0, streak: 0, official: 0 }, season: 1, day: 1, slot: 0, contract: null, offers: [], offersDay: 0,
       items: { bandage: 1, drink: 1 }, gear: {}, owned: [], outfit: null, flags: {}, npc: {}, h2h: {}, league: [], titles: [], history: [], loc: 'lobby', x: 240,
       seasonLog: { w: 0, l: 0, earned: 0, startLv: null, startRank: null, matches: [] }, earnedTotal: 0, lastResult: null, retired: false, events: {},
@@ -173,8 +187,27 @@ export class Career {
     };
   }
   // old saves: 이동 속도 + 점프력 become 민첩성 (the larger level; the smaller one comes back as points), 크리티컬 starts at 0
-  migrate() { if (!this.d.flags.champion && this.d.champ === 'fogking') this.d.champ = null;   // 안개왕 is 야항's king now: the harbour title stands empty
-    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.lv && this.d.lv.tough == null) { const L = this.d.lv, a = L.down || 0, b2 = L.kbr || 0; L.tough = Math.max(a, b2); this.d.points = (this.d.points || 0) + Math.floor(Math.min(a, b2)); delete L.down; delete L.kbr; }   /* 기절·다운 회복 + 넉백 저항 → 맷집: the higher of the two, the other back as points */ if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
+  migrate() {
+    this.d.injury = injuryValue(this.d.injury);
+    this.d.weightGain = this.weightGain;
+    const q = this.d.quest;
+    if (q && !q.done && q.dueAt == null) {
+      if (questActive(this.d)) {
+        q.at = dayIndex({ season: this.d.season, day: q.day });
+        q.dueAt = dayIndex({ season: this.d.season, day: q.until });
+      } else q.done = 'expired';
+    }
+    const L = this.d.lv;
+    if (L && L.tough == null) {
+      const down = L.down || 0, kbr = L.kbr || 0;
+      L.tough = Math.max(down, kbr);
+      this.d.points = (this.d.points || 0) + Math.floor(Math.min(down, kbr));
+      delete L.down;
+      delete L.kbr;
+    }
+    // Very old saves used Fog King as the placeholder for a vacant title.
+    if (!this.d.flags.champion && this.d.champ === 'fogking' && !this.d.flags.fogTitle) this.d.champ = null;
+    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
   // rear grabs are gone: the moves from the old rear slots go to Q/E/R + K once those are open (and stay known)
   frontOnly() { const M = this.d.moves; if (!M || !M.front) return; M.career = 1; const R = M.rear || {}; for (const [s, r] of [['q', 'n'], ['e', 'b'], ['r', 'u']]) { if (M.front[s] === undefined) M.front[s] = null; if (!M.front[s] && R[r] && slotOpen(this.d, s) && !Object.values(M.front).includes(R[r])) M.front[s] = R[r]; } if (M.front.fk === undefined) M.front.fk = null; }
   // careers from before the story log: the first match, win and loss from the history if it still holds them all
@@ -197,12 +230,16 @@ export class Career {
     return L;
   }
   get champion() { return this.d.flags.champion ? 'player' : (this.d.champ || null); }   // null: the harbour title is vacant
+  get storyMatchPending() {
+    const d = this.d;
+    return bossMissing(d) || ['FIRST_INVASION_PENDING', 'SECOND_INVASION_PENDING', 'FINAL_INVASION_PENDING', 'ESCAPE_SEQUENCE'].includes(d.ow?.state);
+  }
   // the harbour championship: the other finalist (서도현 if he is near the top), and the one the qualifier is against
   finalist() { const L = this.rankList().filter(e => e.id !== 'player' && CHARACTERS[e.id] && !CHARACTERS[e.id].thug); if (!L.length) return 'dohyun'; const r = L.slice(0, 3).find(e => e.id === 'dohyun'); return (r || L[0]).id; }
   qualifierFoe() { const fin = this.finalist(), L = this.rankList().filter(e => e.id !== 'player' && e.id !== fin && CHARACTERS[e.id] && !CHARACTERS[e.id].thug); return L.length ? L[0].id : null; }
   // Win streaks make the other wrestlers sharper and heavier, losses ease them off (B: dda range and steps).
   // strong foes have their own band: title matches, 선항 레슬링, bosses, the underground revenge
-  static strongKind(kind, o) { return ['title', 'revenge', 'oceanSpecial'].includes(kind) || (kind === 'ship' && !!(o && CHARACTERS[o.opp] && /갑판장|항해사|선장/.test(CHARACTERS[o.opp].rank || ''))) || !!(o && (o.bossPhases || o.title)) || !!(o && CHARACTERS[o.opp] && CHARACTERS[o.opp].boss); }
+  static strongKind(kind, o) { return ['title', 'revenge', 'oceanSpecial'].includes(kind) || (kind === 'ship' && !!(o && CHARACTERS[o.opp] && /갑판장|항해사|선장/.test(CHARACTERS[o.opp].rank || ''))) || !!(o && (o.bossPhases || o.title || o.kind === 'rival')) || !!(o && CHARACTERS[o.opp] && CHARACTERS[o.opp].boss); }
   ddaFor(id, strong) {
     const d = this.d, raw = strong ? (d.ddaBoss || 0) * B.ddaStrongK : d.dda || 0, c = CHARACTERS[id];
     // the band cannot undo your growth: foes below you in the ranking barely move, the ones around you only so far,
@@ -214,6 +251,67 @@ export class Career {
     const s = c.stats;
     return { stats: { hp: s.hp * (1 + k * .8), atk: s.atk * (1 + k * .5), stun: s.stun * (1 + k * .5) }, aiBoost: k };
   }
+  fogMods(entrant) {
+    const n = clamp(this.d.flags.fogDefeats ?? (this.d.yahang?.king ? 1 : 0), 0, FOG_MAX_GROWTH);
+    const fog = CHARACTERS.fogking, stats = { ...fog.stats, ...entrant.stats }, moves = deepClone(fog.moves);
+    stats.hp *= 1 + .06 * n;
+    stats.stun *= 1 + .05 * n;
+    stats.grp *= 1 + .04 * n;
+    if (n >= 2) moves.front.e = 'giantSwing';
+    if (n >= 3) moves.front.r = 'f5';
+    const synergies = ['breakerStretch', 'whipBomb'];
+    if (n >= 1) synergies.push('chokeElbow', 'whipChoke');
+    if (n >= 2) synergies.push('german2', 'bomb2');
+    if (n >= 3) synergies.push('whipF5', 'pileHammer');
+    return { stats, moves, synergies, difficulty: n >= 3 ? 'expert' : entrant.difficulty, aiBoost: (entrant.aiBoost || 0) + .05 * n };
+  }
+  fogOffer(forcedOnly = false) {
+    const d = this.d, f = d.flags;
+    if (!f.metBoss || d.contract || f.seasonEnd || this.storyMatchPending) return null;
+    const forced = !!f.champion && f.fogForcedAt != null && dayIndex(d) >= f.fogForcedAt;
+    if (!forced && f.champion && f.fogForcedAt != null) return null;
+    const title = f.champion && f.fogTitleHold >= FOG_CHALLENGE.title.matches && !f.fogTitleOffered;
+    const rank = this.rank === 1 && f.fogRankHold >= FOG_CHALLENGE.rank.matches && !f.fogRankOffered;
+    if (!forced && (forcedOnly || !title && !rank)) return null;
+    const challenge = forced ? 'forced' : title ? 'title' : 'rank', belt = challenge !== 'rank';
+    return { challenge, declines: FOG_CHALLENGE[challenge]?.decline || 0, kind: 'fogChallenge', opp: 'fogking', oppName: CHARACTERS.fogking.name,
+      reward: belt ? 300000 : 170000, fame: belt ? 40 : 25, mode: 'single', arena: belt ? this.titleVenue.arena : 'hall',
+      day: d.day + (forced ? 0 : 1), difficulty: 'hard', title: belt ? 1 : 0, defense: belt ? 1 : 0, bossPhases: 1 };
+  }
+  revengeRunIn(exclude, random = Math.random) {
+    const d = this.d, now = dayIndex(d);
+    const eligible = Object.entries(d.runInLosses || {}).filter(([id, at]) =>
+      CHARACTERS[id]?.finisher && !exclude.includes(id) && now >= at && now - at <= REVENGE_RUN_IN.days &&
+      (d.aff?.[id] || 0) <= REVENGE_RUN_IN.maxAff);
+    if (!eligible.length || random() >= REVENGE_RUN_IN.chance) return null;
+    eligible.sort((a, b) => b[1] - a[1]);
+    return eligible[0][0];
+  }
+  markRevengeRunIn(id) {
+    if (this.d.runInLosses) delete this.d.runInLosses[id];
+    this.save();
+  }
+  answerFog(o, accept) {
+    const d = this.d, f = d.flags, current = this.fogOffer();
+    if (!current || current.challenge !== o.challenge) return null;
+    if (current.challenge === 'forced') delete f.fogForcedAt;
+    else {
+      if (f.fogRankHold >= FOG_CHALLENGE.rank.matches) f.fogRankOffered = true;
+      if (current.challenge === 'title') f.fogTitleOffered = true;
+    }
+    if (accept) return this.accept(current);
+    const before = d.fame;
+    d.fame = Math.max(0, d.fame - current.declines);
+    this.save();
+    return before - d.fame;
+  }
+  trackFog(rankBefore, heldBefore, counted) {
+    const f = this.d.flags, rank = this.rank === 1, belt = f.champion;
+    if (!rank) { f.fogRankHold = 0; f.fogRankOffered = false; }
+    else if (counted && rankBefore === 1) f.fogRankHold = Math.min((f.fogRankHold || 0) + 1, FOG_CHALLENGE.rank.matches);
+    if (!belt) { f.fogTitleHold = 0; f.fogTitleOffered = false; delete f.fogForcedAt; }
+    else if (counted && heldBefore) f.fogTitleHold = Math.min((f.fogTitleHold || 0) + 1, FOG_CHALLENGE.title.matches);
+  }
   // one step of the rubber band: the streak decides the size, the last ten results pull it toward the band
   ddaStep(k0, won, strong) {
     const d = this.d, logK = strong ? 'ddaLogBoss' : 'ddaLog', log = d[logK] || (d[logK] = []);
@@ -224,13 +322,33 @@ export class Career {
     return clamp(k0 + step + pull, B.ddaMin, B.ddaMax);
   }
   // Money in the Bank: the case you hold, or the one somebody holds against you
-  get mitbOpen() { const M = this.d.mitb; return !!(M && this.d.day <= M.until); }
+  get mitbDays() {
+    const M = this.d.mitb;
+    if (!M || !Number.isFinite(M.until)) return 0;
+    const end = M.untilAt ?? dayIndex({ season: M.season || this.d.season, day: M.until });
+    return Math.max(0, end - dayIndex(this.d) + 1);
+  }
+  get mitbOpen() { return this.mitbDays > 0; }
+  awardMitb(holder, guaranteed = false) {
+    const d = this.d;
+    d.mitb = { holder, guaranteed, until: d.day + MITB_DAYS, untilAt: dayIndex(d) + MITB_DAYS };
+  }
+  consumeMitb(holder) {
+    if (!this.mitbOpen || this.d.mitb.holder !== holder) return false;
+    this.d.mitb = null;
+    return true;
+  }
+  cashInCandidate(random = Math.random) {
+    const M = this.d.mitb;
+    if (!this.d.flags.champion || !this.mitbOpen || !CHARACTERS[M?.holder]) return null;
+    return M.guaranteed || random() < MITB_RATE ? M.holder : null;
+  }
   // Player rank: position among the league plus the player (1 = top contender).
   rankList() {
     const L = this.d.league.slice();
     const me = { id: 'player', pts: this.d.flags.rankPts || 0, w: this.d.record.w, l: this.d.record.l };
     L.push(me);
-    L.sort((a, b) => b.pts - a.pts || (a.id === 'player' ? 1 : -1));
+    L.sort((a, b) => b.pts - a.pts || Number(a.id === 'player') - Number(b.id === 'player'));
     return L;
   }
   get rank() { return this.rankList().findIndex(e => e.id === 'player') + 1; }
@@ -240,13 +358,24 @@ export class Career {
     const S = STYLE_BASE[this.d.style] || STYLE_BASE.all, b = Object.assign({}, S.stats), L = this.d.lv;
     b.hp += L.hp * STAT_GROWTH.hp[0]; b.stun += L.stun * STAT_GROWTH.stun[0];
     for (const k of ['atk', 'grp', 'rec', 'fin']) b[k] *= 1 + (L[k] || 0) * STAT_GROWTH[k][0];
-    b.down *= 1 + (L.tough || 0) * TOUGH.down; b.kbr *= 1 + (L.tough || 0) * TOUGH.kbr;   // 맷집
+    const tough = clamp(finiteNumber(L.tough), 0, 20);
+    b.down *= 1 + tough * TOUGH.down; b.kbr *= 1 + tough * TOUGH.kbr;   // 맷집
     b.spd *= 1 + (L.agi || 0) * AGI.spd; b.jump *= 1 + (L.agi || 0) * AGI.jump;
     b.crit = B.critBase + (L.crit || 0) * STAT_GROWTH.crit[0];
     b.brk = 1 + (L.brk || 0) * STAT_GROWTH.brk[0];
     for (const slot in this.d.gear) { const it = SHOP_ITEMS.find(i => i.id === this.d.gear[slot]); if (it && it.mod) for (const k in it.mod) { if (k === 'stun' || k === 'hp') b[k] += it.mod[k]; else b[k] *= 1 + it.mod[k]; } }
-    b.lift *= 1 + L.grp * .015 + L.hp * .008;
+    b.down = Math.min(b.down, 1.65);
+    b.kbr = Math.min(b.kbr, 2.2);
+    b.tech = clamp(finiteNumber(L.rec), 0, 20);
+    b.weight += this.weightGain;
+    b.lift *= (1 + L.grp * .015 + L.hp * .008) * (1 + this.weightGain * .01);
     return b;
+  }
+  get weightGain() { return clamp(finiteNumber(this.d.weightGain), 0, WEIGHT_FOOD_CAP); }
+  buyWeightFood(amount, price) {
+    if (this.weightGain >= WEIGHT_FOOD_CAP || !this.pay(price)) return false;
+    this.d.weightGain = Math.min(WEIGHT_FOOD_CAP, this.weightGain + amount);
+    return true;
   }
   get styleDef() { return STYLE_BASE[this.d.style] || STYLE_BASE.all; }
   look() {
@@ -265,6 +394,7 @@ export class Career {
     if (bf.atk) st.atk *= bf.atk;
     return { char: Object.assign({}, CHARACTERS.rookie, { id: 'player', name: this.d.name, nick: S.label, style: this.d.style, look: this.look(), stance: S.stance, stats: st, chain: S.chain, run: S.run, air: S.air, dive: mv.topDown || S.dive, topStand: mv.topStand || 'missileDropkick', ground: 'stomp', moves: this.d.moves, finisher: this.d.finisher, color: '#3fe0d0', lines: { win: '해냈다!', lose: '다음엔…', intro: '시작이다.' } }), ctrl, name: this.d.name, stats: st, hpStart: fat > 70 ? .9 : 1, fin: Math.max(this.d.flags.pajeon ? 20 : fat < 20 ? 10 : 0, bf.finStart || 0), mastery: this.masteryPower(), synergies: (this.d.syn || []).slice() };
   }
+  rumbleReady() { return !!ringOutSlot(this.d.moves?.front, slot => slotOpen(this.d, slot)); }
   // ---- time ----
   get timeText() { return `시즌 ${this.d.season} · ${this.d.day}일차 ${SLOT_NAMES[this.d.slot]}`; }
   spendSlot(n = 1) {
@@ -278,12 +408,12 @@ export class Career {
   nextDay(forced) {
     const d = this.d, msgs = [];
     // the case runs out: an unused one is gone; somebody else's they cash in on the champion while you watch
-    if (d.mitb && d.day >= d.mitb.until) {
+    if (d.mitb && this.mitbDays <= 1) {
       const M = d.mitb; d.mitb = null;
       if (M.holder === 'player') msgs.push('머니 인 더 뱅크 가방의 기한이 지났다… 도전권이 사라졌다.');
       else if (!d.flags.champion && CHARACTERS[M.holder]) {
         const rr = new RNG(d.season * 77 + d.day);
-        if (d.champ && rr.chance(.45) && M.holder !== d.champ) { msgs.push(`${CHARACTERS[M.holder].name}이(가) 가방을 써서 ${CHARACTERS[d.champ || 'fogking'].name}을(를) 꺾었다! 새 챔피언이다.`); d.champ = M.holder; }
+        if (CHARACTERS[d.champ] && rr.chance(.45) && M.holder !== d.champ) { msgs.push(`${CHARACTERS[M.holder].name}이(가) 가방을 써서 ${CHARACTERS[d.champ].name}을(를) 꺾었다! 새 챔피언이다.`); d.champ = M.holder; if (M.holder === 'fogking') d.flags.fogTitle = 1; }
         else msgs.push(`${CHARACTERS[M.holder].name}의 가방 캐시인은 실패로 끝났다.`);
       }
     }
@@ -292,29 +422,40 @@ export class Career {
       const rr = new RNG(d.season * 91 + d.day), top = this.rankList().filter(e => e.id !== 'player' && CHARACTERS[e.id] && !CHARACTERS[e.id].thug).slice(0, 4);
       const h = rr.pick(top.length ? top : [{ id: 'dohyun' }]).id;
       d.events['mitb' + d.season] = 'ai';
-      d.mitb = { holder: h, until: d.day + 7 };
+      this.awardMitb(h);
       msgs.push(`${CHARACTERS[h].name}이(가) 머니 인 더 뱅크 가방을 차지했다. 챔피언, 언제 들이닥칠지 모른다!`);
     }
     // contract deadline passed without a match
-    if (d.contract && d.day >= d.contract.day) { msgs.push(`${d.contract.oppName}와의 계약 경기에 나가지 않았다. 명성 -6, 기권패 처리.`); d.fame = Math.max(0, d.fame - 6); d.record.l++; d.record.streak = 0; d.contract = null; d.flags.noShow = (d.flags.noShow || 0) + 1; }
+    if (d.contract && d.contract.challenge !== 'forced' && d.day >= d.contract.day) {
+      const loss = d.contract.kind === 'rival' ? RIVAL.loss + 5 * this.rivalTerms(d.contract).crew.length : 6;
+      msgs.push(`${d.contract.oppName}와의 계약 경기에 나가지 않았다. 명성 -${loss}, 기권패 처리.`);
+      d.fame = Math.max(0, d.fame - loss); d.record.l++; d.record.streak = 0; d.contract = null; d.flags.noShow = (d.flags.noShow || 0) + 1;
+    }
     // the champion's royalties: shirts, posters, a milk advert
     if (d.flags.champion) { const roy = Math.round((8000 + d.fame * 60) / 1000) * 1000; this.earn(roy); msgs.push(`챔피언 굿즈 로열티 +${fmtMoney(roy)}`); }
     msgs.push(...morningGifts(d));   // the harbour's people and the sponsor, for the pier
-    const before = ((d.season || 1) - 1) * 28 + (d.day || 1) - 1;
+    const before = dayIndex(d);
     d.day++;
+    const questPaused = bossMissing(d) || ['FIRST_INVASION', 'SECOND_INVASION_PENDING', 'FINAL_INVASION_PENDING', 'ESCAPE_SEQUENCE'].includes(d.ow?.state);
+    const questMsg = questMorning(d, questPaused, before);
+    if (questMsg) msgs.push(questMsg);
     msgs.push(...marketMorning(d, before));
-    this.rivalCall();   // 서도현 may come for you today   // the prices creep up, a regular's seller may come by
     if (forced) d.fatigue = Math.min(100, d.fatigue + 10);
     if (d.br && d.br.lobby === 'damaged' && d.day >= d.br.fixAt) { brLobbyFix(this); msgs.push('김 반장이 로비 정리를 끝냈다. 훈련장도 다시 연다.'); }
     if (d.day > SEASON_DAYS) { d.flags.seasonEnd = true; }
     // league simulation: others win and lose too
     const r = new RNG(d.season * 100 + d.day);
     for (const e of d.league) { if (r.chance(.35)) { const up = r.chance(.5 + (CHARACTERS[e.id].stats.hp - 100) / 400); e.pts += up ? 4 : -2; up ? e.w++ : e.l++; } }
+    this.trackFog(null, false, false);
     return msgs;
   }
   // ---- injuries ----
   get injuryLevel() { const i = this.d.injury; return i >= B.injuryDanger ? 'danger' : i >= B.injuryWarn ? 'warn' : 'ok'; }
-  healInjury(pts) { const before = this.d.injury; this.d.injury = Math.max(0, this.d.injury - pts); return before - this.d.injury; }
+  healInjury(pts) {
+    const before = injuryValue(this.d.injury);
+    this.d.injury = injuryValue(before - Math.max(0, finiteNumber(pts)));
+    return before - this.d.injury;
+  }
   // ---- economy ----
   canPay(n) { return this.d.money >= n; }
   pay(n) { if (this.d.money < n) return false; this.d.money -= n; return true; }
@@ -354,20 +495,27 @@ export class Career {
     const sp = r.weighted(stips, s => s[0])[1], extra = Object.assign({}, sp);
     out.push(mk(third, 'stip', extra));
     if (extra.pay) { const o = out[out.length - 1]; o.reward = Math.round(o.reward * extra.pay / 1000) * 1000; o.fame += 3; }
-    // rivalry: 서도현 asks for a match when the two of you sit close in the ranking
-    const rivalRank = this.rankOf('dohyun'), lastRival = d.flags.rivalDay || -9;
-    if (false && Math.abs(rivalRank - me) <= 3 && d.day - lastRival >= 5 && !out.some(o => o.opp === 'dohyun')) {   // 서도현 books it himself now (rivalCall)
-      const n = (d.h2h.dohyun ? d.h2h.dohyun.w + d.h2h.dohyun.l : 0) + 1;
-      out.unshift(mk({ id: 'dohyun' }, 'rival', { arena: 'pier', fame: 12, reward: Math.round((40000 + n * 8000) * (1 + (d.season - 1) * .3) / 1000) * 1000, desc: n === 1 ? '라이벌전 1차전. 서도현이 직접 도전장을 냈다. 부두 특설 링.' : n >= 3 ? `라이벌전 ${n}차전. 이번엔 3판 2선승으로 끝을 본다.` : `라이벌전 ${n}차전. 지난 승부를 기억하는 관중이 모인다.`, rival: n, falls: n >= 3 ? 2 : 0 }));
+    const rival = this.rivalCall();
+    if (rival) {
+      const i = out.findIndex(o => o.opp === rival.opp);
+      if (i >= 0) out.splice(i, 1);
+      out.unshift(rival);
     }
     // BLACK ROPE: their special match (a rematch after a raid or a run-in, otherwise a challenge every few days)
     { const bo = brOffer(this, mk); if (bo && !out.some(o => o.opp === bo.opp)) out.unshift(bo); }
     // events
     if (d.day >= 10 && d.day <= 14 && !d.events['rumble' + d.season]) out.unshift({ opp: 'rumble', oppName: '만선 럼블', mode: 'rumble', arena: 'hall', reward: 280000 + (d.season - 1) * 50000, fame: 22, kind: 'event', day: 14, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: '10인 로얄럼블. 톱로프 너머로 떨어지면 탈락. 참가 조건: 상대를 던지는 기술(링아웃 던지기)을 잡기 칸에 장착.', event: 'rumble' + d.season });
     if (d.day >= 18 && d.day <= 21 && !d.events['tag' + d.season]) out.unshift({ opp: 'tag', oppName: '항구 태그 대전', mode: 'tag', arena: 'pier', reward: 210000 + (d.season - 1) * 40000, fame: 15, kind: 'event', day: 21, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: '2대2 태그 매치. 파트너는 서도현.', event: 'tag' + d.season });
-    if (!d.flags.champion && d.day >= 6 && d.day <= 10 && !d.events['mitb' + d.season] && !d.mitb) { const foe = this.mitbFoe(); out.unshift({ opp: 'mitb', oppName: '머니 인 더 뱅크', mode: 'single', special: 'ladder', arena: this.titleVenue.arena, reward: 240000 + (d.season - 1) * 40000, fame: 18, kind: 'event', day: 10, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: `1:1 래더 매치 · 상대 ${CHARACTERS[foe].name}. 가방을 따면 7일 안에 원하는 때 챔피언에게 도전할 수 있다. 지면 상대가 가방을 들고 네가 챔피언일 때 노린다.`, event: 'mitb' + d.season, mitb: 1, mitbFoe: foe }); }
+    const retake = d.flags.retakeWins >= MITB_RETAKE_WINS;
+    if (!d.flags.champion && !d.mitb && (retake || d.day >= 6 && d.day <= 10 && !d.events['mitb' + d.season])) {
+      const foe = this.mitbFoe();
+      out.unshift({ opp: 'mitb', oppName: '머니 인 더 뱅크', mode: 'single', special: 'ladder', arena: this.titleVenue.arena,
+        reward: 240000 + (d.season - 1) * 40000, fame: 18, kind: 'event', day: retake ? d.day + 2 : 10,
+        difficulty: d.season >= 2 ? 'hard' : 'normal', desc: retake ? '타이틀 상실 후 공식전 3연승으로 얻은 기회.' : `1:1 래더 매치 · 상대 ${CHARACTERS[foe].name}. 가방으로 챔피언에게 도전할 수 있다.`,
+        event: retake ? `mitbRetake${d.season}-${d.day}` : 'mitb' + d.season, mitb: 1, mitbFoe: foe, retake });
+    }
     if (d.flags.champion && !d.contract && (d.day % 3 === 0 || !d.flags.lastDefense)) { const ch = others[0] || { id: 'dohyun' }; out.unshift(mk(ch, 'official', { title: 1, defense: 1, arena: this.titleVenue.arena, fame: 14, reward: Math.round((120000 + d.season * 40000) / 1000) * 1000, desc: '챔피언 방어전. 지면 벨트를 내준다.', day: d.day + 2, falls: 0 })); }
-    if (me === 1 && d.fame >= 55 && !d.flags.champion && (d.champ || 'fogking') !== 'fogking') out.unshift({ opp: d.champ, oppName: CHARACTERS[d.champ].name, mode: 'single', arena: this.titleVenue.arena, reward: 260000, fame: 36, kind: 'title', day: d.day + 2, difficulty: d.season >= 2 ? 'expert' : 'hard', rank: 0, desc: `챔피언 타이틀 매치 · 3판 2선승. 벨트는 지금 ${CHARACTERS[d.champ].name}의 허리에 있다.`, title: 1, falls: 2, bossPhases: 1 });
+    if (me === 1 && d.fame >= 55 && !d.flags.champion && CHARACTERS[d.champ]) out.unshift({ opp: d.champ, oppName: CHARACTERS[d.champ].name, mode: 'single', arena: this.titleVenue.arena, reward: 260000, fame: 36, kind: 'title', day: d.day + 2, difficulty: d.season >= 2 ? 'expert' : 'hard', rank: 0, desc: `챔피언 타이틀 매치 · 3판 2선승. 벨트는 지금 ${CHARACTERS[d.champ].name}의 허리에 있다.`, title: 1, falls: 2, bossPhases: 1 });
     // the harbour championship while the belt has no owner: the league's qualifier (2nd or better, fame 45) or 야항's
     // ticket (안개왕), then the final in the dome
     if (!d.flags.champion && !d.champ) {
@@ -380,76 +528,154 @@ export class Career {
   }
   // the one who climbs the ladder against you: one of the top of the ranking (never the champion)
   mitbFoe() { const d = this.d, top = this.rankList().filter(e => e.id !== 'player' && e.id !== this.champion && CHARACTERS[e.id] && !CHARACTERS[e.id].thug).slice(0, 4); return top.length ? new RNG(d.day * 17 + d.season).pick(top).id : 'dohyun'; }
-  // 서도현 walks up and books the next rival match himself when the two of you sit close in the ranking
+  rivalTerms(offer = {}) {
+    const d = this.d, n = Math.max(1, offer.rival || (d.flags.rivalBouts || 0) + 1);
+    const crew = RIVAL.crew.slice(0, clamp(d.flags.rivalWins || 0, 0, RIVAL.crew.length));
+    const tier = Math.min(2, crew.length + (d.season >= 2 ? 1 : 0));
+    const reward = Math.round((110 + crew.length * 45 + tier * 12) * (1 + (d.season - 1) * .3)) * 1000;
+    return { ...offer, kind: 'rival', opp: 'dohyun', oppName: CHARACTERS.dohyun.name, mode: 'single', arena: 'pier',
+      rank: this.rankOf('dohyun'), rival: n, crew, falls: 0, day: offer.day || d.day + 1, fame: 22 + crew.length * 8 + tier * 2,
+      reward, difficulty: ['normal', 'hard', 'expert'][tier],
+      desc: `라이벌전 ${n}차전 · 1대${1 + crew.length} · ${crew.length ? crew.map(id => CHARACTERS[id].name).join(', ') + ' 합류' : '서도현과의 맞대결'}` };
+  }
+  // The office and the lobby point at the same challenge and consume it together.
   rivalCall() {
-    const d = this.d;
-    if (d.rivalCall || d.contract || d.day - (d.flags.rivalDay || -9) < 5 || Math.abs(this.rankOf('dohyun') - this.rank) > 3 || d.flags.champion && false) return null;
-    const n = (d.h2h.dohyun ? d.h2h.dohyun.w + d.h2h.dohyun.l : 0) + 1, rk = this.rankOf('dohyun');
-    d.rivalCall = { opp: 'dohyun', oppName: CHARACTERS.dohyun.name, mode: 'single', arena: 'pier', fame: 12, reward: Math.round((40000 + n * 8000) * (1 + (d.season - 1) * .3) / 1000) * 1000, kind: 'rival', day: d.day + 1, difficulty: d.season >= 2 ? 'hard' : 'normal', rank: rk, rival: n, falls: n >= 3 ? 2 : 0, desc: n === 1 ? '라이벌전 1차전. 서도현이 직접 도전장을 냈다. 부두 특설 링.' : n >= 3 ? `라이벌전 ${n}차전. 이번엔 3판 2선승으로 끝을 본다.` : `라이벌전 ${n}차전. 지난 승부를 기억하는 관중이 모인다.` };
+    const d = this.d, rk = this.rankOf('dohyun'), day = dayIndex(d);
+    const last = d.flags.rivalAt ?? (d.flags.rivalDay ? day - (d.day - d.flags.rivalDay) : -RIVAL.callGap);
+    if (d.contract || d.flags.seasonEnd || this.storyMatchPending || d.flags.fogForcedAt != null || this.fogOffer() || (d.season || 1) === 1 && d.day < RIVAL.from) return null;
+    if (d.rivalCall?.day < d.day || (d.rivalCall?.season && d.rivalCall.season !== d.season)) d.rivalCall = null;
+    if (!d.rivalCall && (day - last < RIVAL.callGap || !rk || Math.abs(rk - this.rank) > 3)) return null;
+    d.rivalCall = { ...this.rivalTerms(d.rivalCall || undefined), season: d.season };
     return d.rivalCall;
   }
-  accept(o) { this.d.contract = deepClone(o); this.d.offers = []; if (o.kind === 'rival') this.d.flags.rivalDay = this.d.day; this.save(); }
+  closeRivalCall() {
+    const d = this.d;
+    d.rivalCall = null; d.offers = []; d.offersDay = 0;
+    d.flags.rivalAt = dayIndex(d);
+  }
+  declineRival() {
+    if (!this.d.rivalCall) return 0;
+    const d = this.d, before = d.fame;
+    this.closeRivalCall();
+    d.fame = Math.max(0, d.fame - RIVAL.decline);
+    this.save();
+    return before - d.fame;
+  }
+  accept(o) {
+    this.d.contract = deepClone(o.kind === 'rival' ? this.rivalTerms(o) : o);
+    this.d.offers = [];
+    if (o.kind === 'rival') this.closeRivalCall();
+    this.save();
+    return this.d.contract;
+  }
   // ---- after a match ----
   applyResult(kind, res, info = {}) {
     const d = this.d, h = res.human, won = res.won, draw = res.draw;
+    const heldBefore = !!d.flags.champion;
+    const official = ['official', 'event', 'title'].includes(kind);
+    const booked = official && d.contract && (!info.offer || info.offer === d.contract) ? d.contract : null;
+    const source = booked || info.offer;
+    const cashIn = res.result?.cashIn;
+    const revenge = res.result?.revengeRunIn;
+    const winnerId = !won && !draw && CHARACTERS[res.result?.winner?.charId] ? res.result.winner.charId : null;
+    let c = source;
+    if (cashIn && c) c = { ...c, title: 1, cashIn, opp: winnerId || c.opp, oppName: CHARACTERS[winnerId]?.name || c.oppName };
+    if (revenge && c && winnerId === revenge) c = { ...c, opp: revenge, oppName: CHARACTERS[revenge].name };
     const out = { lines: [], money: 0, fame: 0, xp: 0, injury: 0, ups: [], rankBefore: this.rank, rankAfter: 0 };
     // cut short by 선항 레슬링 (nothing on the record: not a loss, not a draw; the contract is void) / an exhibition
     if (res.result && (res.result.interrupted || res.result.exhibition)) {
-      const c0 = d.contract && (kind === 'official' || kind === 'event' || kind === 'title') ? d.contract : null;
+      const c0 = booked;
       if (res.result.interrupted && c0) { d.history.push({ won: false, draw: false, nc: 1, opp: c0.oppName, kind, how: 'interrupted', day: d.day, season: d.season }); if (d.history.length > 40) d.history.shift(); d.contract = null; }
       out.lines.push(res.result.interrupted ? '경기 중단 — 선항 레슬링의 난입. 기록에 남지 않는다 (계약은 무효).' : '시범 경기 — 기록에 남지 않는다.');
       out.rankAfter = this.rank; this.save(); return out;
     }
     // injuries: proportional to damage actually taken, never from practice
+    d.injury = injuryValue(d.injury);
     if (kind !== 'practice' && h) {
-      const maxHp = this.stats.hp;
-      let inj = (h.dmgTaken / maxHp) * B.injuryPerBar + (h.ko ? B.injuryKO : 0) + h.finishersTaken * B.injuryFinisher + (h.ringOuts ? B.injuryRingOut : 0);
-      inj *= (1 + d.fatigue / 250) * (B.injuryRate || 1) * (d.buffs && d.buffs.guard ? d.buffs.guard : 1);
-      inj = Math.round(inj * 10) / 10;
-      d.injury = Math.min(100, d.injury + inj); out.injury = inj;
+      const maxHp = Math.max(1, finiteNumber(this.stats.hp));
+      let inj = Math.max(0, finiteNumber(h.dmgTaken)) / maxHp * B.injuryPerBar + (h.ko ? B.injuryKO : 0) + Math.max(0, finiteNumber(h.finishersTaken)) * B.injuryFinisher + (h.ringOuts ? B.injuryRingOut : 0);
+      inj *= (1 + injuryValue(d.fatigue) / 250) * (B.injuryRate || 1) * (finiteNumber(d.buffs?.guard) || 1);
+      const before = d.injury;
+      d.injury = injuryValue(before + Math.round(inj * 10) / 10);
+      out.injury = Math.round((d.injury - before) * 10) / 10;
     }
     if (kind === 'oceanSpecial' && !won && !draw) { const before = d.injury; d.injury = Math.max(d.injury, OCEAN.special.injury); out.injury = Math.round((d.injury - before) * 10) / 10; out.lines.push(`세 명에게 당했다… 부상 ${Math.round(d.injury)}% (항구의원에 가 보자)`); }
     if (kind !== 'practice') { d.flags.pajeon = 0; d.buffs = d.buffs && d.buffs.train ? { train: d.buffs.train } : {}; }   // one-match buffs are used up
     // move mastery: landed grapple moves and the finisher (sparring counts half)
     out.mastery = this.gainMastery(h && h.uses, kind === 'practice' ? MASTERY.practice : 1);
     if (kind === 'practice') { out.lines.push('연습 경기는 기록에 남지 않는다.'); d.fatigue = Math.min(100, d.fatigue + 8); this.save(); return out; }
-    if (!draw && !res.result.forfeit && kind !== 'practice') { const strong = Career.strongKind(kind, d.contract && (kind === 'official' || kind === 'event' || kind === 'title') ? d.contract : info.offer), key = strong ? 'ddaBoss' : 'dda', k0 = d[key] || 0; d[key] = this.ddaStep(k0, !!won, strong); const p = Math.round(d[key] * 100); if (Math.round(k0 * 100) !== p) out.lines.push(`${strong ? '강적' : '상대'} 보정 ${p >= 0 ? '+' : ''}${p}% (${won ? '이길수록 다음 상대가 강해진다' : '조금 숨 돌릴 틈이 생겼다'})`); }
-    d.fatigue = Math.min(100, d.fatigue + (kind === 'official' || kind === 'event' || kind === 'title' ? 24 : 16));
-    const c = d.contract && (kind === 'official' || kind === 'event' || kind === 'title') ? d.contract : info.offer;
+    if (!draw && !res.result.forfeit) { const strong = Career.strongKind(kind, c), key = strong ? 'ddaBoss' : 'dda', k0 = d[key] || 0; d[key] = this.ddaStep(k0, !!won, strong); const p = Math.round(d[key] * 100); if (Math.round(k0 * 100) !== p) out.lines.push(`${strong ? '강적' : '상대'} 보정 ${p >= 0 ? '+' : ''}${p}% (${won ? '이길수록 다음 상대가 강해진다' : '조금 숨 돌릴 틈이 생겼다'})`); }
+    d.fatigue = Math.min(100, d.fatigue + (official ? 24 : 16));
     if (draw) d.record.d++;
     else if (won) { d.record.w++; d.record.streak = Math.max(1, d.record.streak + 1); d.seasonLog.w++; if (res.result.how === 'ko') d.record.ko++; if (res.result.how === 'pin') d.record.pin++; }
     else { d.record.l++; d.record.streak = Math.min(-1, d.record.streak - 1); d.seasonLog.l++; }
     let money = 0, fame = 0, xp = won ? 60 : draw ? 35 : 25;
     if (c) {
+      if (cashIn) out.lines.push(`${CHARACTERS[cashIn].name}의 캐시인으로 3인 챔피언십 매치가 됐다.`);
+      if (revenge) out.lines.push(`${CHARACTERS[revenge].name}의 난입 피니셔로 KO. 난입자가 승자가 됐다.`);
       money = won ? c.reward : Math.round(c.reward * (draw ? .5 : .25) / 1000) * 1000;
       fame = won ? c.fame : draw ? 2 : 1;
       if (res.result.forfeit) { money = 0; fame = -3; }
+      if (c.opp === 'fogking' && won && !res.result.forfeit && (kind === 'yahangKing' || kind === 'title' || kind === 'official')) {
+        const previous = d.flags.fogDefeats ?? (d.yahang?.king ? 1 : 0);
+        d.flags.fogDefeats = Math.min(FOG_MAX_GROWTH, previous + 1);
+      }
+      if (c.kind === 'rival') {
+        d.flags.rivalBouts = (d.flags.rivalBouts || 0) + 1;
+        d.flags.rivalAt = dayIndex(d);
+        if (won) d.flags.rivalWins = (d.flags.rivalWins || 0) + 1;
+        else if (!draw) {
+          money = 0;
+          fame = -(RIVAL.loss + 5 * (c.crew || []).length);
+          out.lines.push(`라이벌전 패배 · 명성 ${fame}`);
+        }
+      }
       if (!won && (kind === 'brawl' || kind === 'revenge')) { money = 0; fame = kind === 'revenge' ? -1 : 0; }
       xp += won ? 20 + (c.kind === 'challenge' ? 30 : 0) : 0;
       if (c.opp && CHARACTERS[c.opp]) { const r = d.h2h[c.opp] || { w: 0, l: 0 }; won ? r.w++ : draw ? 0 : r.l++; d.h2h[c.opp] = r; }
+      if (source?.opp && CHARACTERS[source.opp] && !res.quit && !res.result.forfeit && !draw && !revenge && !cashIn && ['official', 'title', 'free', 'dojo', 'yahang', 'yahangKing', 'revenge'].includes(kind)) {
+        const losses = d.runInLosses || (d.runInLosses = {});
+        if (won) losses[source.opp] = dayIndex(d); else delete losses[source.opp];
+      }
       if (c.opp && isBR(c.opp)) { out.lines.push(...brAfterMatch(this, c.opp, won, draw)); if (c.br) { const B = brState(d); B.rematch = 0; B.lastOffer = d.day; } }
       // ranking points
       if (kind === 'official' || kind === 'title') {
         d.record.official++;
         const opp = d.league.find(e => e.id === c.opp);
         const myPts = d.flags.rankPts || 0;
-        if (won && opp && opp.pts >= myPts) { const gain = opp.pts - myPts + 3; d.flags.rankPts = myPts + gain; opp.pts -= 4; opp.l++; }
-        else if (won) d.flags.rankPts = myPts + 3;
-        else if (opp) { d.flags.rankPts = Math.max(0, myPts - 3); opp.pts += 3; opp.w++; }
+        if (won) {
+          d.flags.rankPts = Math.max(myPts, opp?.pts ?? myPts) + 3;
+          if (opp) { opp.l++; opp.pts = Math.max(0, opp.pts - 4); }
+        } else if (!draw) {
+          d.flags.rankPts = Math.max(0, myPts - 3);
+          if (opp) { opp.pts += 3; opp.w++; }
+        }
         if (c.qualifier && won && !d.flags.ticket) { d.flags.ticket = 'league'; out.lines.push('항구 챔피언십 출전권을 얻었다! (공식 리그 대표)'); }
-        if (c.title && c.final && !won && !draw && !d.flags.champion) { d.champ = c.opp; d.flags.ticket = null; out.lines.push(`${c.oppName}이(가) 항구 헤비급 챔피언이 됐다… 다시 1위에 오르면 벨트에 도전할 수 있다.`); }
-        if (c.title && won && !d.flags.champion) { d.flags.champion = true; d.flags.champDay = d.day; d.flags.ticket = null; this.owBegin(); d.titles.push({ name: '항구 헤비급 챔피언', season: d.season, day: d.day }); out.lines.push(c.cashIn === 'player' ? '가방 캐시인 성공! 새 챔피언이 탄생했다!' : '새 챔피언이 탄생했다!'); }
+        if (c.title && c.final && !won && !draw && !d.flags.champion) { d.champ = c.opp; if (c.opp === 'fogking') d.flags.fogTitle = 1; d.flags.ticket = null; out.lines.push(`${c.oppName}이(가) 항구 헤비급 챔피언이 됐다… 다시 1위에 오르면 벨트에 도전할 수 있다.`); }
+        if (c.title && won && !d.flags.champion) { d.flags.champion = true; d.flags.champDay = d.day; d.flags.ticket = null; delete d.flags.retakeWins; this.owBegin(); d.titles.push({ name: '항구 헤비급 챔피언', season: d.season, day: d.day }); out.lines.push(c.cashIn === 'player' ? '가방 캐시인 성공! 새 챔피언이 탄생했다!' : '새 챔피언이 탄생했다!'); }
         else if (c.title && won) { out.lines.push(c.cashIn ? '가방 캐시인을 막아 냈다! 벨트는 그대로다.' : '방어 성공! 벨트를 지켰다.'); d.flags.lastDefense = d.day; d.flags.defenses = (d.flags.defenses || 0) + 1; }
-        else if (c.title && !won && !draw && d.flags.champion) { d.flags.champion = false; d.champ = c.opp; oceanBeltLost(d);   // 선항 레슬링 only sails for the harbour's champion (once they have come, they keep coming)
-          out.lines.push(c.cashIn ? `${c.oppName}이(가) 가방을 써서 벨트를 빼앗아 갔다…` : `벨트를 ${c.oppName}에게 내줬다…`); }
-        if (c.cashIn) d.mitb = null;
+        else if (c.title && !won && !draw && d.flags.champion) { d.flags.champion = false; d.champ = c.opp; d.flags.retakeWins = 0; if (c.opp === 'fogking') d.flags.fogTitle = 1; oceanBeltLost(d);
+          out.lines.push(c.cashIn === c.opp ? `${c.oppName}이(가) 가방을 써서 벨트를 빼앗아 갔다…` : `벨트를 ${c.oppName}에게 내줬다…`); }
+        else if (c.cashIn === 'player' && winnerId && winnerId !== d.champ) {
+          d.champ = winnerId; if (winnerId === 'fogking') d.flags.fogTitle = 1;
+          out.lines.push(`${CHARACTERS[winnerId].name}이(가) 3인 챔피언십에서 벨트를 차지했다.`);
+        }
+        if (c.cashIn && d.mitb?.holder === c.cashIn) this.consumeMitb(c.cashIn);
+        if (c.challenge === 'rank' && c.kind === 'fogChallenge' && !won && !draw && d.flags.champion && !res.result.forfeit) {
+          d.flags.fogForcedAt = dayIndex(d) + 1;
+          out.lines.push('안개왕이 내일 챔피언십 매치를 예고했다.');
+        }
+        if (kind === 'official' && booked && !c.title && d.flags.retakeWins != null && !draw) {
+          d.flags.retakeWins = won && !res.result.forfeit ? Math.min(MITB_RETAKE_WINS, d.flags.retakeWins + 1) : 0;
+        }
       }
       if (c.event) { d.events[c.event] = won ? 'win' : 'done'; }
       if (c.mitb) {
-        if (won) { d.mitb = { holder: 'player', until: d.day + 7 }; d.flags.mitbWon = (d.flags.mitbWon || 0) + 1; out.lines.push('머니 인 더 뱅크 가방을 땄다! 7일 안에 경기장 대기실에서 언제든 챔피언에게 도전할 수 있다.'); }
-        else { const w = res.result && res.result.winner, id = w && w.charId && CHARACTERS[w.charId] ? w.charId : null; if (id) { d.mitb = { holder: id, until: d.day + 7 }; out.lines.push(`${CHARACTERS[id].name}이(가) 가방을 땄다. 네가 챔피언이 되면 노리러 온다.`); } }
+        if (c.retake) d.flags.retakeWins = 0;
+        if (won) { this.awardMitb('player'); d.flags.mitbWon = (d.flags.mitbWon || 0) + 1; out.lines.push('머니 인 더 뱅크 가방을 땄다! 7일 안에 경기장 대기실에서 챔피언에게 도전할 수 있다.'); }
+        else if (winnerId && res.result.how === 'ladder') { this.awardMitb(winnerId, true); out.lines.push(`${CHARACTERS[winnerId].name}이(가) 가방을 땄다. 네가 챔피언이 되면 첫 다운을 노리러 온다.`); }
       }
-      if (c === d.contract) d.contract = null;
+      if (booked === d.contract) d.contract = null;
     } else { money = won ? 15000 + d.season * 5000 : 3000; fame = won ? 2 : 0; xp = won ? 35 : 18; }
     if (h) { xp += Math.min(30, (h.moves || 0) * 4) + (h.counters || 0) * 3; }
     if (fame > 0 && d.record.streak >= 3) { fame += 2; out.lines.push(`${d.record.streak}연승! 명성 보너스 +2`); }
@@ -466,6 +692,7 @@ export class Career {
     out.ups = this.addXp(xp);
     for (const s in SLOT_UNLOCK) if (lv0 < SLOT_UNLOCK[s] && d.level >= SLOT_UNLOCK[s]) out.lines.push(`정면 잡기 칸 ${SLOT_KEY[s]} 열림! Tab → 기술에서 기술을 넣자`);
     out.rankAfter = this.rank;
+    this.trackFog(out.rankBefore, heldBefore, !!c && ['official', 'title'].includes(kind) && !res.quit && !res.result.forfeit && res.result.how !== 'nocontest');
     d.lastResult = { won, draw, opp: c ? c.oppName : '', kind, how: res.result.how, day: d.day, inj: out.injury, rank: out.rankAfter, oppId: c ? c.opp : null, season: d.season };
     d.history.push(d.lastResult); if (d.history.length > 40) d.history.shift();
     if (kind !== 'practice') this.markStory(d.lastResult);

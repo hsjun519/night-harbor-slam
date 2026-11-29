@@ -29,9 +29,9 @@ function grabFoe(S) {
   const held = grabFoe(S);
   S.step(1, { press: ['grab'] });   // K: body slam
   let n = 0; while (S.h.link && n++ < 200) S.step(1);
-  for (let k = 0; k < 40 && !S.done(); k++) S.step(1, { press: k % 6 === 0 ? ['atk'] : [] });   // J in the window
+  for (let k = 0; k < 40 && !S.done(); k++) S.step(1, { press: k % 6 === 0 ? ['jump', 'atk'] : [] });
   for (let k = 0; k < 200 && !S.done(); k++) S.step(1);
-  check(held && S.done(), 'follow-up step: body slam, then J for the elbow drop', JSON.stringify({ held, i: S.T.i, n: S.T.n }));
+  check(held && S.done(), 'follow-up step: body slam, then jump + J for the elbow drop', JSON.stringify({ held, i: S.T.i, n: S.T.n }));
 }
 {
   const S = at('백브레이커 뒤 K로 조르기 걸기');

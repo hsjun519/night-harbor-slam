@@ -7,10 +7,10 @@ import { FighterRenderer } from '../render/FighterRenderer.js';
 import { Fx } from '../render/Fx.js';
 import { HUD } from '../render/HUD.js';
 import { UI } from '../render/palette.js';
-import { drawText, textWidth } from '../render/pixelfont.js';
+import { drawText, textWidth, wrapText } from '../render/pixelfont.js';
 import { drawProps, drawChairAt } from '../render/PropRenderer.js';
 import { propKind } from '../combat/Props.js';
-import { drawSpecialBack, drawSpecialFront } from '../render/SpecialRenderer.js';
+import { caseAt, drawSpecialBack, drawSpecialFront } from '../render/SpecialRenderer.js';
 import { SPECIAL } from '../combat/SpecialRules.js';
 import { Lockstep } from '../net/Lockstep.js';
 import { newIntent } from '../combat/CharacterController.js';
@@ -46,7 +46,7 @@ export class MatchScene {
     this.says = []; this.talkDone = {}; this.blackT = cfg.blackIn || 0;   // lines said in the ring (cfg.talk), the dark before the lights come up
     // career matches: a few words face to face before the bell (the intro waits for it)
     this.pre = cfg.preTalk && cfg.career && !cfg.skipIntro ? cfg.preTalk : null; this.talk = null;
-    if (this.pre) this.m.holdIntro = true;
+    if (this.pre) this.m.holdPreTalk = true;
     this.wire();
     this.tut = cfg.tutorial ? new Tutorial(this) : null; this.tutDone = false;
     this.lesson = cfg.lesson || null; this.lessonDone = 0;
@@ -197,6 +197,27 @@ export class MatchScene {
     m.on('overRope', e => { if (m.rules.ringOut === 'elim') cheer(.7); });
     m.on('eliminated', e => { A.sfx('bell'); hud.push('탈락!', { col: '#ff5b5b', sub: e.f.name, y: 110, life: 1.4 }); cheer(1); });
     m.on('lateEntry', e => { this.talkOn('late'); hud.push('난입!', { col: e.f.char.color, sub: e.f.name + ' — ' + e.f.char.nick, y: 100, life: 2 }); A.sfx('warn'); cheer(1.2); });
+    m.on('cashIn', ({ f }) => {
+      S.flash(.85, .7, .28, .42); A.sfx('bell3'); cheer(1.4);
+      this.focusPair = { a: f, v: f }; this.focusT = 1.5;
+      this.ar.setScreen('머니 인 더 뱅크', '3인 챔피언십 매치', '#ffd65a');
+      hud.push(`${f.name} 캐시인!`, { col: '#ffd65a', sub: '심판 승인 · 3인 챔피언십 매치', y: 100, life: 1.2 });   // gone before the bell's 파이트!
+      A.music(m.cfg.music || 'title');
+    });
+    m.on('cashInEntrance', ({ f, theme }) => {
+      this.focusPair = { a: f, v: f }; this.focusT = 1.7;
+      A.music(theme); S.flash(.85, .7, .28, .42);
+      hud.push('머니 인 더 뱅크', { col: '#ffd65a', sub: f.name, y: 100, life: 1.6 });
+    });
+    m.on('cashInRequest', ({ f }) => { A.sfx('bell'); this.sayLine(f.charId, '지금 캐시인하겠어.', 1.1); });
+    m.on('revengeBlackout', () => { this.darkGoal = .92; this.darkUntil = m.time + 1.7; A.music(null); A.sfx('lightsOff'); });
+    m.on('revengeEntrance', ({ f, theme }) => {
+      this.darkGoal = .35;
+      this.focusPair = { a: f, v: f }; this.focusT = 1.3;
+      A.music(theme); A.cheer(1.1);
+      hud.push('난입', { col: f.char.color, scale: 2, sub: f.name, y: 104, life: 2 });
+    });
+    m.on('revengeExit', ({ won }) => { this.darkGoal = 0; if (!won) A.music(m.cfg.music || 'match'); });
     m.on('entry', e => { hud.push('입장!', { col: e.f.char.color, sub: e.f.name + ' — ' + e.f.char.nick, y: 100, life: 1.8 }); A.sfx('bell'); cheer(1); this.ar.setScreen(e.f.name, '입장!', e.f.char.color, true); });
     m.on('hang', e => { fx.word('매달렸다!', e.f.x, e.f.y - 70, '#ffb347', 2); cheer(.8); });
     m.on('pin', () => { A.sfx('grip'); cheer(.6); });
@@ -340,11 +361,11 @@ export class MatchScene {
     if (inp.rawPressed('F3') || inp.rawPressed('Backquote')) this.debug = !this.debug;
     if (this.resultShown) { if (inp.menuPressed('confirm')) this.finish(); return; }
     if (this.paused) { this.pauseInput(); if (!this.online) return; }   // online the match goes on behind the menu
-    if (this.pre && m.phase === 'intro' && m.introT > (m.cfg.introTime || 3.2) - .15) this.startPreTalk();
+    if (this.pre && m.phase === 'intro' && (!m.entrance || m.entrance.done) && m.introT > (m.cfg.introTime || 3.2) - .15) this.startPreTalk();
     if (this.talk && m.phase !== 'intro') { this.talk.close(); }   // never let the talk outlive the intro
     if (this.talk) { this.talk.update(dt); m.update(dt); this.hud.update(dt, m); this.ar.update(dt, m.hype); this.camera(dt); return; }
     if (this.online && this.netLost) { if (inp.menuPressed('confirm') || inp.menuPressed('cancel')) this.finish(true); return; }
-    if (inp.pressed('pause') && m.phase !== 'end' && !this.paused) { this.paused = true; this.sel = 0; g.audio.sfx('ui'); if (!this.online) return; }
+    if (inp.pressed('pause') && m.phase !== 'end' && !this.paused && !m.cashInShow && !m.cfg.claimPlayerCashIn) { this.paused = true; this.sel = 0; g.audio.sfx('ui'); if (!this.online) return; }
     // human input
     const h = this.human;
     if (h && m.phase === 'fight' && !this.online && !m.quake && !m.storyHold) inp.fillIntent(h.intent);
@@ -392,7 +413,7 @@ export class MatchScene {
   camera(dt) {
     const m = this.m, S = this.game.screen, ar = m.arena;
     let tx;
-    const act = m.fighters.filter(f => !f.gone && (f.alive || f.st === 'KO') && f.st !== 'TAGWAIT');
+    const act = m.fighters.filter(f => !f.gone && !f.hidden && (f.alive || f.st === 'KO') && f.st !== 'TAGWAIT');
     if (m.phase === 'intro' && m.entrance && !m.entrance.done) {   // follow whoever is walking out
       const g = m.entrance.current, f = g && g.f, E = g && g.E;
       tx = f ? f.x : ar.mid;
@@ -466,6 +487,8 @@ export class MatchScene {
     drawSpecialBack(w, m, cam);
     this.drawCameos(w, cam);
     this.fr.drawAll(w, m, cam, { dt: 1 / 60 });
+    const holder = m.cashInShow?.f || (m.cfg.claimPlayerCashIn && this.human);
+    if (holder && !holder.hidden) caseAt(w, Math.round(holder.joints.x(J.hN) - cam), Math.round(holder.joints.y(J.hN) + 8));
     drawProps(w, m, cam);
     this.ar.drawFront(w, cam);
     drawSpecialFront(w, m, cam);
@@ -498,10 +521,9 @@ export class MatchScene {
   startPreTalk() {
     const P = this.pre, m = this.m, h = this.human, foe = m.fighters.find(f => f.charId === P.opp) || m.fighters.find(f => h && f.isFoe(h));
     this.pre = null;
-    if (!h || !foe) { m.holdIntro = false; return; }
-    m.holdIntro = true;
+    if (!h || !foe) { m.holdPreTalk = false; return; }
     const steps = [...P.lines, { prompt: '어떻게 받아칠까?', choice: P.choices.map(ch => ({ label: ch.label, go: [{ who: P.opp, text: ch.reply, expr: ch.fx === 'taunt' ? 'fierce' : 'neutral' }, { act: () => this.applyPre(ch.fx, h, foe) }] })) }];
-    this.talk = new Dialogue(this.game, steps, { player: { look: h.look, name: h.name }, onEnd: () => { this.talk = null; m.holdIntro = false; m.introT = 99; } });
+    this.talk = new Dialogue(this.game, steps, { player: { look: h.look, name: h.name }, onEnd: () => { this.talk = null; m.holdPreTalk = false; m.introT = 99; } });
     for (const f of m.fighters) f.spot = f === h || f === foe;
   }
   // The answer before the bell: a little gauge and a lot of crowd.

@@ -4,7 +4,7 @@ import { SYNERGY } from '../data/synergy.js';
 import { mash, holdStrength, holdGrip, pressK } from './Mash.js';
 import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { MOVES, HOLDS } from '../data/moves.js';
-import { startAttack, tryBurst } from './CharacterController.js';
+import { EXTRA_SLOTS, attackMomentum, startAttack, tryBurst } from './CharacterController.js';
 import { CHAIR } from './Props.js';
 
 ATTACKS.shove = { id: 'shove', name: '밀치기', startup: .14, active: .07, recover: .32, reach: 42, low: 30, high: 80, hp: .6, stun: 7, kb: 190, hs: .34, stop: .05, lv: 2, shove: 1, unblock: 1, clip: 'shove', hand: 'open', sfx: 'grip', noCounter: 0 };
@@ -34,15 +34,13 @@ export class GrappleSystem {
     // dashing into a standing foe: the dash move (cutter, or a tackle for the heavy ones)
     const dv = this.dashTarget(f);
     if (dv && dv.st === 'GUARD' && dv.guardT <= B.perfectGuard && dv.face === -f.face) { f.dash = false; this.m.combat.stagger(f, .8, dv); f.vx = -f.face * 120; this.m.combat.addFin(dv, B.finPerfect); dv.perfects++; m.hitstop(.11); m.emit('parry', { a: f, v: dv, x: (f.x + dv.x) / 2, y: dv.y - 60 }); return true; }
-    if (dv) { const c = this.dashCheck(f); if (c.ok) { f.fin -= B.dashSigCost; f.sigCd = B.dashSigCd; f.dash = false; m.emit('dashSig', { f, v: dv, id: c.id }); return m.wrestle.start(f, dv, c.id, {}); } m.emit('deny', { f, why: c.why, mv: MOVES[c.id] }); }
+    if (dv) { const c = this.dashCheck(f); if (c.ok) { const momentum = attackMomentum(f); f.fin -= B.dashSigCost; f.sigCd = B.dashSigCd; f.dash = false; m.emit('dashSig', { f, v: dv, id: c.id }); return m.wrestle.start(f, dv, c.id, { momentum }); } m.emit('deny', { f, why: c.why, mv: MOVES[c.id] }); }
     // catch somebody flying back from the ropes
-    const run = f.nearestFoe(66, o => o.st === 'WHIPPED' && o.whip && o.whip.back && o.inv <= 0 && sgn(f.x - o.x) === o.whip.dir);
+    const run = this.whipTarget(f);
     if (run && f.ground) {
       f.face = sgn(run.x - f.x) || f.face;
       const S = this.catchSynergy(f, run, I), id = S ? SYNERGY[S].b : f.moves.catch || 'backBody';
-      const ok = m.wrestle.start(f, run, id, { noReverse: true, whipCatch: true, power: S ? SYNERGY[S].power : 1 });
-      if (ok && S) m.emit('synergy', { a: f, v: run, id: S, name: SYNERGY[S].name, kind: SYNERGY[S].kind });
-      return ok;
+      return m.wrestle.start(f, run, id, { noReverse: true, whipCatch: true, synergy: S, power: S ? SYNERGY[S].power : 1 });
     }
     const v = this.grabTarget(f);
     if (v) return this.beginHold(f, v);
@@ -67,14 +65,28 @@ export class GrappleSystem {
     if (f.fin < B.dashSigCost) return { ok: false, id, why: `게이지 ${B.dashSigCost} 필요` };
     return { ok: true, id, why: '' };
   }
-  // the career's learned whip 시너지: K the first, W+K the second, S+K the third (too heavy to lift: the plain catch)
+  whipTarget(f, range = 66) {
+    return f.nearestFoe(range, o => o.side === f.side && o.st === 'WHIPPED' && o.whip?.back && o.inv <= 0 && sgn(f.x - o.x) === o.whip.dir);
+  }
+  catchOptions(f, v) {
+    const slots = ['n', 'u', 'd', 'f', 'b', ...EXTRA_SLOTS];
+    return Object.keys(SYNERGY).filter(id => {
+      const S = SYNERGY[id], mv = MOVES[S.b];
+      if (S.run !== 'catch' || !mv || f.syn && !f.syn.has(id)) return false;
+      const c = this.check(f, v, mv);
+      return c.ok || c.why === '너무 무겁다' && this.liftNeed(mv, v) <= this.liftPower(f, v, mv) * 1.35;
+    }).slice(0, slots.length).map((id, i) => ({ id, slot: slots[i] }));
+  }
   catchSynergy(f, v, I) {
-    if (!f.syn) return null;
-    const list = Object.keys(SYNERGY).filter(k => SYNERGY[k].run === 'catch' && f.syn.has(k) && MOVES[SYNERGY[k].b]);
-    const k = I && I.up ? 1 : I && I.down ? 2 : 0, id = list[k] || list[0] || null;
-    if (!id) return null;
-    const mv = MOVES[SYNERGY[id].b], c = this.check(f, v, mv);
-    return c.ok || (c.why === '너무 무겁다' && this.liftNeed(mv, v) <= this.liftPower(f, v) * 1.35) ? id : null;   // the run's momentum helps the lift
+    const choices = this.catchOptions(f, v);
+    if (f.ctrl === 'ai') return choices.reduce((best, item) => {
+      const score = choice => {
+        const S = SYNERGY[choice.id];
+        return MOVES[S.b].hp * S.power / (1 + (f.moveStale[S.b] || 0) * .3);
+      };
+      return !best || score(item) > score(best) ? item : best;
+    }, null)?.id;
+    return choices.find(item => item.slot === this.slotFor(f, I || {}))?.id;
   }
   beginHold(f, v, pos) {
     const m = this.m;
@@ -85,7 +97,7 @@ export class GrappleSystem {
     const down = v.st === 'DOWN';
     v.dropRag();
     v.set('GRABBED', { force: true });
-    const link = { kind: 'hold', a: f, v, pos: rear ? 'rear' : 'front', t: 0, phase: 'pickup', pick: down ? B.pickup : .14, hold: B.grabHold * (.8 + .2 * f.stats.grp), strikes: 0, strikeT: 0, switches: 0, switchT: 0, fromDown: down };
+    const link = { kind: 'hold', a: f, v, pos: rear ? 'rear' : 'front', t: 0, phase: 'pickup', pick: down ? B.pickup : .14, hold: B.grabHold * (.8 + .2 * f.stats.grp), strikes: 0, strikeT: 0, switches: 0, switchT: 0, fromDown: down, heldAt: m.time };
     f.link = v.link = link;
     v.escape = Math.max(0, (v.grabCount || 0) * 5); v.grabCount = (v.grabCount || 0) + 1;
     v.inv = 0; f.vx = v.vx = 0; v.y = f.y; v.side = f.side; v.ground = true;
@@ -98,7 +110,7 @@ export class GrappleSystem {
     const m = this.m;
     if (!a.alive || !v.alive) return false;
     a.set('GRAB', { force: true }); v.set('GRABBED', { force: true });
-    const link = { kind: 'hold', a, v, pos: 'carry', t: 0, phase: 'hold', pick: 0, hold: B.carryHold, strikes: B.grabStrikeMax, strikeT: 0, switches: 2, switchT: 0, fromDown: false, walk: 0 };
+    const link = { kind: 'hold', a, v, pos: 'carry', t: 0, phase: 'hold', pick: 0, hold: B.carryHold, strikes: B.grabStrikeMax, strikeT: 0, switches: 2, switchT: 0, fromDown: false, walk: 0, heldAt: m.time };
     a.link = v.link = link;
     v.escape = Math.max(0, (v.escape || 0) * .5);
     m.links.push(link);
@@ -129,11 +141,17 @@ export class GrappleSystem {
   slotFor(f, I) { if (I.slot) return I.slot; if (I.up) return 'u'; if (I.down) return 'd'; if (Math.abs(I.mx) > .3) return sgn(I.mx) === f.face ? 'f' : 'b'; return 'n'; }
   moveInSlot(f, L, slot) { return f.moves[L.pos] && f.moves[L.pos][slot]; }
   liftNeed(mv, v) { return mv.lift * v.stats.weight / 100; }
-  liftPower(a, v) { return a.stats.lift * (1 + (1 - v.hp / v.maxHp) * .55); }
+  liftPower(a, v, mv) {
+    const threshold = mv.techMin ?? Math.max(0, Math.ceil((mv.lift - 1) * 10));
+    const tech = Math.max(0, Math.min(20, a.stats.tech || 0) - threshold);
+    return a.stats.lift * (1 + (1 - v.hp / v.maxHp) * .55) * (1 + tech * .012);
+  }
   check(f, v, mv) {
     if (!mv) return { ok: false, why: '기술 없음' };
-    if (mv.lift < 9 && this.liftNeed(mv, v) > this.liftPower(f, v)) return { ok: false, why: '너무 무겁다' };
-    if (mv.need === 'rope') { const ar = this.m.arena; if (!ar.hasRing || f.side !== 'in') return { ok: false, why: '링 안에서만' }; if (ar.nearRope(f.x).dist > 120) return { ok: false, why: '로프가 멀다' }; if (mv.tags && mv.tags.includes('ringout') && this.m.rules.ringOutThrow === false) return { ok: false, why: '규칙상 불가' }; }
+    const ringOut = mv.tags?.includes('ringout');
+    const ropeLeverage = ringOut && this.m.mode === 'rumble';
+    if (!ropeLeverage && mv.lift < 9 && this.liftNeed(mv, v) > this.liftPower(f, v, mv)) return { ok: false, why: '너무 무겁다' };
+    if (mv.need === 'rope') { const ar = this.m.arena; if (!ar.hasRing || f.side !== 'in') return { ok: false, why: '링 안에서만' }; if (ringOut && this.m.rules.ringOutThrow === false) return { ok: false, why: '규칙상 불가' }; if (ar.nearRope(f.x).dist > 120) return { ok: false, why: '로프가 멀다' }; }
     if (mv.tags && mv.tags.includes('whip') && !this.m.arena.hasRing) return { ok: false, why: '로프 없음' };
     if (mv.tags && mv.tags.includes('whip') && f.side !== 'in') return { ok: false, why: '링 안에서만' };
     return { ok: true, why: '' };
@@ -189,9 +207,15 @@ export class GrappleSystem {
       else a.set('IDLE', { force: true });
     }
     if (v && v.alive && v.st === 'GRABBED') {
-      v.grabImm = Math.max(v.grabImm, 1.2); v.stun = Math.max(v.stun, v.maxStun * (why === 'escape' ? .5 : .42)); v.inv = Math.max(v.inv, .5);
-      v.vx = -v.face * 60;
-      v.set('IDLE', { force: true });
+      const rest = v.strongDown && why !== 'fall' && why !== 'move' ? v.downTime - (v.downClock || 0) - (m.time - (L.heldAt ?? m.time)) : 0;
+      if (rest > 0) {
+        v.downTime = rest; v.downClock = 0; v.grabImm = .45;
+        v.set('DOWN', { force: true });
+      } else {
+        v.grabImm = Math.max(v.grabImm, 1.2); v.stun = Math.max(v.stun, v.maxStun * (why === 'escape' ? .5 : .42)); v.inv = Math.max(v.inv, .5);
+        v.vx = -v.face * 60;
+        v.set('IDLE', { force: true });
+      }
     }
     m.emit('unlink', { a, v, why });
   }

@@ -1,6 +1,6 @@
 // Strikes: hit boxes, guard, dodge, counter, combo scaling, knockback. StunSystem owns the stun gauge and downs.
 import { clamp, sgn } from '../core/util.js';
-import { BALANCE as B } from '../data/balance.js';
+import { ATTACKS, BALANCE as B } from '../data/balance.js';
 import { STATES } from './StateMachine.js';
 import { propKind } from './Props.js';
 
@@ -63,7 +63,7 @@ export class CombatSystem {
     }
     if (d.chair) return this.chairHit(a, v, d, dir, facing, hx, hy);
     const boost = a.atk ? a.atk.boost : 1;
-    if (v.st === 'FINISHER' && v.finPhase && v.finPhase.stage === 'stance' && facing && !d.air && a.ground) { m.finisher.connect(v, a, v.finPhase.F, false); return 'stance'; }
+    if (v.st === 'FINISHER' && v.finPhase?.stage === 'stance' && (!v.finPhase.locked || v.finPhase.target === a) && facing && !d.air && a.ground) { m.finisher.connect(v, a, v.finPhase.F, false); return 'stance'; }
     if (d.shove && v.st === 'GUARD') {
       a.atk.connected = true;
       v.stun -= 22; v.regenDelay = B.stunRegenDelay;
@@ -89,7 +89,7 @@ export class CombatSystem {
       v.vx = dir * d.kb * B.guardPush * .6 / v.stats.kbr; a.vx -= dir * 26;
       m.hitstop(d.stop * .6);
       m.emit('block', { a, v, d, x: hx, y: hy });
-      if (v.stun <= 0) { v.stun = v.maxStun * .3; this.stagger(v, B.guardBreakStagger, a); m.emit('guardBreak', { a, v }); }
+      if (v.stun <= 0) { m.stun.breakStun(v, a, dir * 120 / v.stats.kbr, -110, dir); m.emit('guardBreak', { a, v }); }
       else m.anim.kick(v, 'guardHit', .2);
       return 'block';
     }
@@ -101,9 +101,13 @@ export class CombatSystem {
     // Long strings lose health damage fast but keep most of their stun damage: the stun gauge is the road to a grab.
     const scale = Math.max(B.comboMin, 1 - B.comboStep * (v.combo.n - 1)), stunScale = Math.max(.72, 1 - .035 * (v.combo.n - 1));
     const stale = this.stale(a, d.id);
-    const k = stale * boost * (counterHit ? B.counterHit : 1) * (v.st === 'DOWN' ? .85 : 1);
-    const hp = d.hp * a.stats.atk * scale * k, st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * (a.stats.brk || 1);
-    a.atk.connected = true; a.hitsLanded++; v.combo.dmg += hp;
+    const down = v.st === 'DOWN' || v.st === 'PINNED';
+    const k = stale * (counterHit ? B.counterHit : 1) * (down && !d.dive ? .85 : 1);
+    const hpBoost = d.dive ? B.diveHp * Math.min(B.diveHpCap, (a.atk?.outDive ? B.diveOutHp : 1) * (down ? B.diveDownHp : 1) * boost) : boost;
+    // A normal dive trades health damage for stun compared with a same-level strike.
+    const peer = d.dive && !a.atk?.highDive ? [ATTACKS[a.char.air], ATTACKS[a.char.run]].find(hit => hit?.lv === d.lv) || ATTACKS.dropkick : d;
+    const hp = peer.hp * a.stats.atk * scale * k * hpBoost, st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * boost * (a.stats.brk || 1);
+    a.atk.connected = true; a.atk.hitVictim = v; a.hitsLanded++; v.combo.dmg += hp;
     // super armour
     const armored = v.atk && v.atk.def.armor && v.atk.t < v.atk.def.startup + v.atk.def.active && d.lv <= v.atk.def.armor * 2 && !d.run && !d.air;
     const finArmor = v.st === 'FINISHER' && v.finPhase && v.finPhase.armor && d.lv < 4;
@@ -120,8 +124,11 @@ export class CombatSystem {
     if (v.link && v.link.kind !== 'move') m.grapple.breakLink(v.link, 'hit');
     if (v.link && v.link.kind === 'move' && v.link.a === v && !v.link.committed) m.wrestle.cancel(v.link, 'hit');
     if (v.st === 'PIN') m.breakPin('hit');
-    if (armored || finArmor) { v.hitShake = .12; v.flash = .08; return 'hit'; }
-    if (v.st === 'DOWN' || v.st === 'PINNED') { v.hitShake = .14; v.flash = .1; if (d.quake || d.dive) { v.vx = 0; } m.anim.kickBody(v, dir); return 'hit'; }
+    if ((armored || finArmor) && v.stun > 0) { v.hitShake = .12; v.flash = .08; return 'hit'; }
+    if (v.st === 'DOWN' || v.st === 'PINNED') {
+      if (v.st === 'DOWN' && v.stun <= 0 && st > 0 && !v.strongDown) m.stun.breakStun(v, a, dir * 80 / v.stats.kbr, -80, dir);
+      v.hitShake = .14; v.flash = .1; if (d.quake || d.dive) { v.vx = 0; } m.anim.kickBody(v, dir); return 'hit';
+    }
     if (v.stun <= 0) { m.stun.breakStun(v, a, dir * Math.max(120, d.kb * 1.05) / v.stats.kbr, -Math.max(130, d.up || 0), dir); return 'hit'; }
     this.react(a, v, d, dir, counterHit);
     return 'hit';
@@ -140,7 +147,7 @@ export class CombatSystem {
     if (v.st === 'GUARD' && facing) {
       v.stun -= v.maxStun * .5; v.regenDelay = B.stunRegenDelay; this.damage(v, 2, 0, a, { chip: true });
       m.hitstop(.12); m.emit('chairHit', { a, v, p: P, guarded: true, x: hx, y: hy });
-      if (v.stun <= 0) { v.stun = v.maxStun * .25; this.stagger(v, B.guardBreakStagger, a); m.emit('guardBreak', { a, v }); } else { v.vx = dir * 160; m.anim.kick(v, 'guardHit', .25); }
+      if (v.stun <= 0) { m.stun.breakStun(v, a, dir * 120 / v.stats.kbr, -110, dir); m.emit('guardBreak', { a, v }); } else { v.vx = dir * 160; m.anim.kick(v, 'guardHit', .25); }
       if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else { m.props.release(P, -dir * 90, -180); P.x = hx; P.y = hy - 10; } }
       return 'block';
     }

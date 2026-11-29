@@ -15,7 +15,7 @@ function sane(m, tag) {
   }
   if (m.faults) throw new Error(`${tag}: ${m.faults} faults`);
 }
-const EVS = ['followOpen', 'followUp', 'upgrade', 'special', 'sCounter', 'signature', 'rollAway', 'subEscape', 'seated', 'carry', 'springboard', 'pinBonus', 'seatKnock', 'deny', 'moveStart', 'release', 'eliminated', 'revFail', 'pin', 'dive', 'landAttack'];
+const EVS = ['followOpen', 'followUp', 'special', 'sCounter', 'signature', 'rollAway', 'subEscape', 'seated', 'carry', 'springboard', 'pinBonus', 'seatKnock', 'deny', 'moveStart', 'moveLand', 'release', 'eliminated', 'revFail', 'pin', 'dive', 'landAttack'];
 // steps: { t, mx, hold:[], press:[], fn(m,h,v,i,I), until(m,h,v) }; expect(m,h,v,ev) returns true or a reason
 function run(name, cfg, setup, steps, expect, o = {}) {
   const m = new MatchManager(Object.assign({ mode: 'single', arena: 'hall', seed: 7, skipIntro: true, entrants: [{ char: o.me || 'rookie', ctrl: o.meCtrl || 'human' }, { char: o.foe || 'dohyun', ctrl: o.foeCtrl || 'dummy', difficulty: o.lv || 'normal' }] }, cfg));
@@ -52,10 +52,10 @@ const rearHold = (m, h, v, x) => { h.x = x; v.x = x + 17; h.face = 1; v.face = 1
 const lay = (v, x) => { v.x = x; v.set('DOWN', { force: true }); v.lieClip = 'downSup'; v.downTime = 9; v.downClock = 0; v.postMove = true; v.grabImm = 60; };
 const ids = ev => (ev.moveStart || []).map(e => e.mv.id);
 
-// ---- 연계: body slam, then J inside the window: the jump elbow drop; then S: a cover that is harder to kick out of
-run('body slam -> J: jump elbow drop, then S: a cover with a bonus', { mode: 'pin' }, (m, h, v) => { frontHold(m, h, v, 400); m.wrestle.startFromHold(h.link, 'bodySlam'); },
-  [{ t: 2, until: (m, h) => !!h.follow }, { t: .05, press: ['atk'] }, { t: 2.5, until: (m, h) => h.follow && h.follow.from === 'fElbow' }, { t: .05, press: ['downEdge'] }, { t: 1.6, until: m => !!m.pin }],
-  (m, h, v, ev) => (ids(ev).join() === 'bodySlam,fElbow' && m.pin && m.pin.bonus > 1 && (ev.signature || []).some(e => e.name === '항구의 밤')) || `moves=${ids(ev)} pin=${!!m.pin} bonus=${m.pin && m.pin.bonus} sig=${(ev.signature || []).map(e => e.name)}`);
+// ---- 연계 starts after contact and 항구의 밤 ends the chain.
+run('body slam -> jump + J: jump elbow drop without reopening the window', { mode: 'pin' }, (m, h, v) => { frontHold(m, h, v, 400); m.wrestle.startFromHold(h.link, 'bodySlam'); },
+  [{ t: 2, until: (m, h) => !!h.follow }, { t: .05, press: ['jump', 'atk'] }, { t: 3 }],
+  (m, h, v, ev) => (ids(ev).join() === 'bodySlam,fElbow' && !h.follow && !(ev.followOpen || []).some(e => e.from === 'fElbow') && (ev.signature || []).some(e => e.name === '항구의 밤')) || `moves=${ids(ev)} sig=${(ev.signature || []).map(e => e.name)}`);
 run('no press: the window closes and J stomps as usual', {}, (m, h, v) => { frontHold(m, h, v, 400); m.wrestle.startFromHold(h.link, 'bodySlam'); },
   [{ t: 2, until: (m, h) => !!h.follow }, { t: 2.2 }],
   (m, h, v, ev) => (!h.follow && ids(ev).join() === 'bodySlam') || `follow=${!!h.follow} moves=${ids(ev)}`);
@@ -67,15 +67,15 @@ run('suplex -> K: haul them up and suplex again', {}, (m, h, v) => { frontHold(m
   (m, h, v, ev) => (ids(ev).join() === 'suplex,liftUp') || `moves=${ids(ev)}`);
 
 // ---- 이어 걸기
-run('german + K early: a second German without letting go', {}, (m, h, v) => { rearHold(m, h, v, 400); m.wrestle.startFromHold(h.link, 'german'); },
-  [{ t: .08 }, { t: .05, press: ['grab'] }, { t: 3 }],
-  (m, h, v, ev) => ((ev.upgrade || []).length === 1 && v.st !== 'GRABBED' && (ev.release || []).length === 1) || `upgrades=${(ev.upgrade || []).length} rel=${(ev.release || []).length} v=${v.st}`);
-run('powerbomb + Space early with 50 energy: three powerbombs, energy spent', {}, (m, h, v) => { h.fin = 60; frontHold(m, h, v, 400); m.wrestle.startFromHold(h.link, 'powerbomb'); },
-  [{ t: .08 }, { t: .05, press: ['fin'] }, { t: .2 }, { t: 6, until: (m, h) => !h.link }],
-  (m, h, v, ev) => ((ev.upgrade || []).length === 1 && h.fin < 20 && (ev.release || []).length === 1 && (ev.signature || []).some(e => e.name === '북해 삼연타')) || `upgrades=${(ev.upgrade || []).length} fin=${h.fin | 0} rel=${(ev.release || []).length}`);
-run('powerbomb + Space without the energy: denied, a plain powerbomb', {}, (m, h, v) => { h.fin = 20; frontHold(m, h, v, 400); m.wrestle.startFromHold(h.link, 'powerbomb'); },
-  [{ t: .08 }, { t: .05, press: ['fin'] }, { t: 2.2 }],
-  (m, h, v, ev) => (!(ev.upgrade || []).length && (ev.deny || []).length >= 1 && (ev.release || []).length === 1) || `upgrades=${(ev.upgrade || []).length} deny=${(ev.deny || []).length}`);
+run('German confirmed + K: two impacts, the second at 1.5x', {}, (m, h, v) => { rearHold(m, h, v, 400); m.wrestle.startFromHold(h.link, 'german'); },
+  [{ t: 3, until: (m, h) => !!h.follow }, { t: .05, press: ['grab'] }, { t: 5 }],
+  (m, h, v, ev) => ((ev.moveLand || []).filter(e => e.move.id === 'german').map(e => e.L.power).join() === '1,1.5' && (ev.followUp || []).length === 1) || `moves=${ids(ev)} landed=${(ev.moveLand || []).map(e => e.move.id + ':' + e.L.power)}`);
+run('powerbomb confirmed + Space: three impacts, energy spent once', {}, (m, h, v) => { h.fin = 60; frontHold(m, h, v, 400); m.wrestle.startFromHold(h.link, 'powerbomb'); m.on('followUp', () => { h.energyAtFollow = h.fin; }); },
+  [{ t: 3, until: (m, h) => !!h.follow }, { t: .05, press: ['fin'], fn: (m, h, v, i) => { if (i === 0) h.energyBefore = h.fin; } }, { t: 7 }],
+  (m, h, v, ev) => ((ev.moveLand || []).map(e => e.move.id).join() === 'powerbomb,pbAgain,spb3' && (ev.followUp || []).length === 1 && Math.abs(h.energyBefore - h.energyAtFollow - 50) < .2 && (ev.signature || []).some(e => e.name === '북해 삼연타')) || `moves=${ids(ev)} landed=${(ev.moveLand || []).map(e => e.move.id)} energy=${h.energyAtFollow}/${h.energyBefore} denied=${(ev.deny || []).map(e => e.why)}`, { me: 'taesan' });
+run('powerbomb confirmed + Space with insufficient energy: denied', {}, (m, h, v) => { h.fin = 20; frontHold(m, h, v, 400); m.wrestle.startFromHold(h.link, 'powerbomb'); },
+  [{ t: 3, until: (m, h) => !!h.follow }, { t: .05, press: ['fin'] }, { t: 2.2 }],
+  (m, h, v, ev) => (!(ev.followUp || []).length && (ev.deny || []).some(e => e.why.includes('에너지')) && (ev.release || []).length === 1) || `follow=${(ev.followUp || []).length} deny=${(ev.deny || []).length}`);
 
 // ---- Space in a front hold
 const AR = new MatchManager({ mode: 'single', arena: 'hall', entrants: [{ char: 'rookie', ctrl: 'human' }, { char: 'dohyun', ctrl: 'dummy' }], skipIntro: true }).arena;
@@ -99,24 +99,24 @@ run('seated foe in a battle royal: J pushes them off to the floor, eliminated', 
   (m, h, v, ev) => (v.eliminated && (ev.seatKnock || []).length === 1) || `elim=${v.eliminated} knock=${(ev.seatKnock || []).length} v=${v.st}/${v.side}`);
 
 // ---- on the mat: roll out of the way, mash out of a hold
-run('jump elbow drop: L in the window rolls away, the attacker hits the mat', {}, (m, h, v) => { h.x = 400; lay(v, 440); m.combo.run(h, v, { id: 'fElbow' }); },
+run('jump elbow drop: a rollout prevents damage and the follow-up cover', { mode: 'pin' }, (m, h, v) => { h.x = 400; lay(v, 440); m.combo.run(h, v, { id: 'fElbow' }); },
   [{ t: .3 }, { t: .3, fn: (m, h, v, i) => { if (i === 0) v.buf.dodge = .16; } }, { t: 1 }],
-  (m, h, v, ev) => ((ev.rollAway || []).length === 1 && v.hp >= v.maxHp - .01) || `roll=${(ev.rollAway || []).length} hp=${v.hp}/${v.maxHp}`, {});
+  (m, h, v, ev) => ((ev.rollAway || []).length === 1 && v.hp >= v.maxHp - .01 && !ev.followOpen) || `roll=${(ev.rollAway || []).length} hp=${v.hp}/${v.maxHp} follow=${!!ev.followOpen}`);
 run('back stretch: mashing breaks out early', {}, (m, h, v) => { h.x = 400; v.ai = null; v.ctrl = 'human'; lay(v, 440); m.combo.run(h, v, { id: 'backStretch' }); },
   [{ t: 2.4, fn: (m, h, v, i) => { const J = v.intent; J.atk = J.grab = J.jump = i % 2 === 0; }, until: (m, h, v) => !v.link }],
   (m, h, v, ev) => ((ev.subEscape || []).length === 1) || `escape=${(ev.subEscape || []).length}`);
 
 // ---- energy counters
-run('stomp coming, L with 20 energy: the calf lock', {}, (m, h, v) => { lay(h, 420); h.fin = 30; v.x = 446; v.face = -1; v.ai = null; v.ctrl = 'human'; },
+run('stomp coming, L with 46 energy: the calf lock', {}, (m, h, v) => { lay(h, 420); h.fin = 60; v.x = 446; v.face = -1; v.ai = null; v.ctrl = 'human'; },
   [{ t: .05, fn: (m, h, v) => { m.combat && v.set('IDLE', { force: true }); __startStomp(m, v); } }, { t: .16 }, { t: .05, press: ['dodge'] }, { t: 1.2 }],
-  (m, h, v, ev) => ((ev.sCounter || []).some(e => e.name === '종아리 꺾기' && e.cost === 20)) || `counter=${(ev.sCounter || []).map(e => e.name)} fin=${h.fin}`);
-run('rope swing kick: L in its window with 25 energy turns it into a lariat', {}, (m, h, v) => { h.fin = 40; v.fin = 30; frontHold(m, h, v, AR.ropeR - 110); },
+  (m, h, v, ev) => ((ev.sCounter || []).some(e => e.name === '종아리 꺾기' && e.cost === 46)) || `counter=${(ev.sCounter || []).map(e => e.name)} fin=${h.fin}`);
+run('rope swing kick: L in its window with 44 energy turns it into a lariat', {}, (m, h, v) => { h.fin = 40; v.fin = 60; frontHold(m, h, v, AR.ropeR - 110); },
   [{ t: .05, press: ['fin'] }, { t: 1.5, fn: (m, h, v) => { const L = v.link; if (L && L.move && L.move.id === 'ropeKick' && L.t > 1.0 && L.t < 1.05) v.buf.dodge = .16; } }],
   (m, h, v, ev) => ((ev.sCounter || []).some(e => e.name === '로프 반격 래리어트') && ids(ev).includes('ropeLariat')) || `counter=${(ev.sCounter || []).map(e => e.name)} moves=${ids(ev)}`);
 run('the same L without the energy fails', {}, (m, h, v) => { h.fin = 40; v.fin = 5; frontHold(m, h, v, AR.ropeR - 110); },
   [{ t: .05, press: ['fin'] }, { t: 1.5, fn: (m, h, v) => { const L = v.link; if (L && L.move && L.move.id === 'ropeKick' && L.t > 1.0 && L.t < 1.05) v.buf.dodge = .16; } }],
   (m, h, v, ev) => (!(ev.sCounter || []).length && (ev.revFail || []).length === 1) || `counter=${(ev.sCounter || []).length} fail=${(ev.revFail || []).length}`);
-run('a heavy blow, L with 20 energy: roll-up straight into a cover', { mode: 'pin' }, (m, h, v) => { h.x = 400; v.x = 412; h.face = 1; v.face = -1; h.fin = 30; v.ai = null; v.ctrl = 'human'; },
+run('a heavy blow, L with 42 energy: roll-up straight into a cover', { mode: 'pin' }, (m, h, v) => { h.x = 400; v.x = 412; h.face = 1; v.face = -1; h.fin = 60; v.ai = null; v.ctrl = 'human'; },
   [{ t: .02, fn: (m, h, v, i) => { if (i === 0) __startAttack(m, v, 'uppercut'); } }, { t: .03 }, { t: .05, press: ['dodge'] }, { t: 1.6 }],
   (m, h, v, ev) => ((ev.sCounter || []).some(e => e.name === '기습 롤업') && !!(m.pin || (ev.pin || []).length)) || `counter=${(ev.sCounter || []).map(e => e.name)} pin=${!!m.pin}`);
 
@@ -129,9 +129,9 @@ for (const id of ['giantSwing', 'ringOut', 'fHomerun']) {
 // ---- the computer uses all of it
 {
   const C = {};
-  for (let seed = 1; seed <= 14; seed++) {
+  for (let seed = 1; seed <= 28; seed++) {
     const m = new MatchManager({ mode: seed % 2 ? 'single' : 'pin', arena: 'hall', seed, skipIntro: true, entrants: [{ char: ['rookie', 'taesan', 'haneul', 'dueok'][seed % 4], ctrl: 'ai', difficulty: 'hard' }, { char: ['dohyun', 'neon', 'gosu', 'ironma'][seed % 4], ctrl: 'ai', difficulty: 'hard' }] });
-    for (const k of ['followUp', 'special', 'carry', 'sCounter', 'springboard', 'seated', 'upgrade']) m.on(k, () => { C[k] = (C[k] || 0) + 1; });
+    for (const k of ['followUp', 'special', 'carry', 'sCounter', 'springboard', 'seated']) m.on(k, () => { C[k] = (C[k] || 0) + 1; });
     let t = 0;
     try { while (m.phase !== 'end' && t < 240) { m.update(1 / 60); t += 1 / 60; if ((t * 60 | 0) % 30 === 0) sane(m, 'ai #' + seed); } } catch (e) { fails++; log('FAIL ai #' + seed + ': ' + e.message); }
   }

@@ -4,6 +4,7 @@ import { mash, holdStrength, holdGrip, aiMashK, pressK } from './Mash.js';
 import { Emitter, RNG, clamp, sgn } from '../core/util.js';
 import { BALANCE as B } from '../data/balance.js';
 import { CHARACTERS } from '../data/characters.js';
+import { resolveEntrance } from '../data/entrances.js';
 import { Arena, ARENAS } from './arena.js';
 import { Fighter, beginEnter, standUp } from './CharacterController.js';
 import { PhysicsSystem } from './PhysicsSystem.js';
@@ -25,12 +26,13 @@ import { MOVES } from '../data/moves.js';
 export const isThrow = id => !!(MOVES[id] && (MOVES[id].tags || []).includes('ringout'));
 export const hasThrow = mv => !!(mv && mv.front && Object.values(mv.front).some(isThrow));
 const THROW_SLOTS = ['fk', 'q', 'e', 'r', 'd'];
-function giveThrow(f) { if (!f.moves || !f.moves.front || hasThrow(f.moves)) return; const F = f.moves.front, s = THROW_SLOTS.find(k => !F[k]) || 'd'; F[s] = 'ringOut'; }
+// a quick match's player gets it on →+K (the quick-match screen says so); the computer's wrestlers in an empty slot
+function giveThrow(f) { if (!f.moves || !f.moves.front) return; const F = f.moves.front; if (f.ctrl === 'human') { if (F.f && isThrow(F.f)) return; for (const k in F) if (isThrow(F[k])) F[k] = null; F.f = 'ringOut'; return; } if (hasThrow(f.moves)) return; const s = THROW_SLOTS.find(k => !F[k]) || 'd'; F[s] = 'ringOut'; }
 
 export const MODES = {
   single: { name: '싱글 매치', desc: '1대1. 상대의 체력을 0으로 만들면 KO 승리.', rules: { ko: true, pin: false, ringOut: 'count', time: 300 } },
   pin: { name: '핀폴 매치', desc: '다운된 상대를 S로 눌러 3카운트를 세면 승리. 체력이 0이 되어도 끝나지 않는다.', rules: { ko: false, pin: true, ringOut: 'count', time: 360 } },
-  rumble: { name: '로얄럼블', desc: '일정 시간마다 새 선수가 입장. 톱로프 너머로 떨어지면 탈락, 마지막 1명이 승리.', rules: { ko: false, pin: false, ringOut: 'elim', time: 0 } },
+  rumble: { name: '로얄럼블', desc: '순차 입장 · 톱로프 너머로 떨어지면 탈락 · 링아웃 던지기 필수', rules: { ko: false, pin: false, ringOut: 'elim', time: 0 } },
   tag: { name: '태그팀 매치', desc: '2대2. 자기 코너에서 S로 동료와 교대. KO 또는 핀폴로 승리.', rules: { ko: true, pin: true, ringOut: 'count', time: 420 } },
   royal: { name: '배틀로얄', desc: '모두가 처음부터 링에. KO 또는 톱로프 너머로 떨어지면 탈락.', rules: { ko: true, pin: false, ringOut: 'elim', time: 0 } },
   practice: { name: '연습 모드', desc: '상대 행동과 체력을 바꿔 가며 기술을 시험한다. 기록에 남지 않는다.', rules: { ko: false, pin: true, ringOut: 'none', time: 0 } },
@@ -62,6 +64,7 @@ export class MatchManager extends Emitter {
     this.on('finisherHit', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('synergy', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('overRope', e => this.onOverRope(e.f));
+    if (cfg.cashIn) this.on('down', ({ f }) => { if (f.ctrl === 'human' && f.hp > 0) this.cashInPending = true; });
     // a downs match: the first to knock the other down N times wins (KO still ends it)
     if (this.rules.downs) this.on('down', e => { if (this.phase !== 'fight' || !e.f || e.f.eliminated) return; const w = e.a && e.a.isFoe(e.f) ? e.a : this.fighters.find(o => o.isFoe(e.f) && o.alive); if (e.f.downs >= this.rules.downs && w) this.end({ winner: w, loser: e.f, how: 'downs', team: w.team }); });
     // what last hurt somebody badly, for the 'finished with a finisher / a move' bonus
@@ -72,7 +75,7 @@ export class MatchManager extends Emitter {
   // ---- creation ----
   addFighter(e, i, pos) {
     const c = typeof e.char === 'string' ? CHARACTERS[e.char] : e.char;
-    const f = new Fighter(this, c, Object.assign({ idx: this.fighters.length, team: e.team != null ? e.team : i }, e, pos));
+    const f = new Fighter(this, c, Object.assign({}, e, pos, { idx: this.fighters.length, team: e.team ?? i }));
     if (f.ctrl === 'ai' || f.ctrl === 'dummy') f.ai = new AIController(f, e.difficulty || 'normal', this.rng);
     this.fighters.push(f);
     if (this.rules.ringOut === 'elim' && this.arena.hasRing && !(f.ctrl === 'human' && this.cfg.career)) giveThrow(f);
@@ -117,7 +120,18 @@ export class MatchManager extends Emitter {
     for (const f of this.fighters) if (f.downedAtStart) { f.side = 'out'; f.x = f.x < ar.mid ? ar.ropeL - 70 : ar.ropeR + 70; f.y = ar.floorY; f.set('KO', { force: true }); f.ragdoll(0, 0, 0); f.expr = 'ko'; f.exprT = 999; f.eliminated = true; f.outHow = 'ko'; f.outAt = 0; }
     // props bought for the match wait in the player's corner (outside the ring, or beside them on a floor with no ring)
     for (const P of this.cfg.props || []) { const h = this.fighters.find(f => f.ctrl === 'human') || this.fighters[0], left = h.x < ar.mid, x = ar.hasRing ? (left ? ar.ropeL - 48 : ar.ropeR + 48) : h.x + (left ? 60 : -60); const p = this.props.spawn(x, 0, { side: ar.hasRing ? 'out' : 'in', state: 'floor', kind: P.kind || 'chair' }); p.owned = P.id || P.kind; if (P.uses != null) p.uses = P.uses; }
-    if (this.cfg.skipIntro) this.beginFight(true);
+    if (this.cfg.playerCashIn && !this.cfg.skipIntro) {
+      const h = this.human, others = this.fighters.filter(f => f !== h);
+      h.hidden = h.guest = true;
+      this.phase = 'fight';
+      this.rules.ko = this.rules.pin = false;
+      for (let i = 0; i < others.length; i++) {
+        const f = others[i];
+        f.x = ar.mid + (i === 0 ? -30 : 30); f.face = i === 0 ? 1 : -1;
+        f.set('IDLE', { force: true });
+      }
+      this.cashInWarmup = { t: 0, h };
+    } else if (this.cfg.skipIntro) this.beginFight(true);
     // entrances: singles in a ring (a cage match starts with both already inside)
     else if (this.cfg.entrances && this.arena.hasRing && this.fighters.length === 2 && !['cage', 'cell'].includes(this.cfg.special)) this.entrance = new EntranceDirector(this, this.cfg.entrances);
   }
@@ -143,10 +157,15 @@ export class MatchManager extends Emitter {
     const dt = dtReal * this.slowK;
     this.time += dt;
     this.arena.update(dt);
+    if (this.cashInShow) {
+      this.tickCashIn(dt);
+      this.anim.update(dt);
+      return;
+    }
     if (this.phase === 'intro' || this.phase === 'ready') this.introTick(dt);
-    if (this.phase === 'fight') { this.clock += dt; this.hype = Math.max(10, this.hype - dt * .8); }
+    if (this.phase === 'fight' && !this.cashInShow && !this.cashInWarmup) { this.clock += dt; this.hype = Math.max(10, this.hype - dt * .8); }
     for (const f of this.fighters) {
-      if (f.gone) continue;
+      if (f.gone || this.cashInWarmup?.h === f) continue;
       if (this.entrance && this.entrance.drives(f)) this.entrance.drive(f, dt);
       else if (this.quake || this.storyHold) this.blankIntent(f);   // the ship lurches / a story moment: nobody acts
       else if (f.ai && (this.phase === 'fight' || f.st === 'INTRO')) f.ai.update(dt);
@@ -162,7 +181,15 @@ export class MatchManager extends Emitter {
     this.special.update(dt);
     this.combat.update();
     this.stun.update(dt);
+    if (this.cashInWarmup) this.tickCashInWarmup(dt);
+    if (this.cashInPending) this.joinCashIn();
     if (this.pin) this.pinTick(dt);
+    if (this.phase === 'fight' && this.rules.ko && !this.practice) {
+      for (const f of this.fighters) {
+        if (this.phase !== 'fight') break;
+        if (f.alive && f.hp <= 0 && !f.link) this.onZeroHp(f, f.koPending || f.lastHitBy);
+      }
+    }
     this.rulesTick(dt);
     if (this.quake) this.quakeTick(dt);
     if (this.cfg.exhibition) this.exhibitionTick(dt);
@@ -181,8 +208,21 @@ export class MatchManager extends Emitter {
   blankIntent(f) { const I = f.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false; I.slot = null; }
   introTick(dt) {
     if (this.entrance && !this.entrance.done) { if (this.phase === 'intro') this.entrance.update(dt); else this.entrance.skipAll(); }   // the bell never rings on somebody still in the aisle
+    if (this.phase === 'intro' && this.cfg.claimPlayerCashIn && this.entrance?.done && !this.cashInRequested) {
+      this.cashInRequested = true;
+      this.introT = (this.cfg.introTime || 3.2) - .6;
+      this.emit('cashInRequest', { f: this.human });
+    }
     this.introT += dt;
-    if (this.phase === 'intro' && this.introT > (this.cfg.introTime || 3.2) && !this.holdIntro) { this.phase = 'ready'; this.introT = 0; this.beltToRef(); this.emit('ready', {}); }
+    if (this.phase === 'intro' && this.introT > (this.cfg.introTime || 3.2) && !this.holdIntro && !this.holdPreTalk) {
+      if (this.cfg.claimPlayerCashIn) {
+        const approved = this.cfg.claimPlayerCashIn();
+        this.cfg.claimPlayerCashIn = null;
+        if (!approved) { this.end({ draw: true, how: 'nocontest', team: null, invalidCashIn: true }); return; }
+        this.emit('cashIn', { f: this.human });
+      }
+      this.phase = 'ready'; this.introT = 0; this.beltToRef(); this.emit('ready', {});
+    }
     if (this.phase === 'ready' && this.introT > 1.3) { this.phase = 'fight'; for (const f of this.fighters) if (f.st === 'INTRO') f.set('IDLE', { force: true }); this.emit('bell', { start: true }); }
   }
   practiceTick(f, dt) {
@@ -258,7 +298,13 @@ export class MatchManager extends Emitter {
     this.ref.act = 'watch'; this.ref.target = null;
     if (this.phase === 'end') return;
     const { a, v } = p;
-    if (v.alive && v.st === 'PINNED') { v.stun = Math.max(v.stun, v.maxStun * .3); v.downClock = 0; v.downTime = why === 'kickout' ? .25 : .5; v.set('DOWN', { force: true }); v.grabImm = 60; v.postMove = true; }
+    if (v.alive && v.st === 'PINNED') {
+      const rest = v.strongDown ? v.downTime - (v.downClock || 0) - p.t : 0;
+      v.strongDown = rest > 0;
+      if (!v.strongDown) v.stun = Math.max(v.stun, v.maxStun * .3);
+      v.downClock = 0; v.downTime = v.strongDown ? rest : why === 'kickout' ? .25 : .5;
+      v.set('DOWN', { force: true }); v.grabImm = 60; v.postMove = true;
+    }
     if (a.alive && a.st === 'PIN') { a.lieClip = 'downProne'; standUp(a, 0, 'downProne'); a.inv = .3; if (why === 'kickout') a.vx = -a.face * 40; }
     this.emit('pinBreak', { a, v, why });
   }
@@ -284,6 +330,7 @@ export class MatchManager extends Emitter {
     if (this.practice) { v.hp = this.practice.infinite ? v.maxHp * .05 : 0; return; }
     if (!this.rules.ko) { v.hp = 0; return; }
     if (v.link) { v.koPending = a; return; }
+    v.koPending = null;
     if (v.rag && (v.st === 'HITSTUN' || v.st === 'DOWN')) { v.set('KO', { force: true }); v.koBy = a; this.afterKO(v, a); return; }
     this.knockOut(v, a, (a ? sgn(v.x - a.x) : 1) * 140, -160, 3);
   }
@@ -299,6 +346,10 @@ export class MatchManager extends Emitter {
     v.expr = 'ko'; v.exprT = 99;
     this.emit('ko', { v, a });
     if (a) a.kills++;
+    if (a?.guest && a.charId === this.runIn?.who && this.runIn.special && v === this.human) {
+      this.end({ winner: a, loser: v, how: 'ko', team: a.team, revengeRunIn: a.charId });
+      return;
+    }
     if (this.mode === 'royal' || this.mode === 'tag' && false) this.eliminate(v, 'ko');
     this.checkWin();
   }
@@ -311,7 +362,7 @@ export class MatchManager extends Emitter {
     this.emit('eliminated', { f, how, left: this.alive().length });
     this.checkWin();
   }
-  alive() { return this.fighters.filter(f => !f.eliminated && f.st !== 'KO'); }
+  alive() { return this.fighters.filter(f => !f.guest && !f.eliminated && f.st !== 'KO'); }
   rulesTick(dt) {
     const ar = this.arena;
     for (const f of this.fighters) {
@@ -344,7 +395,8 @@ export class MatchManager extends Emitter {
     // tag partners heal on the apron
     if (this.mode === 'tag') for (const f of this.fighters) if (f.st === 'TAGWAIT' && f.alive) {
       const cap = f.maxHp * (1 - B.tagMaxHeal * 0) - 0;
-      f.hp = Math.min(cap, f.hp + B.tagHeal * dt * (f.hp < f.maxHp * .5 ? 1.3 : 1) * .5); f.stun = Math.min(f.maxStun, f.stun + B.tagStun * dt);
+      f.hp = Math.min(cap, f.hp + B.tagHeal * dt * (f.hp < f.maxHp * .5 ? 1.3 : 1) * .5);
+      if (f.regenDelay <= 0) f.stun = Math.min(f.maxStun, f.stun + B.tagStun * dt);
       const mate = f.partner;
       f.wantTag = mate && mate.legal && mate.alive && Math.abs(mate.x - f.x) < 90;
     }
@@ -369,6 +421,64 @@ export class MatchManager extends Emitter {
     const f = this.addFighter(e, e.idx0, { x: left ? (ar.hasRing ? ar.ropeL + 30 : ar.x0 + 24) : (ar.hasRing ? ar.ropeR - 30 : ar.x1 - 24), y: ar.matY, face: left ? 1 : -1, side: 'in', lane: 0 });
     f.inv = 1; f.fsm.set('IDLE', { force: true });
     this.emit('lateEntry', { f });
+  }
+  joinCashIn() {
+    this.cashInPending = false;
+    const offer = this.cfg.cashIn, h = this.human;
+    if (!offer || this.phase !== 'fight' || this.quake || this.storyHold || this.runIn || !h?.alive || h.hp <= 0 || this.alive().length !== 2) return;
+    this.cfg.cashIn = null;
+    const ar = this.arena, left = h.x > ar.mid, home = left ? ar.x0 + 25 : ar.x1 - 25;
+    const team = Math.max(...this.fighters.map(f => f.team)) + 1;
+    const f = this.addFighter({ ...offer.entrant, ctrl: 'script', guest: true, team }, this.fighters.length, { x: home, y: ar.floorY, face: left ? 1 : -1, side: 'out' });
+    f.set('MOVE', { force: true });
+    this.storyHold = true;
+    this.cashInShow = { f, offer, left, home, t: 0 };
+    this.emit('cashInEntrance', { f, theme: resolveEntrance(f.charId).theme });
+  }
+  tickCashIn(dt) {
+    const C = this.cashInShow, ar = this.arena, { f, offer, left } = C;
+    C.t += dt;
+    const apron = left ? ar.ropeL - ar.apron - 18 : ar.ropeR + ar.apron + 18;
+    f.x = C.home + (apron - C.home) * clamp(C.t / 1.15, 0, 1);
+    f.vx = C.t < 1.15 ? (apron - C.home) / 1.15 : 0;
+    if (C.t >= 1.15 && !C.requested) {
+      C.requested = true;
+      this.emit('cashInRequest', { f });
+    }
+    if (C.t < 1.7 && this.phase === 'fight') return;
+    this.cashInShow = null;
+    this.storyHold = false;
+    if (this.phase !== 'fight' || !offer.claim()) { f.hidden = f.gone = true; this.emit('cashInCancelled', { f }); return; }
+    f.x = left ? ar.ropeL + 28 : ar.ropeR - 28; f.y = ar.matY; f.side = 'in'; f.ground = true;
+    f.set('IDLE', { force: true });
+    f.guest = false; f.ctrl = 'ai'; f.ai = new AIController(f, offer.entrant.difficulty, this.rng);
+    this.cashIn = f.charId;
+    Object.assign(this.rules, { ko: true, pin: true, ringOut: 'none' });
+    this.cfg.title = '머니 인 더 뱅크 · 3인 챔피언십 매치';
+    if (this.belt) this.belt.title = true;
+    this.addHype(20);
+    this.emit('cashIn', { f });
+  }
+  tickCashInWarmup(dt) {
+    const C = this.cashInWarmup;
+    C.t += dt;
+    if (C.t < 2.3 || this.links.length && C.t < 5) return;
+    if (this.links.length) {
+      for (const L of this.links.slice()) {
+        if (L.kind === 'hold') this.grapple.breakLink(L, 'timeout');
+        else if (L.kind === 'move') this.wrestle.cancel(L, 'cash-in');
+      }
+    }
+    for (const f of this.fighters) {
+      if (f === C.h) continue;
+      if (f.atk) f.set(f.ground ? 'IDLE' : 'FALL', { force: true });
+      f.clearBuf();
+    }
+    C.h.guest = false;
+    this.cashInWarmup = null;
+    Object.assign(this.rules, { ko: true, pin: true, ringOut: 'none' });
+    this.phase = 'intro'; this.introT = 0;
+    this.entrance = new EntranceDirector(this, this.cfg.entrances);
   }
   rumbleEntry() {
     const e = this.queue.shift(), ar = this.arena;
@@ -416,6 +526,7 @@ export class MatchManager extends Emitter {
   end(r) {
     if (this.phase === 'end') return;
     if (this.special && this.special.onEnd(r)) return;   // best of three falls / iron man: the match goes on
+    if (this.cashIn) r.cashIn = this.cashIn;
     this.phase = 'end'; this.result = r; this.endT = 0;
     const lb = this.lastBig;
     if (r.winner && (r.how === 'ko' || r.how === 'pin') && lb && lb.by && lb.by.team === r.winner.team && this.time - lb.t < 9) r.finishBy = lb.kind;

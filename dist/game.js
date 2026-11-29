@@ -2997,7 +2997,7 @@ const CHARACTERS = {
 for (const id in CHARACTERS) CHARACTERS[id].id = id;
 const ROSTER_IDS = Object.keys(CHARACTERS).filter(i => i !== 'rookie' && !CHARACTERS[i].dummy);
 const STAT_INFO = [
-  ['hp', '최대 체력'], ['stun', '최대 기절 저항'], ['atk', '기본 공격력'], ['grp', '스킬 공격력'], ['spd', '이동 속도'], ['jump', '점프력'], ['rec', '기술 회복'], ['down', '다운 회복'], ['fin', '피니셔 충전'], ['weight', '무게'],
+  ['hp', '최대 체력'], ['stun', '최대 기절 저항'], ['atk', '기본 공격력'], ['grp', '스킬 공격력'], ['spd', '이동 속도'], ['jump', '점프력'], ['rec', '테크닉'], ['down', '맷집'], ['fin', '피니셔 충전'], ['weight', '체중'],
 ];
 function statBar(c, key) { // 0..1 for UI bars
   const s = c.stats;
@@ -3017,7 +3017,10 @@ __m["data/balance.js"] = (function () {
 const BALANCE = {
   // movement
   gravity: 980, walk: 104, run: 196, runAfter: .85, doubleTap: .24, accel: 1250, decel: 1500, airAccel: 520, jump: 322, maxFall: 620,
-  ropeBoost: 1.42, ropeBoostTime: .75, ropeLean: .22,
+  ropeBoost: 1.55, ropeBoostTime: .75, ropeLean: .22,
+  moveRunHit: 1.08, moveDashHit: 1.15, moveRopeHit: 1.28,
+  diveHp: .8, diveOutHp: 1.5, diveDownHp: 1.25, diveHpCap: 1.8,
+  finWait: 9,
   // tap a direction twice and keep holding: dash (faster than running). K while dashing into a standing foe: the dash move
   dash: 272, dashSigCost: 15, dashSigCd: 6,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after
@@ -3031,7 +3034,7 @@ const BALANCE = {
   // moves allowed per down and how long the body stays down after the last one, by the victim's down count:
   // the first down lets in one move and the victim is back up quickly, so one knockdown cannot decide a match
   moveChainByDown: [1, 2, 2, 3], moveDownTimes: [1.05, 1.4, 1.7, 1.9],
-  getUpProtect: .665, hitGetUpProtect: .35, getUpInv: .42, dazeAfterFin: 1.2,   // getting up: 30% shorter than it was (.95 / .5 / .6)
+  getUpProtect: .665, hitGetUpProtect: .35, getUpInv: .42,   // getting up: 30% shorter than it was (.95 / .5 / .6)
   mashDown: .07,
   // every wrestler's health is multiplied by this (tuned with tests/sim.mjs so single matches are not over in a minute)
   hpScale: 1.5,
@@ -3083,7 +3086,7 @@ const BALANCE = {
   // emergency escape
   burstCost: 46,
   // critical hits: a chance on every hit and every move (once per move); damage x critMul, stun x critStun + critStunFlat of the gauge
-  critBase: .05, critMul: 2, critStun: 2.4, critStunFlat: .1,
+  critBase: .05, critMul: 2, critStun: 1.98, critStunFlat: .07,
   // a move that slams the foe onto the mat in the ring hits a little harder, more so against a bigger, stronger foe
   slamBonus: .1, slamBonusStrong: .25,
   chairSlam: 2, chairSlamFin: 1.5,   // a move that slams the foe onto a chair lying on the mat: the chair breaks, damage x2 (finishers x1.5) burstCd: 18, burstRange: 92,   // 2026-11-27: +30% (was 35)
@@ -3097,7 +3100,7 @@ const BALANCE = {
   mashHuman: 2.8, mashWrong: .3, mashFirst: 1.4, mashShiftFrom: .34, mashShiftSlow: 2.6, mashShiftFast: 1.15, mashBoss: .3, mashBig: .22, mashCarry: .42, mashHard: .4,   // (2026-11-30: easier, the key changes less often)
   pinStep: .92, pinBase: 26, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5, pinTotal: 70, pinRecent: 150, pinRecentCap: .45, pinBig: 48, pinBigWindow: 6, pinFollowK: .25,
   // tag
-  tagHeal: 3.2, tagStun: 14, tagRange: 46, tagMaxHeal: .5,
+  tagHeal: 3.2, tagStun: 9.8, tagRange: 46, tagMaxHeal: .5,
   // rumble
   rumbleInterval: 21, rumbleStart: 2, rumbleMaxInRing: 5,
   // injuries (career only). Points out of 100 for losing a full health bar, plus extras.
@@ -4346,7 +4349,7 @@ class PropSystem {
       v.stun -= v.maxStun * .35; v.regenDelay = B.stunRegenDelay;
       p.vx = -p.vx * .25; p.vy = -170; p.spin = -p.spin; p.by = null; p.aim = null; p.dent = Math.min(3, p.dent + 1);
       m.hitstop(.1); m.emit('chairHit', { a: null, v, p, guarded: true, thrown: true, x: p.x, y: p.y });
-      if (v.stun <= 0) { v.stun = v.maxStun * .25; m.combat.stagger(v, B.guardBreakStagger, null); m.emit('guardBreak', { a: v, v }); }
+      if (v.stun <= 0) { m.stun.breakStun(v, null, -v.face * 100 / v.stats.kbr, -100, -v.face); m.emit('guardBreak', { a: v, v }); }
       return true;
     }
     if (!(v.fsm.is('IDLE', 'MOVE', 'ATTACK', 'TAUNT', 'JUMP', 'FALL', 'AIR_ATTACK', 'STAGGER', 'HITSTUN', 'ROPE', 'WHIPPED', 'GET_UP', 'PERCH', 'CLIMB', 'APRON') || v.st === 'GUARD')) return false;
@@ -4569,7 +4572,7 @@ const COMBO_MOVES = {
   },
   // ---------------------------------------------------------------- rope swing kick (619형): shove onto the middle rope, swing through, land on the apron
   ropeKick: {
-    name: '로프 회전 킥', pos: 'special', hp: 12, stun: 28, gain: 14, lift: 0, self: .2, push: 1, endApron: 1, revMove: 'ropeLariat', revCost: 25, desc: '상대를 가운데 로프에 걸쳐 놓고 달려와 톱로프를 잡고 몸을 돌려 걷어찬다. 끝나면 에이프런에 선다.',
+    name: '로프 회전 킥', pos: 'special', hp: 12, stun: 28, gain: 14, lift: 0, self: .2, push: 1, endApron: 1, revMove: 'ropeLariat', revCost: 44, desc: '상대를 가운데 로프에 걸쳐 놓고 달려와 톱로프를 잡고 몸을 돌려 걷어찬다. 끝나면 에이프런에 선다.',
     dur: 1.8, rel: 1.36, vf: -1, vel: [-110, -60, .9], land: 'prone',
     A: [[0, HOLD_A], [.18, 'sp34 hd-14 a70/40 b76/36 t40/50 u-20/30', 'io'], [.36, 'sp40 hd-16 a90/10 b96/10 t50/30 u-40/20', 'out'], [.6, 'sp6 hd-6 a20/90 b55/84 t30/30 u-30/20', 'io'], [.8, 'sp30 hd-10 a-20/80 b60/80 t50/40 u-30/30'], [.95, 'sp30 hd-10 a60/80 b-20/80 t-30/30 u50/40'], [1.08, 'sp16 hd-10 a160/20 b150/30 t50/40 u-10/30 lift8'], [1.2, 'r-40 sp-20 hd-10 a120/0 b116/0 t62/0 u56/0 lift34', 'out'], [1.32, 'r-76 sp-10 hd-6 a94/0 b90/0 t26/0 u20/0 lift46', 'in'], [1.46, 'r-40 sp0 hd-4 a120/0 b116/0 t40/20 u30/20 lift30 ox30'], [1.62, 'sp20 hd-6 a40/60 b40/60 t40/60 u20/50 ox50', 'in'], [1.8, 'sp6 hd-4 a70/50 b40/70 t8/6 u-8/8 ox50', 'io']],
     V: [[0, HOLD_V], [.18, 'sp0 hd0 a60/30 b70/30 t10/30 u-10/30'], [.36, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [.8, 'sp-34 hd-36 a166/26 b158/34 t-52/12 u-56/14'], [1.3, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [1.36, 'sp30 hd30 a60/40 b70/40 t20/30 u0/30']],
@@ -4656,21 +4659,21 @@ ATTACKS.springMoon = { ...ATTACKS.diveMoon, id: 'springMoon', name: '스프링�
 //   key: atk | grab | down | fin. id: a move started on the foe where they lie. lift: haul them up first (liftUp + id).
 //   pin: start a cover at once; the number multiplies how hard it is to kick out. spring: springboard from the apron.
 const FOLLOW = {
-  bodySlam: [{ key: 'atk', id: 'fElbow' }, { key: 'grab', id: 'bodySlam', lift: 1, name: '일으켜 한 번 더' }],
+  bodySlam: [{ key: 'atk', id: 'fElbow', air: true, finishChain: true, name: '항구의 밤' }, { key: 'grab', id: 'bodySlam', lift: 1, name: '일으켜 한 번 더' }],
   spinebuster: [{ key: 'atk', id: 'bigElbow' }],
   backbreaker: [{ key: 'grab', id: 'backStretch' }],
   suplex: [{ key: 'grab', id: 'suplex', lift: 1, name: '끌어올려 한 번 더' }],
   ddt: [{ key: 'down', pin: 1.3 }],
-  powerbomb: [{ key: 'grab', id: 'powerbomb', lift: 1, name: '다시 들어 올려 한 번 더' }, { key: 'down', pin: 1.35 }],
+  powerbomb: [{ key: 'grab', id: 'powerbomb', lift: 1, name: '다시 들어 올려 한 번 더' }, { key: 'fin', id: 'spb3', parts: ['pbAgain', 'spb3'], lift: 1, cost: 50, syn: 'superBomb', name: '슈퍼 파워밤' }, { key: 'down', pin: 1.35 }],
   piledriver: [{ key: 'grab', id: 'anchorHammer' }, { key: 'down', pin: 1.35 }],
   chokeslam: [{ key: 'atk', id: 'bigElbow' }, { key: 'down', pin: 1.3 }],
   giantSwing: [{ key: 'atk', id: 'fElbow' }, { key: 'down', pin: 1.2 }],
   airplane: [{ key: 'atk', id: 'bigElbow' }, { key: 'down', pin: 1.2 }],
-  german: [{ key: 'down', pin: 1.2 }],
+  german: [{ key: 'grab', id: 'german', lift: 1, fixedPower: true, finishChain: true, name: '연속 저먼' }, { key: 'down', pin: 1.2 }],
   runningBulldog: [{ key: 'down', pin: 1.25 }],
   f5: [{ key: 'down', pin: 1.4 }],
   powerSlam: [{ key: 'atk', id: 'fElbow' }, { key: 'down', pin: 1.4, direct: 1, name: '그대로 누르기' }],
-  dragonSuplex: [{ key: 'down', pin: 1.5 }],
+  dragonSuplex: [{ key: 'grab', id: 'dragonSuplex', lift: 1, finishChain: true, name: '저먼에서 드래곤으로' }, { key: 'down', pin: 1.5 }],
   cutter: [{ key: 'grab', id: 'anchorHammer' }, { key: 'down', pin: 1.2 }],
   spear: [{ key: 'grab', id: 'anchorHammer' }, { key: 'down', pin: 1.2 }],
   anchorHammer: [{ key: 'down', pin: 1.45, direct: 1, name: '그대로 누르기' }],
@@ -4684,19 +4687,13 @@ const FOLLOW = {
   ropeKick: [{ key: 'atk', spring: 1, name: '스프링보드 문설트' }],
   springMoon: [{ key: 'down', pin: 1.35 }],
 };
-// Pressed early in a move, these turn it into a longer one. to: the parts that replace it. cost: energy (finisher gauge).
-const UPGRADE = {
-  german: [{ key: 'grab', to: ['gRoll', 'german'], until: .22, name: '연속 저먼!' }],
-  dragonSuplex: [{ key: 'grab', to: ['gRoll', 'dragonSuplex'], until: .22, name: '저먼에서 드래곤으로!' }],
-  powerbomb: [{ key: 'fin', to: ['spb1', 'pbAgain', 'spb3'], until: .24, cost: 50, name: '슈퍼 파워밤!' }],
-};
 // L at the right moment with enough energy: these replace the plain counter.
 //   dash: dash moves and dives at a standing body; run: running strikes; heavy: big standing strikes; stomp: stomps on you while down.
 const COUNTERS = {
-  dash: { id: 'cutter', cost: 25, name: '번개 커터 반격' },
-  run: { id: 'netTrip', parts: ['netTrip', 'backStretch'], cost: 25, name: '그물 조르기' },
-  heavy: { id: 'rollUp', cost: 20, name: '기습 롤업' },
-  stomp: { id: 'calfLock', cost: 20, name: '종아리 꺾기' },
+  dash: { id: 'cutter', cost: 44, name: '번개 커터 반격' },
+  run: { id: 'netTrip', parts: ['netTrip', 'backStretch'], cost: 44, name: '그물 조르기' },
+  heavy: { id: 'rollUp', cost: 42, name: '기습 롤업' },
+  stomp: { id: 'calfLock', cost: 46, name: '종아리 꺾기' },
 };
 // Space in a front hold when the finisher gauge is not full: the specials.
 const SPECIALS = { ropeKick: 20, shoulderLift: 10, superGerman: 50 };
@@ -4706,13 +4703,13 @@ const SIGNATURES = [
   { name: '닻 내리기', seq: ['spear', 'anchorHammer'] },
   { name: '번개 닻', seq: ['cutter', 'anchorHammer'] },
   { name: '항구의 밤', seq: ['bodySlam', 'fElbow'] },
-  { name: '북해 삼연타', seq: ['spb1', 'pbAgain', 'spb3'] },
+  { name: '북해 삼연타', seq: ['powerbomb', 'pbAgain', 'spb3'] },
   { name: '코너 폭격', seq: ['turnbuckleDrop', 'superGerman'] },
 ];
 // maxChain: moves in one chain before only a pin is left; maxSame: the same move in a row (suplex into suplex: twice)
 const COMBO = { window: 1.5, springWindow: 2.2, counterWindow: .16, maxChain: 3, maxSame: 2 };
 
-return { COMBO_MOVES, FOLLOW, UPGRADE, COUNTERS, SPECIALS, SIGNATURES, COMBO };
+return { COMBO_MOVES, FOLLOW, COUNTERS, SPECIALS, SIGNATURES, COMBO };
 })();
 // ---- data/synergy.js
 __m["data/synergy.js"] = (function () {
@@ -4732,7 +4729,7 @@ const SYNERGY = {
   whipChoke: { kind: 'syn', a: 'irishWhip', b: 'chokeslam', run: 'catch', power: 1.3, cost: 50000, name: '초크슬램 받아치기', how: '아이리시 휩 → 돌아오는 상대 목을 잡아 K' },
   whipBelly: { kind: 'syn', a: 'irishWhip', b: 'bellyToBelly', run: 'catch', power: 1.3, cost: 35000, name: '안아 던지기 받아치기', how: '아이리시 휩 → 돌아오는 상대를 안아 K' },
   whipF5: { kind: 'syn', a: 'irishWhip', b: 'f5', run: 'catch', power: 1.3, cost: 60000, name: 'F5 받아치기', how: '아이리시 휩 → 돌아오는 상대를 들쳐 메며 K' },
-  slamElbow: { kind: 'syn', a: 'bodySlam', b: 'fElbow', run: 'follow', power: 1.2, cost: 25000, name: '항구의 밤', how: '바디 슬램으로 눕힌 직후 J: 뛰어올라 엘보 드롭' },
+  slamElbow: { kind: 'syn', a: 'bodySlam', b: 'fElbow', run: 'follow', power: 1.2, cost: 25000, name: '항구의 밤', how: '바디 슬램 적중 후 점프 + J: 뛰어올라 엘보 드롭' },
   powerSlamElbow: { kind: 'syn', a: 'powerSlam', b: 'fElbow', run: 'follow', power: 1.25, cost: 35000, name: '파워 엘보', how: '파워 슬램 직후 J: 엘보 드롭' },
   busterElbow: { kind: 'syn', a: 'spinebuster', b: 'bigElbow', run: 'follow', power: 1.2, cost: 35000, name: '뱃고동 엘보', how: '스파인버스터 직후 J: 로프까지 갔다 와서 엘보' },
   breakerStretch: { kind: 'syn', a: 'backbreaker', b: 'backStretch', run: 'follow', power: 1.2, cost: 30000, name: '등 꺾기 조르기', how: '백브레이커 직후 K: 엎어 놓고 허리를 꺾는다' },
@@ -4743,10 +4740,10 @@ const SYNERGY = {
   suplex2: { kind: 'chain', a: 'suplex', b: 'suplex', run: 'follow', lift: 1, power: 1.1, cost: 160000, name: '2연속 수플렉스', how: '수플렉스가 끝나면 K: 끌어올려 한 번 더' },
   bomb2: { kind: 'chain', a: 'powerbomb', b: 'powerbomb', run: 'follow', lift: 1, power: 1.15, cost: 260000, name: '2연속 파워밤', how: '파워밤이 끝나면 K: 다시 들어 올려 한 번 더' },
   slam2: { kind: 'chain', a: 'bodySlam', b: 'bodySlam', run: 'follow', lift: 1, power: 1.1, cost: 140000, name: '2연속 바디 슬램', how: '바디 슬램이 끝나면 K: 일으켜 한 번 더' },
-  german2: { kind: 'chain', a: 'german', b: 'german', run: 'upgrade', power: 1, cost: 200000, name: '연속 저먼', how: '저먼 수플렉스를 거는 순간 K를 한 번 더' },
-  dragon2: { kind: 'chain', a: 'dragonSuplex', b: 'dragonSuplex', run: 'upgrade', power: 1, cost: 240000, name: '저먼에서 드래곤으로', how: '드래곤 수플렉스를 거는 순간 K를 한 번 더' },
+  german2: { kind: 'chain', a: 'german', b: 'german', run: 'follow', power: 1.5, cost: 200000, name: '연속 저먼', how: '첫 저먼 수플렉스가 적중한 뒤 연계 게이지가 표시되면 K' },
+  dragon2: { kind: 'chain', a: 'dragonSuplex', b: 'dragonSuplex', run: 'follow', power: 1.25, cost: 240000, name: '저먼에서 드래곤으로', how: '첫 드래곤 수플렉스 적중 뒤 연계 게이지가 표시되면 K' },
   // ---- 파식대 학원: special
-  superBomb: { kind: 'special', a: 'powerbomb', b: 'powerbomb', run: 'upgrade', power: 1, cost: 320000, name: '슈퍼 파워밤 · 북해 삼연타', how: '파워밤을 거는 순간 Space (에너지 50): 세 번 내리꽂는다' },
+  superBomb: { kind: 'special', a: 'powerbomb', b: 'powerbomb', run: 'follow', power: 1, cost: 320000, name: '슈퍼 파워밤 · 북해 삼연타', how: '첫 파워밤 적중 뒤 연계 게이지가 표시되면 Space (에너지 50)' },
   swingElbow: { kind: 'special', a: 'giantSwing', b: 'fElbow', run: 'follow', power: 1.35, cost: 220000, name: '회오리 엘보', how: '자이언트 스윙이 끝나면 J: 어지러운 상대에게 엘보' },
   pileHammer: { kind: 'special', a: 'piledriver', b: 'anchorHammer', run: 'follow', power: 1.35, cost: 300000, name: '말뚝 닻', how: '파일드라이버가 끝나면 K: 다시 일으켜 거꾸로 내리꽂는다' },
   planeElbow: { kind: 'special', a: 'airplane', b: 'bigElbow', run: 'follow', power: 1.35, cost: 240000, name: '비행기 착륙', how: '에어플레인 스핀이 끝나면 J: 뱃고동 엘보' },
@@ -4804,17 +4801,17 @@ return { masteryLv, masteryInfo, MASTERY, MAX_LV, EVOLVE, EVOLVED_FROM, finKey, 
 })();
 // ---- combat/ComboSystem.js
 __m["combat/ComboSystem.js"] = (function () {
-// Follow-ups (연계) after a move lets go, upgrades pressed early in a move (연속 저먼, 슈퍼 파워밤), the Space specials
+// Follow-ups (연계) after a confirmed hit, the Space specials
 // in a front hold (로프 회전 킥, 어깨 메기), the foe sitting on the top turnbuckle, and the counters that cost energy.
 // Humans and the computer go through the same calls; the computer decides through its reaction delay.
 const { sgn, clamp } = __m["core/util.js"];
 const { SYNERGY, synAllowed, synergyOf } = __m["data/synergy.js"];
 const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
 const { MOVES } = __m["data/moves.js"];
-const { FOLLOW, UPGRADE, COUNTERS, SPECIALS, SIGNATURES, COMBO } = __m["data/combos.js"];
+const { FOLLOW, COUNTERS, SPECIALS, SIGNATURES, COMBO } = __m["data/combos.js"];
 const { EVOLVE } = __m["data/mastery.js"];
-// an evolved move keeps the follow-ups and upgrades of the move it grew out of (its own come first)
-for (const b in EVOLVE) { const e = EVOLVE[b]; if (FOLLOW[b]) FOLLOW[e] = (FOLLOW[e] || []).concat(FOLLOW[b].filter(x => !(FOLLOW[e] || []).some(y => y.id === x.id))); if (UPGRADE[b] && !UPGRADE[e]) UPGRADE[e] = UPGRADE[b]; }
+// an evolved move keeps the follow-ups of the move it grew out of (its own come first)
+for (const b in EVOLVE) { const e = EVOLVE[b]; if (FOLLOW[b]) FOLLOW[e] = (FOLLOW[e] || []).concat(FOLLOW[b].filter(x => !(FOLLOW[e] || []).some(y => y.id === x.id))); }
 const { J } = __m["anim/skeleton.js"];
 const KEYBUF = { atk: 'atk', grab: 'grab', fin: 'fin', down: 'downEdge' };
 const KEYNAME = { atk: 'atk', grab: 'grab', fin: 'fin', down: 'down' };
@@ -4824,62 +4821,38 @@ class ComboSystem {
     this.m = m;
     m.on('moveStart', e => this.onMoveStart(e));
     m.on('release', e => this.onRelease(e));
+    m.on('moveLand', e => {
+      const { a, v, L } = e;
+      if (L.part === L.parts.length - 1) {
+        if (L.follow) this.signature(a);
+        const S = SYNERGY[L.synergy];
+        if (S) m.emit('synergy', { a, v, id: L.synergy, name: S.name, kind: S.kind });
+      }
+      if (L.released) this.onRelease(e);
+    });
     m.on('moveEnd', e => this.onMoveEnd(e));
-    m.on('landAttack', e => { if (e.ok && e.def.id === 'springMoon') { const v = e.f.nearestFoe(80, o => o.st === 'DOWN' || (o.st === 'HITSTUN' && o.hsKind === 'lie')); this.chainPush(e.f, 'springMoon'); if (v) this.open(e.f, v, 'springMoon'); } });
+    m.on('landAttack', e => { if (e.landed && e.def.id === 'springMoon') { const v = e.landed; this.chainPush(e.f, 'springMoon'); if (v.fsm.is('DOWN') || v.st === 'HITSTUN' && v.hsKind === 'lie') this.open(e.f, v, 'springMoon'); } });
   }
   // ---- per fighter, after its input is read and before its state runs. True: this frame is used up.
   pre(f, dt) {
-    const L = f.link;
-    if (L && L.kind === 'move' && L.a === f && L.up) return this.upgradeTick(f, L);
     if (f.follow) return this.followTick(f, dt);
     return false;
   }
-  // ---- 이어 걸기: pressed while a move is still early
   onMoveStart(e) {
-    const { a, L } = e, U = UPGRADE[e.mv.id];
-    if (U && !e.fin && !L.counter && L.parts.length === 1 && synAllowed(a, e.mv.id, e.mv.id, 'upgrade').ok) {
-      L.up = U;
-      if (a.ai && a.ctrl === 'ai') { const D = a.ai.D, o = U.find(o => !o.cost || a.fin >= o.cost); if (o && a.ai.rng.chance(D.pick * (o.cost ? .55 : .45))) L.upAi = { o, at: .04 + a.ai.rng.next() * Math.max(.02, o.until - .08) }; }
-    }
+    const { a, L } = e;
+    this.close(a);
     // the chain this move belongs to
     const ch = a.comboSeq || (a.comboSeq = []);
-    if (!L.follow && !L.upgraded) { ch.length = 0; if (L.whipCatch) ch.push('irishWhip'); }   // a catch off the ropes starts with the whip
+    if (!L.follow) { ch.length = 0; if (L.whipCatch) ch.push('irishWhip'); }
     const lead = MOVES[L.parts[0]];
-    ch.push(L.parts.length > 1 && lead && lead.pos === 'chain' ? L.parts[L.parts.length - 1] : e.mv.id);   // 끌어올리기 + suplex counts as the suplex
-    if (L.follow) this.signature(a);
-  }
-  upgradeTick(f, L) {
-    const U = L.up;
-    if (L.part !== 0 || !U) { L.up = null; return false; }
-    for (const o of U) {
-      if (L.t > o.until) continue;
-      const ai = L.upAi && L.upAi.o === o && L.t >= L.upAi.at;
-      const want = ai || (f.ctrl !== 'ai' && f.has(KEYBUF[o.key]));
-      if (!want) continue;
-      if (!ai) f.consume(KEYBUF[o.key]);
-      if (o.cost && f.fin < o.cost) { this.m.emit('deny', { f, why: `에너지 ${o.cost} 필요`, mv: MOVES[o.to[o.to.length - 1]] }); continue; }
-      this.upgrade(f, L, o);
-      return false;
-    }
-    if (U.every(o => L.t > o.until)) L.up = null;
-    return false;
-  }
-  upgrade(a, L, o) {
-    const m = this.m, mv = MOVES[o.to[0]], from = L.move.id, sid = synergyOf(from, from, 'upgrade');
-    if (sid) m.emit('synergy', { a, v: L.v, id: sid, name: SYNERGY[sid].name, kind: SYNERGY[sid].kind });
-    if (o.cost) a.fin -= o.cost;
-    L.parts = o.to.slice(); L.part = 0; L.move = mv; L.up = null; L.upAi = null; L.upgraded = o.name;
-    L.evI = 0; while (L.evI < mv.ev.length && mv.ev[L.evI][0] <= L.t) L.evI++;
-    m.anim.freezeBlend(a, .06); if (L.v) m.anim.freezeBlend(L.v, .06);
-    if (a.comboSeq) { a.comboSeq.pop(); for (const id of o.to) a.comboSeq.push(id); }
-    m.addHype(o.cost ? 10 : 5);
-    m.emit('upgrade', { a, v: L.v, o, L });
-    this.signature(a);
+    if (L.synergy === 'superBomb') ch.push(...L.parts);
+    else ch.push(L.parts.length > 1 && lead && lead.pos === 'chain' ? L.parts[L.parts.length - 1] : e.mv.id);
   }
   // ---- 연계: a window after a move lets go
   onRelease(e) {
-    const { a, v, move } = e;
-    if (!a || !v || !a.alive || !v.alive || v.st !== 'DOWN' || a.ctrl === 'dummy') return;
+    const { a, v, move, L } = e;
+    if (!L || L.hitPart !== L.part || L.followOpened || L.noFollow || !a.alive || !v.alive || v.st !== 'DOWN' || a.ctrl === 'dummy') return;
+    L.followOpened = true;
     this.open(a, v, move.id);
   }
   open(a, v, id) {
@@ -4888,7 +4861,7 @@ class ComboSystem {
     // a chain ends: after COMBO.maxChain moves only the pin is left, and the same move only COMBO.maxSame times in a row
     const seq = (a.comboSeq || []).filter(x => x !== 'pin');
     let same = 0; for (let i = seq.length - 1; i >= 0 && seq[i] === id; i--) same++;
-    const opts = list.filter(o => (!o.pin || (m.rules.pin && v.side === 'in' && !(m.mode === 'tag' && !v.legal))) && (o.pin || o.spring || (seq.length < COMBO.maxChain && !(o.id === id && same >= COMBO.maxSame) && synAllowed(a, id, o.id, 'follow').ok)));
+    const opts = list.filter(o => (!o.pin || (m.rules.pin && v.side === 'in' && !(m.mode === 'tag' && !v.legal))) && (o.pin || o.spring || (seq.length < COMBO.maxChain && !(o.id === id && same >= COMBO.maxSame) && (o.syn ? !a.syn || a.syn.has(o.syn) : synAllowed(a, id, o.id, 'follow').ok))));
     if (!opts.length) { a.follow = null; return; }
     const spring = opts.some(o => o.spring);
     a.follow = { from: id, v, opts, t: 0, life: spring ? COMBO.springWindow : COMBO.window, want: null, ai: null };
@@ -4905,22 +4878,29 @@ class ComboSystem {
         if (F.t >= F.ai) F.want = this.aiPick(f, F) || 'none';
       } else for (const o of F.opts) {
         if (o.spring) continue;   // J from the apron does it
-        if (f.has(KEYBUF[o.key])) { f.consume(KEYBUF[o.key]); F.want = o; break; }
+        if (o.air && f.ground && !f.intent.up && !f.has('jump')) continue;
+        if (f.has(KEYBUF[o.key])) {
+          f.consume(KEYBUF[o.key]);
+          if (o.air) f.consume('jump');
+          F.want = o;
+          break;
+        }
       }
     }
     const o = F.want;
     if (!o || o === 'none') return false;
     if (o.spring) { if (f.st === 'APRON' && f.ctrl === 'ai') { f.intent.atk = true; f.buf.atk = B.inputBuffer; } return false; }
     if (o.direct && f.link && f.link.kind === 'move' && f.link.a === f) return false;   // done when the move ends (onMoveEnd)
-    const free = f.fsm.is('IDLE', 'MOVE', 'GUARD') || (o.pin && (f.st === 'GET_UP' || (f.st === 'HITSTUN' && f.hsKind === 'lie')));
-    if (!free || f.link || !f.ground) return false;
+    const air = o.air && f.fsm.is('JUMP', 'FALL');
+    const free = air || f.fsm.is('IDLE', 'MOVE', 'GUARD') || (o.pin && (f.st === 'GET_UP' || (f.st === 'HITSTUN' && f.hsKind === 'lie')));
+    if (!free || f.link || !f.ground && !air) return false;
     if (v.rag && !v.rag.ground && v.rag.t < .45) return false;
     return this.run(f, v, o, F.from);
   }
   close(f) { if (f.follow) { f.follow = null; } }
   aiPick(f, F) {
     const D = f.ai.D, v = F.v, r = f.ai.rng;
-    const pin = F.opts.find(o => o.pin), mv = F.opts.find(o => o.id || o.spring);
+    const pin = F.opts.find(o => o.pin), mv = F.opts.find(o => (o.id || o.spring) && f.fin >= (o.cost || 0));
     if (pin && v.hp < v.maxHp * (.35 + D.pick * .15) && r.chance(.55 + D.pick * .35)) return pin;
     if (mv && r.chance(D.pick * .7)) return mv;
     if (pin && v.hp < v.maxHp * .55 && r.chance(D.pick * .4)) return pin;
@@ -4938,23 +4918,23 @@ class ComboSystem {
     }
     const mv = MOVES[o.id];
     if (!mv) return false;
-    const c = m.grapple.check(a, v, mv);
+    if (a.fin < (o.cost || 0)) { m.emit('deny', { f: a, why: `에너지 ${o.cost} 필요`, mv }); return false; }
+    const c = m.grapple.check(a, v, o.syn === 'superBomb' ? MOVES.powerbomb : mv);
     if (!c.ok) { m.emit('deny', { f: a, why: c.why, mv }); return false; }
     // stand at the head end of the body, looking down it
     v.dropRag();
     const hx = v.joints.x(J.head), px = v.joints.x(J.pelvis), side = sgn(hx - px) || -a.face, k = a.dims.height / 94 * .75 + .25;
     a.face = side; a.x = clamp(px - side * 34 * k, m.arena.x0 + 20, m.arena.x1 - 20); v.x = px;
     if (m.arena.hasRing && a.side === 'in') a.x = clamp(a.x, m.arena.ropeL + 14, m.arena.ropeR - 14);
-    const parts = o.lift ? ['liftUp', o.id] : [o.id];
+    const parts = o.parts || (o.lift ? ['liftUp', o.id] : [o.id]);
     // a 시너지 or a 연계 hits harder; a learned three-move special (whip, catch, this) harder still
-    let sid = from ? synergyOf(from, o.id, 'follow') : null;
+    let sid = o.syn || (from ? synergyOf(from, o.id, 'follow') : null);
     const seq = (a.comboSeq || []).filter(x => x !== 'pin');
     for (const k in SYNERGY) { const S = SYNERGY[k]; if (S.run === 'seq' && S.b === o.id && (!a.syn || a.syn.has(k)) && S.seq.slice(0, -1).every((x, i, A) => seq[seq.length - A.length + i] === x)) sid = k; }
     const power = sid ? SYNERGY[sid].power : 1;
-    if (!m.wrestle.begin(a, v, parts, { noReverse: !o.lift && !mv.roll, follow: true, power })) return false;
-    a.link.follow = true;
+    if (!m.wrestle.begin(a, v, parts, { noReverse: !o.lift && !mv.roll, follow: true, power, synergy: sid, noFollow: o.finishChain, airFollow: o.air, fixedPower: o.fixedPower })) return false;
+    if (o.cost) a.fin -= o.cost;
     m.emit('followUp', { a, v, o, name: sid ? SYNERGY[sid].name : o.name || mv.name });
-    if (sid) m.emit('synergy', { a, v, id: sid, name: SYNERGY[sid].name, kind: SYNERGY[sid].kind });
     return true;
   }
   chainPush(a, id) { const ch = a.comboSeq || (a.comboSeq = []); ch.push(id); this.signature(a); }
@@ -5049,7 +5029,7 @@ class ComboSystem {
     return cv ? this.counter(cv, f, 'dash') : false;
   }
   stompCounter(v, a, d) {
-    if (v.st !== 'DOWN' || v.rag || !d.ground || d.air || !v.has('dodge') || v.counterCd > 0 || this.m.phase !== 'fight') return false;
+    if (v.st !== 'DOWN' || v.strongDown || v.rag || !d.ground || d.air || !v.has('dodge') || v.counterCd > 0 || this.m.phase !== 'fight') return false;
     if (v.ctrl === 'ai' && !v.wantStompCounter) return false;
     return this.counter(v, a, 'stomp');
   }
@@ -5099,7 +5079,7 @@ __m["combat/CharacterController.js"] = (function () {
 const { clamp, approach, sgn } = __m["core/util.js"];
 const { mashJ, pressK } = __m["combat/Mash.js"];
 const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
-const { FINISHERS } = __m["data/moves.js"];
+const { FINISHERS, MOVES } = __m["data/moves.js"];
 const { dimsFor, Joints } = __m["anim/skeleton.js"];
 const { Ragdoll } = __m["anim/ragdoll.js"];
 const { StateMachine, STATES } = __m["combat/StateMachine.js"];
@@ -5108,11 +5088,15 @@ const { springboard } = __m["combat/ComboSystem.js"];
 // one hold from the front: K and four directions, plus Q/E/R/F + K. A move list from before keeps its rear moves on
 // Q E R when those are empty (the career fills them itself, as they unlock).
 const EXTRA_SLOTS = ['q', 'e', 'r', 'fk'];
+const GRAB_SLOTS = ['n', 'f', 'b', 'u', 'd', ...EXTRA_SLOTS];
 function frontSlots(mv) {
   if (!mv || !mv.front) return mv;
   const out = Object.assign({}, mv, { front: Object.assign({}, mv.front) }), R = mv.rear || {}, F = out.front;
   if (!mv.career) for (const [s, r] of [['q', 'n'], ['e', 'b'], ['r', 'u']]) if (!F[s] && R[r]) F[s] = R[r];
   return out;
+}
+function ringOutSlot(front, allowed = () => true) {
+  return GRAB_SLOTS.find(slot => allowed(slot) && MOVES[front?.[slot]]?.tags?.includes('ringout'));
 }
 function newIntent() { return { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, slot: null }; }
 const BUF_KEYS = ['jump', 'atk', 'grab', 'dodge', 'fin', 'downEdge'];
@@ -5120,6 +5104,7 @@ const BUF_KEYS = ['jump', 'atk', 'grab', 'dodge', 'fin', 'downEdge'];
 class Fighter {
   constructor(match, char, o = {}) {
     this.match = match; this.idx = o.idx || 0; this.team = o.team != null ? o.team : this.idx; this.char = char; this.charId = char.id;
+    this.guest = !!o.guest;
     this.name = o.name || char.name; this.look = o.look || char.look; this.ctrl = o.ctrl || 'ai'; this.difficulty = o.difficulty || 'normal';
     this.dims = dimsFor(this.look.build, this.look.scale || 1);
     const s = this.stats = Object.assign({}, char.stats, o.stats || {});
@@ -5149,7 +5134,7 @@ class Fighter {
   get exhausted() { return this.hp <= this.maxHp * .22; }
   get grabbable() { return this.alive && this.grabImm <= 0 && !this.link && ((this.st === 'DOWN' && (!this.rag || this.rag.ground)) || this.st === 'STAGGER' || (this.st === 'WHIPPED' && this.whip && this.whip.back)) && this.ground !== false; }
   get finisher() { return FINISHERS[this.finisherId]; }
-  isFoe(o) { return o !== this && o.team !== this.team; }
+  isFoe(o) { return o !== this && !o.guest && !this.guest && o.team !== this.team; }
   // ---- state changes ----
   set(to, opt) { return this.fsm.set(to, opt); }
   onState(from, to, opt) {
@@ -5160,6 +5145,8 @@ class Fighter {
     if (to !== 'LADDER' && to !== 'CAGE_CLIMB') this.climb = null;
     if (to !== 'CASE_HANG') this.hang = null;
     if (to !== 'GUARD') this.guardT = 0;
+    if (from === 'FINISHER' && to !== 'FINISHER') this.finPhase = null;
+    if (to !== 'DOWN' && to !== 'GRABBED' && to !== 'PINNED') this.strongDown = false;
     if (this.prop && !keepsProp(to)) this.match.props.drop(this, to);
     this.match.emit('state', { f: this, from, to });
   }
@@ -5224,7 +5211,8 @@ class Fighter {
 // ---- shared pieces -------------------------------------------------------------------------------------
 function groundMove(f, I, dt, scale = 1) {
   const run = f.running && Math.abs(I.mx) > .3;
-  const spd = (run ? (f.dash ? B.dash : B.run) : B.walk) * f.stats.spd * scale * (f.boost > 0 ? B.ropeBoost : 1) * (f.exhausted ? .9 : 1);
+  const pace = f.boost > 0 ? B.run * B.ropeBoost : run ? (f.dash ? B.dash : B.run) : B.walk;
+  const spd = pace * f.stats.spd * scale * (f.exhausted ? .9 : 1);
   const want = Math.abs(I.mx) > .3 ? sgn(I.mx) * spd : 0;
   f.vx = approach(f.vx, want, (want ? B.accel : B.decel) * dt);
   if (want && scale > 0) f.face = sgn(want);
@@ -5233,9 +5221,14 @@ function friction(f, dt, k = 1) { f.vx = approach(f.vx, 0, B.decel * k * dt); }
 function toFall(f) { if (!f.ground && !f.rag && !f.link) { f.set('FALL'); return true; } return false; }
 function recover(f) { f.set(f.ground ? 'IDLE' : 'FALL'); }
 
+function attackMomentum(f) {
+  if (Math.abs(f.vx) < B.walk * .75) return 1;
+  return f.boost > 0 ? B.moveRopeHit : f.dash ? B.moveDashHit : f.running ? B.moveRunHit : 1;
+}
 function startAttack(f, def, o = {}) {
+  const boost = def.run ? attackMomentum(f) : def.air && !def.dive ? Math.max(attackMomentum(f), f.jumpBoost || 1) : 1;
   if (!f.set(def.air ? 'AIR_ATTACK' : 'ATTACK')) return false;
-  f.atk = { def, t: 0, hit: new Set(), connected: false, chain: o.chain != null ? o.chain : -1, boost: f.boost > 0 ? 1.25 : 1, done: false };
+  f.atk = { def, t: 0, hit: new Set(), connected: false, chain: o.chain != null ? o.chain : -1, boost, outDive: !!o.outDive, done: false };
   f.match.emit('swing', { f, def });
   return true;
 }
@@ -5253,7 +5246,7 @@ function chooseAttack(f, I) {
   if (dirHeld) f.face = sgn(I.mx);
   else if (standing && Math.abs(standing.x - f.x) < 62) f.face = sgn(standing.x - f.x) || f.face;
   else if (downed) f.face = sgn(downed.x - f.x) || f.face;
-  if ((f.running || f.boost > 0) && Math.abs(f.vx) > 110 && sgn(f.vx) === f.face) { const d = ATTACKS[f.char.run]; f.vx = f.face * Math.max(Math.abs(f.vx), B.run * f.stats.spd) * (f.boost > 0 ? 1.1 : 1); if (startAttack(f, d)) { if (f.dash) f.atk.boost = Math.max(f.atk.boost, 1.15); if (d.hop) { f.vy = -d.hop; f.ground = false; } } return; }
+  if ((f.running || f.boost > 0) && Math.abs(f.vx) > 110 && sgn(f.vx) === f.face) { const d = ATTACKS[f.char.run]; f.vx = f.face * Math.max(Math.abs(f.vx), B.run * f.stats.spd); if (startAttack(f, d) && d.hop) { f.vy = -d.hop; f.ground = false; } return; }
   if (downed && !(standing && Math.abs(standing.x - f.x) < Math.abs(downed.x - f.x) + 8)) { startAttack(f, ATTACKS[f.char.ground || 'stomp']); f.vx = clamp((downed.x - f.x) * 2.4, -90, 90); return; }
   const n = f.chainT > 0 ? f.chainN : 0;
   const def = ATTACKS[f.chain[Math.min(n, f.chain.length - 1)]];
@@ -5274,6 +5267,7 @@ function startJump(f, I) {
     const dl = Math.abs(f.x - (ar.ropeL - ar.apron)), dr = Math.abs(f.x - (ar.ropeR + ar.apron));
     if (Math.min(dl, dr) < 46) { beginEnter(f); return; }
   }
+  f.jumpBoost = attackMomentum(f);
   f.vy = -B.jump * Math.sqrt(f.stats.jump) * (f.boost > 0 ? 1.06 : 1); f.ground = false;
   // Vaulting over the top rope is a choice: running at the ropes and jumping, where the rules allow leaving.
   f.vault = false;
@@ -5307,7 +5301,7 @@ function startDodge(f, I) {
 }
 // S + L: burst out of trouble. Costs finisher gauge and has a long cooldown.
 function tryBurst(f) {
-  if (f.burstCd > 0 || f.fin < B.burstCost || f.st === 'KO') return false;
+  if (f.burstCd > 0 || f.fin < B.burstCost || f.st === 'KO' || f.strongDown) return false;
   if (f.link && f.link.kind === 'move') return false;
   f.fin -= B.burstCost; f.burstCd = B.burstCd;
   const m = f.match;
@@ -5397,7 +5391,8 @@ const CONTROL = {
     }
     if (burstInput(f, I) && tryBurst(f)) { f.clearBuf(); return; }
     friction(f, dt, 1);
-    f.downClock = (f.downClock || 0) + dt * (.75 + .25 * f.stats.down) * (f.match.special ? f.match.special.rally(f) : 1) + mashInput(f) * B.mashDown;
+    f.downClock = (f.downClock || 0) + dt * (.75 + .25 * f.stats.down) * (f.match.special ? f.match.special.rally(f) : 1);
+    if (!f.strongDown) f.downClock += mashInput(f) * B.mashDown;
     if (f.downClock >= f.downTime) standUp(f, 0);
   },
   GET_UP(f, I, dt) {
@@ -5590,11 +5585,11 @@ function diveOut(f, I, out) {
   const T = .82;
   f.vault = true;
   f.vy = -270; f.vx = out * clamp(dx / T * (Math.abs(I.mx) > .3 && sgn(I.mx) === out ? 1.1 : 1), 90, 340); f.ground = false;
-  if (startAttack(f, d)) { m.addHype(6); m.emit('dive', { f, out: true }); }
+  if (startAttack(f, d, { outDive: true })) { m.addHype(6); m.emit('dive', { f, out: true }); }
 }
 function landAttack(f, a) {
   const d = a.def, ok = a.connected;
-  f.match.emit('landAttack', { f, def: d, ok });
+  f.match.emit('landAttack', { f, def: d, ok, landed: a.hitVictim || null });
   if (d.quake && !ok) { for (const o of f.match.fighters) if (f.isFoe(o) && o.alive && o.ground && Math.abs(o.x - f.x) < d.quake * .5 && STATES[o.st].hit && o.inv <= 0 && !o.link) f.match.combat.stunOnly(o, 8, f); }
   f.hs = d.recover * (ok ? .62 : d.dive ? 1.5 : 1.1);
   const lie = d.fallBack ? 'downSup' : d.fallFront ? 'downProne' : d.fallSit ? 'sit' : null;
@@ -5621,7 +5616,7 @@ function standUp(f, wait = 0, lie) {
   if (wasDown) { f.stun = Math.max(f.stun, f.maxStun * Math.max(B.stunAfterDownMin, B.stunAfterDown - B.stunAfterDownLoss * (f.downs - 1))); f.grabImm = 0; f.combo.n = 0; f.grabCount = 0; f.postMove = false; f.moveChain = 0; }
 }
 
-return { frontSlots, newIntent, Fighter, startAttack, beginEnter, tryBurst, topPick, settle, standUp, EXTRA_SLOTS, CONTROL };
+return { frontSlots, ringOutSlot, newIntent, Fighter, attackMomentum, startAttack, beginEnter, tryBurst, topPick, settle, standUp, EXTRA_SLOTS, GRAB_SLOTS, CONTROL };
 })();
 // ---- combat/PhysicsSystem.js
 __m["combat/PhysicsSystem.js"] = (function () {
@@ -5723,7 +5718,7 @@ return { PhysicsSystem };
 __m["combat/CombatSystem.js"] = (function () {
 // Strikes: hit boxes, guard, dodge, counter, combo scaling, knockback. StunSystem owns the stun gauge and downs.
 const { clamp, sgn } = __m["core/util.js"];
-const { BALANCE: B } = __m["data/balance.js"];
+const { ATTACKS, BALANCE: B } = __m["data/balance.js"];
 const { STATES } = __m["combat/StateMachine.js"];
 const { propKind } = __m["combat/Props.js"];
 class CombatSystem {
@@ -5785,7 +5780,7 @@ class CombatSystem {
     }
     if (d.chair) return this.chairHit(a, v, d, dir, facing, hx, hy);
     const boost = a.atk ? a.atk.boost : 1;
-    if (v.st === 'FINISHER' && v.finPhase && v.finPhase.stage === 'stance' && facing && !d.air && a.ground) { m.finisher.connect(v, a, v.finPhase.F, false); return 'stance'; }
+    if (v.st === 'FINISHER' && v.finPhase?.stage === 'stance' && (!v.finPhase.locked || v.finPhase.target === a) && facing && !d.air && a.ground) { m.finisher.connect(v, a, v.finPhase.F, false); return 'stance'; }
     if (d.shove && v.st === 'GUARD') {
       a.atk.connected = true;
       v.stun -= 22; v.regenDelay = B.stunRegenDelay;
@@ -5811,7 +5806,7 @@ class CombatSystem {
       v.vx = dir * d.kb * B.guardPush * .6 / v.stats.kbr; a.vx -= dir * 26;
       m.hitstop(d.stop * .6);
       m.emit('block', { a, v, d, x: hx, y: hy });
-      if (v.stun <= 0) { v.stun = v.maxStun * .3; this.stagger(v, B.guardBreakStagger, a); m.emit('guardBreak', { a, v }); }
+      if (v.stun <= 0) { m.stun.breakStun(v, a, dir * 120 / v.stats.kbr, -110, dir); m.emit('guardBreak', { a, v }); }
       else m.anim.kick(v, 'guardHit', .2);
       return 'block';
     }
@@ -5823,9 +5818,13 @@ class CombatSystem {
     // Long strings lose health damage fast but keep most of their stun damage: the stun gauge is the road to a grab.
     const scale = Math.max(B.comboMin, 1 - B.comboStep * (v.combo.n - 1)), stunScale = Math.max(.72, 1 - .035 * (v.combo.n - 1));
     const stale = this.stale(a, d.id);
-    const k = stale * boost * (counterHit ? B.counterHit : 1) * (v.st === 'DOWN' ? .85 : 1);
-    const hp = d.hp * a.stats.atk * scale * k, st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * (a.stats.brk || 1);
-    a.atk.connected = true; a.hitsLanded++; v.combo.dmg += hp;
+    const down = v.st === 'DOWN' || v.st === 'PINNED';
+    const k = stale * (counterHit ? B.counterHit : 1) * (down && !d.dive ? .85 : 1);
+    const hpBoost = d.dive ? B.diveHp * Math.min(B.diveHpCap, (a.atk?.outDive ? B.diveOutHp : 1) * (down ? B.diveDownHp : 1) * boost) : boost;
+    // A normal dive trades health damage for stun compared with a same-level strike.
+    const peer = d.dive && !a.atk?.highDive ? [ATTACKS[a.char.air], ATTACKS[a.char.run]].find(hit => hit?.lv === d.lv) || ATTACKS.dropkick : d;
+    const hp = peer.hp * a.stats.atk * scale * k * hpBoost, st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * boost * (a.stats.brk || 1);
+    a.atk.connected = true; a.atk.hitVictim = v; a.hitsLanded++; v.combo.dmg += hp;
     // super armour
     const armored = v.atk && v.atk.def.armor && v.atk.t < v.atk.def.startup + v.atk.def.active && d.lv <= v.atk.def.armor * 2 && !d.run && !d.air;
     const finArmor = v.st === 'FINISHER' && v.finPhase && v.finPhase.armor && d.lv < 4;
@@ -5842,8 +5841,11 @@ class CombatSystem {
     if (v.link && v.link.kind !== 'move') m.grapple.breakLink(v.link, 'hit');
     if (v.link && v.link.kind === 'move' && v.link.a === v && !v.link.committed) m.wrestle.cancel(v.link, 'hit');
     if (v.st === 'PIN') m.breakPin('hit');
-    if (armored || finArmor) { v.hitShake = .12; v.flash = .08; return 'hit'; }
-    if (v.st === 'DOWN' || v.st === 'PINNED') { v.hitShake = .14; v.flash = .1; if (d.quake || d.dive) { v.vx = 0; } m.anim.kickBody(v, dir); return 'hit'; }
+    if ((armored || finArmor) && v.stun > 0) { v.hitShake = .12; v.flash = .08; return 'hit'; }
+    if (v.st === 'DOWN' || v.st === 'PINNED') {
+      if (v.st === 'DOWN' && v.stun <= 0 && st > 0 && !v.strongDown) m.stun.breakStun(v, a, dir * 80 / v.stats.kbr, -80, dir);
+      v.hitShake = .14; v.flash = .1; if (d.quake || d.dive) { v.vx = 0; } m.anim.kickBody(v, dir); return 'hit';
+    }
     if (v.stun <= 0) { m.stun.breakStun(v, a, dir * Math.max(120, d.kb * 1.05) / v.stats.kbr, -Math.max(130, d.up || 0), dir); return 'hit'; }
     this.react(a, v, d, dir, counterHit);
     return 'hit';
@@ -5862,7 +5864,7 @@ class CombatSystem {
     if (v.st === 'GUARD' && facing) {
       v.stun -= v.maxStun * .5; v.regenDelay = B.stunRegenDelay; this.damage(v, 2, 0, a, { chip: true });
       m.hitstop(.12); m.emit('chairHit', { a, v, p: P, guarded: true, x: hx, y: hy });
-      if (v.stun <= 0) { v.stun = v.maxStun * .25; this.stagger(v, B.guardBreakStagger, a); m.emit('guardBreak', { a, v }); } else { v.vx = dir * 160; m.anim.kick(v, 'guardHit', .25); }
+      if (v.stun <= 0) { m.stun.breakStun(v, a, dir * 120 / v.stats.kbr, -110, dir); m.emit('guardBreak', { a, v }); } else { v.vx = dir * 160; m.anim.kick(v, 'guardHit', .25); }
       if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else { m.props.release(P, -dir * 90, -180); P.x = hx; P.y = hy - 10; } }
       return 'block';
     }
@@ -5974,7 +5976,7 @@ class StunSystem {
   // Floored by a chair: a short down of its own. The stun gauge is not what dropped them and the down count stays.
   chairDown(v, a, dir) {
     if (!v.alive || v.st === 'DOWN' || v.st === 'PINNED') return;
-    v.downTime = B.chairDownTime; v.downClock = 0; v.postMove = false; v.chairDazed = true;
+    v.downTime = B.chairDownTime; v.downClock = 0; v.postMove = false; v.chairDazed = true; v.strongDown = false;
     v.stun = Math.max(v.stun, 1);
     v.set('DOWN', { force: true });
     v.ragdoll(dir * 80 / v.stats.kbr, -110, dir * 2.4);
@@ -5985,9 +5987,9 @@ class StunSystem {
   }
   // STUN hit zero: knock the body down.
   breakStun(v, a, vx, vy, dir) {
-    if (!v.alive || v.st === 'DOWN') return;
+    if (!v.alive || v.strongDown) return;
     v.stun = 0; v.downs++;
-    v.downTime = this.downTime(v); v.downClock = 0; v.postMove = false;
+    v.downTime = this.downTime(v); v.downClock = 0; v.postMove = false; v.strongDown = true;
     v.set('DOWN', { force: true });
     v.ragdoll(vx, vy, dir * 4.2);
     v.wallHit = false; v.grabImm = 0; v.combo.n = 0; v.expr = 'dizzy'; v.exprT = v.downTime + 1;
@@ -6008,7 +6010,7 @@ const { SYNERGY } = __m["data/synergy.js"];
 const { mash, holdStrength, holdGrip, pressK } = __m["combat/Mash.js"];
 const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
 const { MOVES, HOLDS } = __m["data/moves.js"];
-const { startAttack, tryBurst } = __m["combat/CharacterController.js"];
+const { EXTRA_SLOTS, attackMomentum, startAttack, tryBurst } = __m["combat/CharacterController.js"];
 const { CHAIR } = __m["combat/Props.js"];
 ATTACKS.shove = { id: 'shove', name: '밀치기', startup: .14, active: .07, recover: .32, reach: 42, low: 30, high: 80, hp: .6, stun: 7, kb: 190, hs: .34, stop: .05, lv: 2, shove: 1, unblock: 1, clip: 'shove', hand: 'open', sfx: 'grip', noCounter: 0 };
 
@@ -6037,15 +6039,13 @@ class GrappleSystem {
     // dashing into a standing foe: the dash move (cutter, or a tackle for the heavy ones)
     const dv = this.dashTarget(f);
     if (dv && dv.st === 'GUARD' && dv.guardT <= B.perfectGuard && dv.face === -f.face) { f.dash = false; this.m.combat.stagger(f, .8, dv); f.vx = -f.face * 120; this.m.combat.addFin(dv, B.finPerfect); dv.perfects++; m.hitstop(.11); m.emit('parry', { a: f, v: dv, x: (f.x + dv.x) / 2, y: dv.y - 60 }); return true; }
-    if (dv) { const c = this.dashCheck(f); if (c.ok) { f.fin -= B.dashSigCost; f.sigCd = B.dashSigCd; f.dash = false; m.emit('dashSig', { f, v: dv, id: c.id }); return m.wrestle.start(f, dv, c.id, {}); } m.emit('deny', { f, why: c.why, mv: MOVES[c.id] }); }
+    if (dv) { const c = this.dashCheck(f); if (c.ok) { const momentum = attackMomentum(f); f.fin -= B.dashSigCost; f.sigCd = B.dashSigCd; f.dash = false; m.emit('dashSig', { f, v: dv, id: c.id }); return m.wrestle.start(f, dv, c.id, { momentum }); } m.emit('deny', { f, why: c.why, mv: MOVES[c.id] }); }
     // catch somebody flying back from the ropes
-    const run = f.nearestFoe(66, o => o.st === 'WHIPPED' && o.whip && o.whip.back && o.inv <= 0 && sgn(f.x - o.x) === o.whip.dir);
+    const run = this.whipTarget(f);
     if (run && f.ground) {
       f.face = sgn(run.x - f.x) || f.face;
       const S = this.catchSynergy(f, run, I), id = S ? SYNERGY[S].b : f.moves.catch || 'backBody';
-      const ok = m.wrestle.start(f, run, id, { noReverse: true, whipCatch: true, power: S ? SYNERGY[S].power : 1 });
-      if (ok && S) m.emit('synergy', { a: f, v: run, id: S, name: SYNERGY[S].name, kind: SYNERGY[S].kind });
-      return ok;
+      return m.wrestle.start(f, run, id, { noReverse: true, whipCatch: true, synergy: S, power: S ? SYNERGY[S].power : 1 });
     }
     const v = this.grabTarget(f);
     if (v) return this.beginHold(f, v);
@@ -6070,14 +6070,28 @@ class GrappleSystem {
     if (f.fin < B.dashSigCost) return { ok: false, id, why: `게이지 ${B.dashSigCost} 필요` };
     return { ok: true, id, why: '' };
   }
-  // the career's learned whip 시너지: K the first, W+K the second, S+K the third (too heavy to lift: the plain catch)
+  whipTarget(f, range = 66) {
+    return f.nearestFoe(range, o => o.side === f.side && o.st === 'WHIPPED' && o.whip?.back && o.inv <= 0 && sgn(f.x - o.x) === o.whip.dir);
+  }
+  catchOptions(f, v) {
+    const slots = ['n', 'u', 'd', 'f', 'b', ...EXTRA_SLOTS];
+    return Object.keys(SYNERGY).filter(id => {
+      const S = SYNERGY[id], mv = MOVES[S.b];
+      if (S.run !== 'catch' || !mv || f.syn && !f.syn.has(id)) return false;
+      const c = this.check(f, v, mv);
+      return c.ok || c.why === '너무 무겁다' && this.liftNeed(mv, v) <= this.liftPower(f, v, mv) * 1.35;
+    }).slice(0, slots.length).map((id, i) => ({ id, slot: slots[i] }));
+  }
   catchSynergy(f, v, I) {
-    if (!f.syn) return null;
-    const list = Object.keys(SYNERGY).filter(k => SYNERGY[k].run === 'catch' && f.syn.has(k) && MOVES[SYNERGY[k].b]);
-    const k = I && I.up ? 1 : I && I.down ? 2 : 0, id = list[k] || list[0] || null;
-    if (!id) return null;
-    const mv = MOVES[SYNERGY[id].b], c = this.check(f, v, mv);
-    return c.ok || (c.why === '너무 무겁다' && this.liftNeed(mv, v) <= this.liftPower(f, v) * 1.35) ? id : null;   // the run's momentum helps the lift
+    const choices = this.catchOptions(f, v);
+    if (f.ctrl === 'ai') return choices.reduce((best, item) => {
+      const score = choice => {
+        const S = SYNERGY[choice.id];
+        return MOVES[S.b].hp * S.power / (1 + (f.moveStale[S.b] || 0) * .3);
+      };
+      return !best || score(item) > score(best) ? item : best;
+    }, null)?.id;
+    return choices.find(item => item.slot === this.slotFor(f, I || {}))?.id;
   }
   beginHold(f, v, pos) {
     const m = this.m;
@@ -6088,7 +6102,7 @@ class GrappleSystem {
     const down = v.st === 'DOWN';
     v.dropRag();
     v.set('GRABBED', { force: true });
-    const link = { kind: 'hold', a: f, v, pos: rear ? 'rear' : 'front', t: 0, phase: 'pickup', pick: down ? B.pickup : .14, hold: B.grabHold * (.8 + .2 * f.stats.grp), strikes: 0, strikeT: 0, switches: 0, switchT: 0, fromDown: down };
+    const link = { kind: 'hold', a: f, v, pos: rear ? 'rear' : 'front', t: 0, phase: 'pickup', pick: down ? B.pickup : .14, hold: B.grabHold * (.8 + .2 * f.stats.grp), strikes: 0, strikeT: 0, switches: 0, switchT: 0, fromDown: down, heldAt: m.time };
     f.link = v.link = link;
     v.escape = Math.max(0, (v.grabCount || 0) * 5); v.grabCount = (v.grabCount || 0) + 1;
     v.inv = 0; f.vx = v.vx = 0; v.y = f.y; v.side = f.side; v.ground = true;
@@ -6101,7 +6115,7 @@ class GrappleSystem {
     const m = this.m;
     if (!a.alive || !v.alive) return false;
     a.set('GRAB', { force: true }); v.set('GRABBED', { force: true });
-    const link = { kind: 'hold', a, v, pos: 'carry', t: 0, phase: 'hold', pick: 0, hold: B.carryHold, strikes: B.grabStrikeMax, strikeT: 0, switches: 2, switchT: 0, fromDown: false, walk: 0 };
+    const link = { kind: 'hold', a, v, pos: 'carry', t: 0, phase: 'hold', pick: 0, hold: B.carryHold, strikes: B.grabStrikeMax, strikeT: 0, switches: 2, switchT: 0, fromDown: false, walk: 0, heldAt: m.time };
     a.link = v.link = link;
     v.escape = Math.max(0, (v.escape || 0) * .5);
     m.links.push(link);
@@ -6132,11 +6146,17 @@ class GrappleSystem {
   slotFor(f, I) { if (I.slot) return I.slot; if (I.up) return 'u'; if (I.down) return 'd'; if (Math.abs(I.mx) > .3) return sgn(I.mx) === f.face ? 'f' : 'b'; return 'n'; }
   moveInSlot(f, L, slot) { return f.moves[L.pos] && f.moves[L.pos][slot]; }
   liftNeed(mv, v) { return mv.lift * v.stats.weight / 100; }
-  liftPower(a, v) { return a.stats.lift * (1 + (1 - v.hp / v.maxHp) * .55); }
+  liftPower(a, v, mv) {
+    const threshold = mv.techMin ?? Math.max(0, Math.ceil((mv.lift - 1) * 10));
+    const tech = Math.max(0, Math.min(20, a.stats.tech || 0) - threshold);
+    return a.stats.lift * (1 + (1 - v.hp / v.maxHp) * .55) * (1 + tech * .012);
+  }
   check(f, v, mv) {
     if (!mv) return { ok: false, why: '기술 없음' };
-    if (mv.lift < 9 && this.liftNeed(mv, v) > this.liftPower(f, v)) return { ok: false, why: '너무 무겁다' };
-    if (mv.need === 'rope') { const ar = this.m.arena; if (!ar.hasRing || f.side !== 'in') return { ok: false, why: '링 안에서만' }; if (ar.nearRope(f.x).dist > 120) return { ok: false, why: '로프가 멀다' }; if (mv.tags && mv.tags.includes('ringout') && this.m.rules.ringOutThrow === false) return { ok: false, why: '규칙상 불가' }; }
+    const ringOut = mv.tags?.includes('ringout');
+    const ropeLeverage = ringOut && this.m.mode === 'rumble';
+    if (!ropeLeverage && mv.lift < 9 && this.liftNeed(mv, v) > this.liftPower(f, v, mv)) return { ok: false, why: '너무 무겁다' };
+    if (mv.need === 'rope') { const ar = this.m.arena; if (!ar.hasRing || f.side !== 'in') return { ok: false, why: '링 안에서만' }; if (ringOut && this.m.rules.ringOutThrow === false) return { ok: false, why: '규칙상 불가' }; if (ar.nearRope(f.x).dist > 120) return { ok: false, why: '로프가 멀다' }; }
     if (mv.tags && mv.tags.includes('whip') && !this.m.arena.hasRing) return { ok: false, why: '로프 없음' };
     if (mv.tags && mv.tags.includes('whip') && f.side !== 'in') return { ok: false, why: '링 안에서만' };
     return { ok: true, why: '' };
@@ -6192,9 +6212,15 @@ class GrappleSystem {
       else a.set('IDLE', { force: true });
     }
     if (v && v.alive && v.st === 'GRABBED') {
-      v.grabImm = Math.max(v.grabImm, 1.2); v.stun = Math.max(v.stun, v.maxStun * (why === 'escape' ? .5 : .42)); v.inv = Math.max(v.inv, .5);
-      v.vx = -v.face * 60;
-      v.set('IDLE', { force: true });
+      const rest = v.strongDown && why !== 'fall' && why !== 'move' ? v.downTime - (v.downClock || 0) - (m.time - (L.heldAt ?? m.time)) : 0;
+      if (rest > 0) {
+        v.downTime = rest; v.downClock = 0; v.grabImm = .45;
+        v.set('DOWN', { force: true });
+      } else {
+        v.grabImm = Math.max(v.grabImm, 1.2); v.stun = Math.max(v.stun, v.maxStun * (why === 'escape' ? .5 : .42)); v.inv = Math.max(v.inv, .5);
+        v.vx = -v.face * 60;
+        v.set('IDLE', { force: true });
+      }
     }
     m.emit('unlink', { a, v, why });
   }
@@ -6354,7 +6380,7 @@ class WrestlingMoveSystem {
     const { a, v } = L, i = this.m.links.indexOf(L);
     if (i >= 0) this.m.links.splice(i, 1);
     a.link = v.link = null;
-    return this.begin(a, v, [id], {});
+    return this.begin(a, v, [id], { fromDown: L.fromDown, heldAt: L.heldAt });
   }
   start(a, v, id, o = {}) { return this.begin(a, v, [id], o); }
   // a move made from behind, out of a front hold: spin the foe round first
@@ -6363,9 +6389,12 @@ class WrestlingMoveSystem {
   begin(a, v, parts, o = {}) {
     const m = this.m, mv = MOVES[parts[0]];
     if (!mv || !v.alive || v.link && v.link.kind === 'move') return false;
-    const dazed = v.st === 'DOWN' && v.stun <= 0 && !v.postMove && !v.chairDazed, dazeLeft = dazed ? Math.max(0, (v.downTime || 0) - (v.downClock || 0)) : 0;   // stunned (the gauge broken), and for how much longer
+    const heldTime = m.time - (o.heldAt ?? v.link?.heldAt ?? m.time);
+    const remainingDown = (v.strongDown || o.fin && v.stun <= 0) && (v.strongDown || v.st === 'DOWN' || o.fromDown)
+      ? Math.max(0, (v.downTime || 0) - (v.downClock || 0) - heldTime) : 0;
     if (v.link) m.grapple.breakLink(v.link, 'move');
-    if (!a.fsm.is(o.state || 'WRESTLING_MOVE') && !a.set(o.state || 'WRESTLING_MOVE', { force: a.fsm.is('GRAB', 'IDLE', 'MOVE', 'FINISHER', 'COUNTER', 'DODGE', 'GUARD') })) return false;
+    if (!a.fsm.is(o.state || 'WRESTLING_MOVE') && !a.set(o.state || 'WRESTLING_MOVE', { force: a.fsm.is('GRAB', 'IDLE', 'MOVE', 'FINISHER', 'COUNTER', 'DODGE', 'GUARD') || o.airFollow && a.fsm.is('JUMP', 'FALL') })) return false;
+    if (o.airFollow && !a.ground) a.y = m.arena.ground(a.x, a.y, a.side);
     v.dropRag(); v.atk = null;
     v.set('GRABBED', { force: true });
     if (mv.need === 'rope' || mv.toRope) { const nr = m.arena.nearRope(a.x); a.face = nr.dir; }
@@ -6376,8 +6405,13 @@ class WrestlingMoveSystem {
       power: a.stats.grp * stale * (o.power || 1) * (o.fin ? 1 : Math.pow(B.moveChainScale, v.moveChain || 0)), stunAlive: v.stun > 0, released: false, x0: a.x, shift: 0, rev: { tried: false, done: false }, swept: new Set(), front: false, mirror: o.mirror, follow: !!o.follow,
     };
     L.crit = !o.noCrit && m.combat.rollCrit(a);   // one roll for the whole move
+    L.remainingDown = remainingDown;
+    L.started = m.time;
+    L.momentum = o.momentum || 1;
+    L.synergy = o.synergy;
+    L.noFollow = !!o.noFollow;
+    if (o.fixedPower) L.power = a.stats.grp * (o.power || 1);
     if (a.evolved && a.evolved.has(mv.id)) L.power *= B.evolvedPower;   // a move grown out of mastery hits twice as hard
-    if (dazed && o.fin) { L.dazed = true; L.dazeLeft = dazeLeft; }
     L.whipCatch = !!o.whipCatch;
     a.link = v.link = L;
     m.links.push(L);
@@ -6458,7 +6492,7 @@ class WrestlingMoveSystem {
     if (!v || L.released) return;
     if (mv.sub) this.subCheck(L, dt);
     if (mv.roll) { this.rollCheck(L); return; }
-    if (L.committed) return;
+    if (L.committed || v.strongDown && L.remainingDown > this.m.time - L.started) return;
     const n = v.reversals || 0;
     let lead = L.fin ? .2 : B.reversalLead, win = B.reversalWindow * Math.max(.5, 1 - n * .14) * (L.fin ? .7 : 1) * (v.char.style === 'tech' ? 1.2 : 1);
     if (mv.revAt) { lead = mv.revAt[0]; win = (mv.revAt[1] - mv.revAt[0]) * Math.max(.6, 1 - n * .1); }
@@ -6496,6 +6530,7 @@ class WrestlingMoveSystem {
       const ocean = !!(a.char && a.char.ow), top = ocean && (a.charId === 'godong' || a.charId === 'simyeon');
       if (ocean) a.oceanOff = top ? B.tideOffBoss : B.tideOff;
       a.stun = Math.max(1, a.stun - a.maxStun * (top ? B.tideStunBoss : ocean ? B.tideStun : B.tideStunPlain));
+      a.regenDelay = B.stunRegenDelay;
       m.emit('reverseTide', { f: v, a, ocean });
     }
     this.begin(v, a, [id], { noReverse: true, counter: true });
@@ -6563,13 +6598,18 @@ class WrestlingMoveSystem {
   cancel(L, why) {
     const { a, v } = L;
     this.unlink(L);
-    if (v) { this.m.anim.freezeBlend(v, .15); v.y = this.m.arena.ground(v.x, v.y, v.side); v.ground = true; v.grabImm = 1; v.inv = .4; v.stun = Math.max(v.stun, v.maxStun * .3); if (v.alive) v.set('IDLE', { force: true }); }
+    if (v) {
+      this.m.anim.freezeBlend(v, .15); v.y = this.m.arena.ground(v.x, v.y, v.side); v.ground = true;
+      const rest = v.strongDown ? L.remainingDown - (L.fin ? 0 : this.m.time - L.started) : 0;
+      if (v.alive && rest > 0) { v.downTime = rest; v.downClock = 0; v.grabImm = .45; v.set('DOWN', { force: true }); }
+      else if (v.alive) { v.grabImm = 1; v.inv = .4; v.stun = Math.max(v.stun, v.maxStun * .3); v.set('IDLE', { force: true }); }
+    }
     if (a.alive && a.st === 'WRESTLING_MOVE') a.set('IDLE', { force: true });
     this.m.emit('moveCancel', { a, v, why });
   }
   event(L, t, k, o) {
     const m = this.m, { a, move } = L, v = L.v || L.relV;
-    if (o.d && v) {
+    if (o.d && v?.alive) {
       // slammed onto a chair lying on the mat: the chair breaks and the rest of the move hits twice as hard
       if (k === 'impact' && !L.chairK) { const ch = m.props.under(v); if (ch) { L.chairK = L.fin ? B.chairSlamFin : B.chairSlam; m.emit('chairSlam', { a, v, x: ch.x, y: ch.y, k: L.chairK }); if (!ch.owned) m.props.breakProp(ch, 'slam'); } }
       // career mastery: a little more damage per level; each landed move (a finisher once) counts as one use
@@ -6580,7 +6620,11 @@ class WrestlingMoveSystem {
       if (L.crit && k === 'impact' && !L.critSaid) { L.critSaid = 1; m.emit('crit', { a, v, x: v.x, y: v.y - 40, move }); }
       const ck = L.crit ? B.critMul : 1, hp = move.hp * L.power * o.d * (1 + (a.mastery && a.mastery[key] || 0)) * (L.chairK || 1) * (1 + ring) * ck, st = move.stun * o.d * (L.chairK ? 1.3 : 1) * (L.crit ? B.critStun : 1) + (L.crit && k === 'impact' ? v.maxStun * B.critStunFlat * o.d : 0);
       if (L.usedTag !== tag) { L.usedTag = tag; a.moveUses[key] = (a.moveUses[key] || 0) + 1; }
-      m.combat.damage(v, hp, st, a, { move });
+      m.combat.damage(v, hp * L.momentum, st * L.momentum, a, { move });
+      if (L.hitPart !== L.part && (hp > 0 || st > 0)) {
+        L.hitPart = L.part;
+        m.emit('moveLand', { L, a, v, move });
+      }
       if (!L.fin) m.combat.addFin(a, move.gain * o.d); else if (v) v.finishersTaken += o.d > .4 ? 1 : 0;
       v.combo.n = Math.max(1, v.combo.n); v.flash = .12; v.hitShake = .2;
     }
@@ -6614,12 +6658,13 @@ class WrestlingMoveSystem {
     L.released = true; L.committed = true;
     if (!v) return;
     v.link = null; L.v = null; L.relV = v;
-    if (move.toSeat && v.hp > 0) { m.combo.seat(v, a); m.emit('release', { a, v, move }); return; }
+    const remaining = Math.max(0, L.remainingDown - (L.fin ? 0 : m.time - L.started));
+    if (!remaining && move.toSeat && v.hp > 0) { m.combo.seat(v, a); m.emit('release', { a, v, move, L }); return; }
     // a victim spun half way round (yaw) faces the other way when let go
     const yawFlip = move.yaw && Math.cos(yawAt(move, L.t) * Math.PI / 180) < 0 ? -1 : 1;
     v.side = a.side; v.ground = false; v.face = a.face * move.vf * (L.faceFlip || 1) * yawFlip;
     const vel = move.vel || [0, -60, 0], k = 1 / Math.sqrt(v.stats.kbr);
-    if (move.whip) {
+    if (!remaining && move.whip) {
       const dir = a.face;
       v.face = dir; v.ground = true; v.y = a.y;
       v.whip = { dir, t: 0, speed: 290, back: false, lean: 0, max: .85, by: a };
@@ -6627,15 +6672,23 @@ class WrestlingMoveSystem {
       m.emit('whip', { a, v });
       return;
     }
-    if (move.stagger && v.hp > 0 && (v.grabCount || 0) < 2 && L.part === L.parts.length - 1) { v.ground = true; v.y = a.y; v.stun = Math.max(6, v.stun); m.combat.stagger(v, 1.0, a); v.vx = a.face * 110; v.face = move.vf > 0 ? a.face : -a.face; m.emit('release', { a, v, move }); return; }
+    if (!remaining && move.stagger && v.hp > 0 && (v.grabCount || 0) < 2 && L.part === L.parts.length - 1) { v.ground = true; v.y = a.y; v.stun = Math.max(6, v.stun); m.combat.stagger(v, 1.0, a); v.vx = a.face * 110; v.face = move.vf > 0 ? a.face : -a.face; m.emit('release', { a, v, move, L }); return; }
     const ringout = move.tags && move.tags.includes('ringout');
     if (v.hp <= 0 && m.koAllowed(v)) m.knockOut(v, a, a.face * vel[0] * k, vel[1], vel[2] * a.face);
     else {
       const broke = L.stunAlive && v.stun <= 0;
       v.downClock = 0;
-      if (broke && !L.fin) { v.downs++; v.downTime = m.stun.downTime(v); v.grabImm = 0; v.postMove = false; }
-      else if (L.fin && L.dazed) { v.stun = 0; v.downTime = Math.max(B.dazeAfterFin, L.dazeLeft); v.grabImm = 0; v.postMove = false; v.moveChain = 0; v.downs++; }   // still stunned after the finisher
+      if (remaining > 0) {
+        v.downTime = remaining;
+        if (!L.fin) v.moveChain = (v.moveChain || 0) + 1;
+        v.grabImm = L.fin ? 0 : v.moveChain < chainAllow(v).n ? .45 : 60;
+      } else if (broke) {
+        v.strongDown = true;
+        v.downs++; v.downTime = m.stun.downTime(v); v.grabImm = 0; v.postMove = false;
+      }
       else {
+        if (v.strongDown) v.stun = Math.max(v.stun, v.maxStun * B.stunAfterMove);
+        v.strongDown = false;
         // one down can carry a short chain of moves; after the last one the body is left alone until it stands
         v.postMove = true; v.moveChain = (v.moveChain || 0) + 1;
         const ca = chainAllow(v), more = !L.fin && v.moveChain < ca.n;
@@ -6649,7 +6702,7 @@ class WrestlingMoveSystem {
       m.emit('down', { f: v, a, n: v.downs, quiet: !broke, fin: !!L.fin });
     }
     v.expr = 'dizzy'; v.exprT = 1.6;
-    m.emit('release', { a, v, move });
+    m.emit('release', { a, v, move, L });
   }
   finish(L) {
     const { a, move } = L, m = this.m;
@@ -6681,13 +6734,14 @@ class FinisherSystem {
     const F = f.finisher, m = this.m;
     if (!F || f.fin < B.finMax) return false;
     // a helpless foe in reach: no need for the attempt phase
-    const g = m.grapple.grabTarget(f);
+    const target = m.grapple.grabTarget(f), g = target && target.inv <= 0 ? target : null;
+    const waiting = !g && f.nearestFoe(Math.max(125, F.reach + 28), v => v.side === f.side && v.fsm.is('DOWN', 'GET_UP', 'PINNED') && Math.abs(v.y - f.y) < 40);
     f.faceFoe(220);
     if (!f.set('FINISHER')) return false;
     f.vx = 0;
-    f.finPhase = { F, t: 0, stage: 'charge', armor: !!F.armor, target: g, direct: !!g, tx: 0, hit: false };
+    f.finPhase = { F, t: 0, stage: waiting ? 'wait' : 'charge', armor: !waiting && !!F.armor, target: g || waiting, direct: !!g, locked: !!waiting, tx: 0, hit: false };
     f.expr = 'fierce'; f.exprT = 3;
-    m.emit('finisherStart', { f, F, direct: !!g });
+    m.emit(waiting ? 'finisherWait' : 'finisherStart', { f, F, direct: !!g });
     return true;
   }
   fromHold(f, L) {
@@ -6697,14 +6751,14 @@ class FinisherSystem {
     f.link = v.link = null;
     f.fin = 0;
     m.emit('finisherStart', { f, F, direct: true, hold: true });
-    this.connect(f, v, F, true);
+    this.connect(f, v, F, true, L.fromDown, L.heldAt);
     return true;
   }
-  connect(f, v, F, canReverse) {
+  connect(f, v, F, canReverse, fromDown = false, heldAt) {
     const m = this.m;
     f.fin = 0; f.finPhase = null;
     f.face = sgn(v.x - f.x) || f.face;
-    const ok = m.wrestle.begin(f, v, F.parts, { fin: F, noReverse: !canReverse });
+    const ok = m.wrestle.begin(f, v, F.parts, { fin: F, noReverse: !canReverse, fromDown, heldAt });
     if (ok) { m.emit('finisherHit', { f, v, F }); m.addHype(22); }
     else f.set('IDLE', { force: true });
     return ok;
@@ -6724,14 +6778,27 @@ class FinisherSystem {
     if (!P) { f.set('IDLE', { force: true }); return; }
     P.t += dt;
     const F = P.F;
+    if (P.stage === 'wait') {
+      const v = P.target;
+      f.vx = 0;
+      if (!v.alive || !f.isFoe(v) || v.side !== f.side || Math.abs(v.x - f.x) > Math.max(125, F.reach + 28) || P.t > B.finWait || f.fin < B.finMax || Math.abs(I.mx) > .3 || I.down || f.has('atk') || f.has('grab') || f.has('jump') || f.has('dodge') || f.consume('fin')) {
+        f.finPhase = null; f.set('IDLE', { force: true }); return;
+      }
+      f.face = sgn(v.x - f.x) || f.face;
+      if (!v.fsm.is('DOWN', 'GET_UP', 'PINNED') && this.catchable(v, F.type === 'strike')) {
+        P.stage = 'charge'; P.t = 0; P.armor = !!F.armor;
+        m.emit('finisherStart', { f, F, direct: false });
+      }
+      return;
+    }
     if (P.stage === 'charge') {
       f.vx = 0;
       const T = P.direct ? .34 : F.type === 'quake' ? .55 : F.type === 'stance' ? .2 : .42;
-      if (P.t < T * .8) { const n = f.nearestFoe(400); if (n) f.face = sgn(n.x - f.x) || f.face; }
+      if (P.t < T * .8) { const n = P.locked ? P.target : f.nearestFoe(400); if (n) f.face = sgn(n.x - f.x) || f.face; }
       if (P.t >= T) {
-        if (P.direct) { const v = P.target; if (v && v.alive && !v.link && m.grapple.canReach(f, v) && (v.grabbable || this.catchable(v))) { this.connect(f, v, F, false); return; } this.miss(f, 'gone'); return; }
+        if (P.direct) { const v = P.target; if (v && v.alive && v.inv <= 0 && !v.link && m.grapple.canReach(f, v) && (v.grabbable || this.catchable(v))) { this.connect(f, v, F, false); return; } this.miss(f, 'gone'); return; }
         P.stage = F.type === 'stance' ? 'stance' : F.type === 'dive' ? 'leap' : F.type === 'quake' ? 'lunge' : 'lunge'; P.t = 0;
-        const n = f.nearestFoe(420);
+        const n = P.locked ? P.target : f.nearestFoe(420);
         P.tx = n ? n.x : f.x + f.face * 120;
         if (P.stage === 'leap') { f.ground = false; f.vy = -330; f.vx = clamp((P.tx - f.x) / .72, -F.reach * 1.9, F.reach * 1.9); f.floatT = 0; }
         m.emit('finisherGo', { f, F });
@@ -6742,7 +6809,7 @@ class FinisherSystem {
       const T = F.type === 'strike' ? .36 : F.type === 'quake' ? .3 : .3;
       f.vx = f.face * (F.type === 'strike' ? 330 : 270) * (1 - P.t / T * .4);
       for (const v of m.fighters) {
-        if (!f.isFoe(v) || !this.catchable(v, F.type === 'strike')) continue;
+        if (P.locked && v !== P.target || !f.isFoe(v) || v.side !== f.side || !this.catchable(v, F.type === 'strike')) continue;
         const dx = (v.x - f.x) * f.face;
         if (dx > -14 && dx < 40 && Math.abs(v.y - f.y) < (F.type === 'strike' ? 46 : 30)) {
           if (v.st === 'GUARD' && v.face === -f.face && F.type === 'strike') { m.combat.damage(v, 4, 20, f, { chip: true }); m.hitstop(.12); m.emit('block', { a: f, v, d: { lv: 3 }, x: v.x, y: v.y - 50 }); this.miss(f, 'blocked'); return; }
@@ -6758,7 +6825,7 @@ class FinisherSystem {
     if (P.stage === 'leap') {
       const down = f.vy > 0;
       for (const v of m.fighters) {
-        if (!f.isFoe(v) || !this.catchable(v, true)) continue;
+        if (P.locked && v !== P.target || !f.isFoe(v) || v.side !== f.side || !this.catchable(v, true)) continue;
         if (Math.abs(v.x - f.x) < 38 && down && f.y > v.y - 74) { f.y = v.ground ? v.y : f.y; f.ground = true; f.vx = f.vy = 0; f.y = m.arena.ground(f.x, f.y, f.side); if (v.rag) { v.dropRag(); v.y = f.y; } this.connect(f, v, F, true); return; }
       }
       if (f.ground && P.t > .1) this.miss(f, 'crash');
@@ -6767,7 +6834,7 @@ class FinisherSystem {
     if (P.stage === 'stance') {
       f.vx = 0;
       // strikes landing on the stance are read in stanceCatch()
-      for (const v of m.fighters) if (f.isFoe(v) && this.catchable(v) && Math.abs(v.x - f.x) < F.reach && P.t > .1 && (v.st === 'STAGGER' || v.st === 'ATTACK' || v.st === 'GRAB')) { this.connect(f, v, F, false); return; }
+      for (const v of m.fighters) if ((!P.locked || v === P.target) && f.isFoe(v) && v.side === f.side && this.catchable(v) && Math.abs(v.x - f.x) < F.reach && P.t > .1 && (v.st === 'STAGGER' || v.st === 'ATTACK' || v.st === 'GRAB')) { this.connect(f, v, F, false); return; }
       if (P.t > 1.35) this.miss(f, 'stance');
     }
   }
@@ -7050,6 +7117,7 @@ const { clamp, sgn } = __m["core/util.js"];
 const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
 const { MOVES } = __m["data/moves.js"];
 const { SPECIALS, COUNTERS } = __m["data/combos.js"];
+const { GRAB_SLOTS } = __m["combat/CharacterController.js"];
 const DIFFICULTY = {
   easy: { name: '쉬움', punish: .06, react: .48, err: .38, guard: .12, dodge: .05, counter: 0, rev: .03, mash: 3.2, hang: .12, plan: .9, aggr: .62, combo: .3, pick: .45, pinKick: .55, spacing: 1.25 },
   normal: { name: '보통', punish: .3, react: .3, err: .18, guard: .32, dodge: .13, counter: .04, rev: .1, mash: 5.6, hang: .32, plan: .5, aggr: .9, combo: .65, pick: .7, pinKick: .75, spacing: 1.05 },
@@ -7085,6 +7153,7 @@ class AIController {
     this.observe();
     if (f.ctrl === 'dummy' || this.behavior) { this.dummy(dt); return; }
     if (f.st === 'INTRO') return;
+    if (f.st === 'FINISHER' && f.finPhase?.stage === 'wait') return;
     this.goalT += dt; this.planT -= dt; if (this.defHeat > 0) this.defHeat = Math.max(0, this.defHeat - dt * .3);
     if (this.wait > 0) { this.wait -= dt; }
     // situations that are not choices
@@ -7174,7 +7243,7 @@ class AIController {
   // lying down with a foot coming: L with energy grabs the leg
   stompCounterCheck() {
     const f = this.f, D = this.D;
-    if (f.fin < COUNTERS.stomp.cost || f.counterCd > 0) return false;
+    if (f.strongDown || f.fin < COUNTERS.stomp.cost || f.counterCd > 0) return false;
     for (const o of f.match.fighters) {
       if (!f.isFoe(o) || !o.alive) continue;
       const s = this.seen(o);
@@ -7189,7 +7258,7 @@ class AIController {
   faceTo(o) { if (o && Math.abs(o.x - this.f.x) > 4) this.f.intent.mx = 0, this.f.face = sgn(o.x - this.f.x); }
   burstCheck() {
     const f = this.f;
-    if (f.burstCd > 0 || f.fin < B.burstCost) return;
+    if (f.burstCd > 0 || f.fin < B.burstCost || f.strongDown) return;
     const danger = f.hp < f.maxHp * .35 || f.combo.n >= 4;
     if (danger && this.rng.chance(this.D.rev * .05)) { f.intent.down = true; this.tap('dodge'); this.note = '긴급 탈출'; }
   }
@@ -7547,6 +7616,7 @@ class AIController {
     const f = this.f, F = f.finisher;
     if (!F || f.fin < B.finMax) { this.goal = null; return; }
     if (t.grabbable && dist < B.grabRange) { f.face = dir; this.tap('fin'); this.goal = null; return; }
+    if (t.side === f.side && t.fsm.is('DOWN', 'GET_UP', 'PINNED') && dist < Math.min(104, F.reach + 45)) { this.tap('fin'); this.goal = null; return; }
     const want = F.type === 'dive' ? 120 : F.type === 'strike' ? 50 : F.type === 'quake' ? 40 : F.type === 'stance' ? 60 : 32;
     if (F.type === 'stance') { if (dist < 90 && t.fsm.is('ATTACK', 'MOVE')) { this.tap('fin'); this.goal = null; } else this.move(t.x - dir * want, 10); return; }
     if (Math.abs(dist - want) < 18 && t.fsm.is('IDLE', 'MOVE', 'ATTACK', 'GUARD', 'STAGGER', 'TAUNT', 'HITSTUN') && (F.type !== 'grab' || t.st !== 'DODGE')) { f.face = dir; this.tap('fin'); this.goal = null; }
@@ -7566,21 +7636,20 @@ class AIController {
     if (!this.holdPlan) {
       const v = L.v, ar = m.arena;
       const choices = [];
-      if (f.fin >= B.finMax && this.rng.chance(D.pick)) { this.holdPlan = { fin: 1, at: .25 + this.rng.next() * .3 }; return; }
-      const slots = ['n', 'f', 'b', 'u', 'd', 'q', 'e', 'r', 'fk'];
-      for (const pos of ['front']) for (const s of slots) {
-        const id = f.moves[pos] && f.moves[pos][s], mv = MOVES[id];
+      const preferThrow = m.mode === 'rumble' && ar.hasRing && f.side === 'in';
+      if (!preferThrow && f.fin >= B.finMax && this.rng.chance(D.pick)) { this.holdPlan = { fin: 1, at: .25 + this.rng.next() * .3 }; return; }
+      for (const s of GRAB_SLOTS) {
+        const id = f.moves.front[s], mv = MOVES[id];
         if (!mv) continue;
         const ringOut = mv.tags && mv.tags.includes('ringout'), elim = m.rules.ringOut === 'elim';
-        const ok = m.grapple.check(f, v, mv).ok || (ringOut && elim && ar.hasRing && f.side === 'in');   // far from the ropes: it drags them there first
-        if (!ok) continue;
+        const check = m.grapple.check(f, v, mv);
+        if (!check.ok && !(ringOut && elim && check.why === '로프가 멀다')) continue;
         let w = 1 + mv.hp * .08;
-        if (ringOut) w = elim ? 14 : m.rules.ringOut === 'count' ? .4 : .1;
+        if (ringOut) w = preferThrow ? 18 : elim ? 14 : m.rules.ringOut === 'count' ? .4 : .1;
         if (mv.tags && mv.tags.includes('whip')) w = (this.tr.rope || .3) * 2;
-        if (pos === 'rear') w *= .8;
         w *= 1 / (1 + (f.moveStale[id] || 0) * 1.2);
-        if (mv.lift > f.stats.lift) w *= .5;
-        choices.push({ pos, s, id, w });
+        if (!(ringOut && preferThrow) && mv.lift > f.stats.lift) w *= .5;
+        choices.push({ s, id, w });
       }
       if (L.pos === 'front' && f.fin < B.finMax) {   // Space: 로프 회전 킥 near the ropes, 어깨 메기 elsewhere
         const id = m.combo.holdSpecialId(f), cost = SPECIALS[id];
@@ -7947,7 +8016,7 @@ class SpecialRules {
     f.set('JUMP', { force: true });
     f.vy = -180; f.vx = f.face * clamp(dx / T, lad ? 20 : 60, 320); f.ground = false;
     f.set('AIR_ATTACK', { force: true });
-    f.atk = { def: d, t: 0, hit: new Set(), connected: false, chain: -1, boost: 1 + h / 100 * B.climbDiveBoost, done: false };
+    f.atk = { def: d, t: 0, hit: new Set(), connected: false, chain: -1, boost: 1 + h / 100 * B.climbDiveBoost, highDive: true, done: false };
     m.addHype(8);
     m.emit('dive', { f, high: true });
     m.emit('climbDive', { f, h });
@@ -8081,6 +8150,7 @@ const { CHARACTERS } = __m["data/characters.js"];
 const { clamp, sgn, pick } = __m["core/util.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { LOOKS } = __m["data/looks.js"];
+const { resolveEntrance } = __m["data/entrances.js"];
 const LINES = {
   bossShout: ['관객이 하품한다! 자, 선물이다!', '쇼는 이렇게 하는 거야! 받아라!', '표 값은 해야지! 이거나 먹게!'],
   bossHit: ['하하! 시청률 폭발이다!', '바로 그거야! 신문 1면이다!', '좋아, 관객이 일어섰어!'],
@@ -8103,20 +8173,22 @@ class MatchEvents {
     const pre = this.plan.find(e => e.kind === 'chairs');
     if (pre) { pre.done = true; this.chairs(pre); }
   }
-  get busy() { return this.cameos.length > 0; }
+  get busy() { return this.cameos.length > 0 || !!this.revenge; }
   foeOf(f) { return f && this.m.fighters.find(o => o.isFoe(f) && o.alive && o.st !== 'TAGWAIT'); }
   due(e) {
     const m = this.m, h = m.human;
     if (e.kind === 'oceanQuake') return m.phase === 'fight' && m.clock >= (e.at || 0) && !m.pin && !m.links.length;
     if (e.kind === 'lightsOut') return m.phase === 'fight' && m.clock >= (e.at || 0);
-    if (m.phase !== 'fight' || m.pin || !h || this.busy) return false;
+    if (m.phase !== 'fight' || m.storyHold || m.pin || !h || this.busy) return false;
     if (m.clock < (e.at || 0)) return false;
+    if (e.kind === 'revengeFinisher') return !m.links.length && m.alive().every(f => f.side === 'in' && f.ground && f.fsm.is('IDLE', 'MOVE', 'GUARD'));
     if (e.when === 'foeLosing') { const foe = this.foeOf(h); return !!foe && foe.hp < foe.maxHp * (e.below || .6) && foe.side === 'in' && !foe.prop; }
     if (e.when === 'humanLosing') return h.hp < h.maxHp * (e.below || .5);
     return h.side === 'in' && h.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK');
   }
   update(dt) {
     for (const e of this.plan) if (!e.done && this.due(e)) { e.done = true; this.begin(e); }
+    if (this.revenge) this.tickRevenge(dt);
     for (const c of this.cameos) this.tick(c, dt);
     if (this.cameos.some(c => c.gone)) this.cameos = this.cameos.filter(c => !c.gone);
   }
@@ -8125,10 +8197,50 @@ class MatchEvents {
     const m = this.m, ar = m.arena, h = m.human;
     if (e.kind === 'oceanQuake') { m.oceanQuake(); return; }
     if (e.kind === 'lightsOut') { m.emit('lightsOut', {}); return; }
+    if (e.kind === 'revengeFinisher') {
+      if (!CHARACTERS[e.who] || !h?.alive) return;
+      e.claim?.();
+      m.storyHold = true;
+      m.runIn = { who: e.who, special: true, hit: false };
+      this.revenge = { e, h, step: 'blackout', t: 0 };
+      m.emit('revengeBlackout', { who: e.who });
+      return;
+    }
     if (e.kind === 'bossChair') this.walkIn({ who: 'boss', name: '구만석 사장', look: LOOKS.boss, target: h, e, speed: 120, stance: 'arms' });
     else if (e.kind === 'rivalRunIn') { const C = CHARACTERS[e.who]; if (C && h) { m.runIn = { who: e.who, hit: false, nc: false }; this.walkIn({ who: 'rival', id: e.who, name: C.name, look: C.look, target: h, e, speed: 200, stance: 'street' }); } }
     else if (e.kind === 'coachChair') { const foe = this.foeOf(h); if (foe) this.walkIn({ who: 'coach', name: e.coachName || '상대 코치', look: LOOKS.coach || LOOKS.foreman, target: foe, e, speed: 230, stance: 'calm' }); }
     void ar;
+  }
+  tickRevenge(dt) {
+    const m = this.m, ar = m.arena, R = this.revenge, h = R.h;
+    R.t += dt;
+    if (R.step === 'blackout' && R.t >= .45 && m.phase === 'fight') {
+      const right = h.x < ar.mid, face = right ? -1 : 1;
+      const team = Math.max(...m.fighters.map(f => f.team)) + 1;
+      const f = m.addFighter({ char: R.e.who, ctrl: 'script', guest: true, team }, m.fighters.length,
+        { x: right ? ar.x1 - 35 : ar.x0 + 35, face, y: ar.floorY, side: 'out' });
+      R.f = f; R.step = 'entrance'; R.t = 0;
+      m.emit('revengeEntrance', { f, theme: resolveEntrance(f.charId).theme });
+    }
+    if (R.step === 'entrance' && R.t >= 1.1 && m.phase === 'fight') {
+      const f = R.f, F = f.finisher, x = clamp(h.x - f.face * 30, ar.ropeL + 12, ar.ropeR - 12);
+      f.side = 'in'; f.x = x; f.y = ar.matY; f.ground = true;
+      R.step = 'strike'; R.t = 0;
+      if (F && m.wrestle.begin(f, h, F.parts, { fin: F, noReverse: true, noCrit: true })) {
+        m.runIn.hit = true;
+        m.emit('finisherHit', { f, v: h, F });
+        return;
+      }
+    }
+    if (m.phase === 'fight' && (R.step !== 'strike' || R.f.link)) return;
+    if (R.step === 'strike' && m.runIn.hit && h.hp <= 0 && h.alive) m.knockOut(h, R.f, 0, -60, 1);
+    if (R.f) {
+      R.f.gone = true;
+      R.f.hidden = true;
+      m.emit('revengeExit', { f: R.f, won: m.result?.winner === R.f });
+    }
+    m.storyHold = false;
+    this.revenge = null;
   }
   // Come in from the near end of the hall to the floor beside the ring, on the target's side.
   walkIn(o) {
@@ -8241,6 +8353,7 @@ const { mash, holdStrength, holdGrip, aiMashK, pressK } = __m["combat/Mash.js"];
 const { Emitter, RNG, clamp, sgn } = __m["core/util.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { CHARACTERS } = __m["data/characters.js"];
+const { resolveEntrance } = __m["data/entrances.js"];
 const { Arena, ARENAS } = __m["combat/arena.js"];
 const { Fighter, beginEnter, standUp } = __m["combat/CharacterController.js"];
 const { PhysicsSystem } = __m["combat/PhysicsSystem.js"];
@@ -8261,12 +8374,13 @@ const { MOVES } = __m["data/moves.js"];
 const isThrow = id => !!(MOVES[id] && (MOVES[id].tags || []).includes('ringout'));
 const hasThrow = mv => !!(mv && mv.front && Object.values(mv.front).some(isThrow));
 const THROW_SLOTS = ['fk', 'q', 'e', 'r', 'd'];
-function giveThrow(f) { if (!f.moves || !f.moves.front || hasThrow(f.moves)) return; const F = f.moves.front, s = THROW_SLOTS.find(k => !F[k]) || 'd'; F[s] = 'ringOut'; }
+// a quick match's player gets it on →+K (the quick-match screen says so); the computer's wrestlers in an empty slot
+function giveThrow(f) { if (!f.moves || !f.moves.front) return; const F = f.moves.front; if (f.ctrl === 'human') { if (F.f && isThrow(F.f)) return; for (const k in F) if (isThrow(F[k])) F[k] = null; F.f = 'ringOut'; return; } if (hasThrow(f.moves)) return; const s = THROW_SLOTS.find(k => !F[k]) || 'd'; F[s] = 'ringOut'; }
 
 const MODES = {
   single: { name: '싱글 매치', desc: '1대1. 상대의 체력을 0으로 만들면 KO 승리.', rules: { ko: true, pin: false, ringOut: 'count', time: 300 } },
   pin: { name: '핀폴 매치', desc: '다운된 상대를 S로 눌러 3카운트를 세면 승리. 체력이 0이 되어도 끝나지 않는다.', rules: { ko: false, pin: true, ringOut: 'count', time: 360 } },
-  rumble: { name: '로얄럼블', desc: '일정 시간마다 새 선수가 입장. 톱로프 너머로 떨어지면 탈락, 마지막 1명이 승리.', rules: { ko: false, pin: false, ringOut: 'elim', time: 0 } },
+  rumble: { name: '로얄럼블', desc: '순차 입장 · 톱로프 너머로 떨어지면 탈락 · 링아웃 던지기 필수', rules: { ko: false, pin: false, ringOut: 'elim', time: 0 } },
   tag: { name: '태그팀 매치', desc: '2대2. 자기 코너에서 S로 동료와 교대. KO 또는 핀폴로 승리.', rules: { ko: true, pin: true, ringOut: 'count', time: 420 } },
   royal: { name: '배틀로얄', desc: '모두가 처음부터 링에. KO 또는 톱로프 너머로 떨어지면 탈락.', rules: { ko: true, pin: false, ringOut: 'elim', time: 0 } },
   practice: { name: '연습 모드', desc: '상대 행동과 체력을 바꿔 가며 기술을 시험한다. 기록에 남지 않는다.', rules: { ko: false, pin: true, ringOut: 'none', time: 0 } },
@@ -8298,6 +8412,7 @@ class MatchManager extends Emitter {
     this.on('finisherHit', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('synergy', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('overRope', e => this.onOverRope(e.f));
+    if (cfg.cashIn) this.on('down', ({ f }) => { if (f.ctrl === 'human' && f.hp > 0) this.cashInPending = true; });
     // a downs match: the first to knock the other down N times wins (KO still ends it)
     if (this.rules.downs) this.on('down', e => { if (this.phase !== 'fight' || !e.f || e.f.eliminated) return; const w = e.a && e.a.isFoe(e.f) ? e.a : this.fighters.find(o => o.isFoe(e.f) && o.alive); if (e.f.downs >= this.rules.downs && w) this.end({ winner: w, loser: e.f, how: 'downs', team: w.team }); });
     // what last hurt somebody badly, for the 'finished with a finisher / a move' bonus
@@ -8308,7 +8423,7 @@ class MatchManager extends Emitter {
   // ---- creation ----
   addFighter(e, i, pos) {
     const c = typeof e.char === 'string' ? CHARACTERS[e.char] : e.char;
-    const f = new Fighter(this, c, Object.assign({ idx: this.fighters.length, team: e.team != null ? e.team : i }, e, pos));
+    const f = new Fighter(this, c, Object.assign({}, e, pos, { idx: this.fighters.length, team: e.team ?? i }));
     if (f.ctrl === 'ai' || f.ctrl === 'dummy') f.ai = new AIController(f, e.difficulty || 'normal', this.rng);
     this.fighters.push(f);
     if (this.rules.ringOut === 'elim' && this.arena.hasRing && !(f.ctrl === 'human' && this.cfg.career)) giveThrow(f);
@@ -8353,7 +8468,18 @@ class MatchManager extends Emitter {
     for (const f of this.fighters) if (f.downedAtStart) { f.side = 'out'; f.x = f.x < ar.mid ? ar.ropeL - 70 : ar.ropeR + 70; f.y = ar.floorY; f.set('KO', { force: true }); f.ragdoll(0, 0, 0); f.expr = 'ko'; f.exprT = 999; f.eliminated = true; f.outHow = 'ko'; f.outAt = 0; }
     // props bought for the match wait in the player's corner (outside the ring, or beside them on a floor with no ring)
     for (const P of this.cfg.props || []) { const h = this.fighters.find(f => f.ctrl === 'human') || this.fighters[0], left = h.x < ar.mid, x = ar.hasRing ? (left ? ar.ropeL - 48 : ar.ropeR + 48) : h.x + (left ? 60 : -60); const p = this.props.spawn(x, 0, { side: ar.hasRing ? 'out' : 'in', state: 'floor', kind: P.kind || 'chair' }); p.owned = P.id || P.kind; if (P.uses != null) p.uses = P.uses; }
-    if (this.cfg.skipIntro) this.beginFight(true);
+    if (this.cfg.playerCashIn && !this.cfg.skipIntro) {
+      const h = this.human, others = this.fighters.filter(f => f !== h);
+      h.hidden = h.guest = true;
+      this.phase = 'fight';
+      this.rules.ko = this.rules.pin = false;
+      for (let i = 0; i < others.length; i++) {
+        const f = others[i];
+        f.x = ar.mid + (i === 0 ? -30 : 30); f.face = i === 0 ? 1 : -1;
+        f.set('IDLE', { force: true });
+      }
+      this.cashInWarmup = { t: 0, h };
+    } else if (this.cfg.skipIntro) this.beginFight(true);
     // entrances: singles in a ring (a cage match starts with both already inside)
     else if (this.cfg.entrances && this.arena.hasRing && this.fighters.length === 2 && !['cage', 'cell'].includes(this.cfg.special)) this.entrance = new EntranceDirector(this, this.cfg.entrances);
   }
@@ -8379,10 +8505,15 @@ class MatchManager extends Emitter {
     const dt = dtReal * this.slowK;
     this.time += dt;
     this.arena.update(dt);
+    if (this.cashInShow) {
+      this.tickCashIn(dt);
+      this.anim.update(dt);
+      return;
+    }
     if (this.phase === 'intro' || this.phase === 'ready') this.introTick(dt);
-    if (this.phase === 'fight') { this.clock += dt; this.hype = Math.max(10, this.hype - dt * .8); }
+    if (this.phase === 'fight' && !this.cashInShow && !this.cashInWarmup) { this.clock += dt; this.hype = Math.max(10, this.hype - dt * .8); }
     for (const f of this.fighters) {
-      if (f.gone) continue;
+      if (f.gone || this.cashInWarmup?.h === f) continue;
       if (this.entrance && this.entrance.drives(f)) this.entrance.drive(f, dt);
       else if (this.quake || this.storyHold) this.blankIntent(f);   // the ship lurches / a story moment: nobody acts
       else if (f.ai && (this.phase === 'fight' || f.st === 'INTRO')) f.ai.update(dt);
@@ -8398,7 +8529,15 @@ class MatchManager extends Emitter {
     this.special.update(dt);
     this.combat.update();
     this.stun.update(dt);
+    if (this.cashInWarmup) this.tickCashInWarmup(dt);
+    if (this.cashInPending) this.joinCashIn();
     if (this.pin) this.pinTick(dt);
+    if (this.phase === 'fight' && this.rules.ko && !this.practice) {
+      for (const f of this.fighters) {
+        if (this.phase !== 'fight') break;
+        if (f.alive && f.hp <= 0 && !f.link) this.onZeroHp(f, f.koPending || f.lastHitBy);
+      }
+    }
     this.rulesTick(dt);
     if (this.quake) this.quakeTick(dt);
     if (this.cfg.exhibition) this.exhibitionTick(dt);
@@ -8417,8 +8556,21 @@ class MatchManager extends Emitter {
   blankIntent(f) { const I = f.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false; I.slot = null; }
   introTick(dt) {
     if (this.entrance && !this.entrance.done) { if (this.phase === 'intro') this.entrance.update(dt); else this.entrance.skipAll(); }   // the bell never rings on somebody still in the aisle
+    if (this.phase === 'intro' && this.cfg.claimPlayerCashIn && this.entrance?.done && !this.cashInRequested) {
+      this.cashInRequested = true;
+      this.introT = (this.cfg.introTime || 3.2) - .6;
+      this.emit('cashInRequest', { f: this.human });
+    }
     this.introT += dt;
-    if (this.phase === 'intro' && this.introT > (this.cfg.introTime || 3.2) && !this.holdIntro) { this.phase = 'ready'; this.introT = 0; this.beltToRef(); this.emit('ready', {}); }
+    if (this.phase === 'intro' && this.introT > (this.cfg.introTime || 3.2) && !this.holdIntro && !this.holdPreTalk) {
+      if (this.cfg.claimPlayerCashIn) {
+        const approved = this.cfg.claimPlayerCashIn();
+        this.cfg.claimPlayerCashIn = null;
+        if (!approved) { this.end({ draw: true, how: 'nocontest', team: null, invalidCashIn: true }); return; }
+        this.emit('cashIn', { f: this.human });
+      }
+      this.phase = 'ready'; this.introT = 0; this.beltToRef(); this.emit('ready', {});
+    }
     if (this.phase === 'ready' && this.introT > 1.3) { this.phase = 'fight'; for (const f of this.fighters) if (f.st === 'INTRO') f.set('IDLE', { force: true }); this.emit('bell', { start: true }); }
   }
   practiceTick(f, dt) {
@@ -8494,7 +8646,13 @@ class MatchManager extends Emitter {
     this.ref.act = 'watch'; this.ref.target = null;
     if (this.phase === 'end') return;
     const { a, v } = p;
-    if (v.alive && v.st === 'PINNED') { v.stun = Math.max(v.stun, v.maxStun * .3); v.downClock = 0; v.downTime = why === 'kickout' ? .25 : .5; v.set('DOWN', { force: true }); v.grabImm = 60; v.postMove = true; }
+    if (v.alive && v.st === 'PINNED') {
+      const rest = v.strongDown ? v.downTime - (v.downClock || 0) - p.t : 0;
+      v.strongDown = rest > 0;
+      if (!v.strongDown) v.stun = Math.max(v.stun, v.maxStun * .3);
+      v.downClock = 0; v.downTime = v.strongDown ? rest : why === 'kickout' ? .25 : .5;
+      v.set('DOWN', { force: true }); v.grabImm = 60; v.postMove = true;
+    }
     if (a.alive && a.st === 'PIN') { a.lieClip = 'downProne'; standUp(a, 0, 'downProne'); a.inv = .3; if (why === 'kickout') a.vx = -a.face * 40; }
     this.emit('pinBreak', { a, v, why });
   }
@@ -8520,6 +8678,7 @@ class MatchManager extends Emitter {
     if (this.practice) { v.hp = this.practice.infinite ? v.maxHp * .05 : 0; return; }
     if (!this.rules.ko) { v.hp = 0; return; }
     if (v.link) { v.koPending = a; return; }
+    v.koPending = null;
     if (v.rag && (v.st === 'HITSTUN' || v.st === 'DOWN')) { v.set('KO', { force: true }); v.koBy = a; this.afterKO(v, a); return; }
     this.knockOut(v, a, (a ? sgn(v.x - a.x) : 1) * 140, -160, 3);
   }
@@ -8535,6 +8694,10 @@ class MatchManager extends Emitter {
     v.expr = 'ko'; v.exprT = 99;
     this.emit('ko', { v, a });
     if (a) a.kills++;
+    if (a?.guest && a.charId === this.runIn?.who && this.runIn.special && v === this.human) {
+      this.end({ winner: a, loser: v, how: 'ko', team: a.team, revengeRunIn: a.charId });
+      return;
+    }
     if (this.mode === 'royal' || this.mode === 'tag' && false) this.eliminate(v, 'ko');
     this.checkWin();
   }
@@ -8547,7 +8710,7 @@ class MatchManager extends Emitter {
     this.emit('eliminated', { f, how, left: this.alive().length });
     this.checkWin();
   }
-  alive() { return this.fighters.filter(f => !f.eliminated && f.st !== 'KO'); }
+  alive() { return this.fighters.filter(f => !f.guest && !f.eliminated && f.st !== 'KO'); }
   rulesTick(dt) {
     const ar = this.arena;
     for (const f of this.fighters) {
@@ -8580,7 +8743,8 @@ class MatchManager extends Emitter {
     // tag partners heal on the apron
     if (this.mode === 'tag') for (const f of this.fighters) if (f.st === 'TAGWAIT' && f.alive) {
       const cap = f.maxHp * (1 - B.tagMaxHeal * 0) - 0;
-      f.hp = Math.min(cap, f.hp + B.tagHeal * dt * (f.hp < f.maxHp * .5 ? 1.3 : 1) * .5); f.stun = Math.min(f.maxStun, f.stun + B.tagStun * dt);
+      f.hp = Math.min(cap, f.hp + B.tagHeal * dt * (f.hp < f.maxHp * .5 ? 1.3 : 1) * .5);
+      if (f.regenDelay <= 0) f.stun = Math.min(f.maxStun, f.stun + B.tagStun * dt);
       const mate = f.partner;
       f.wantTag = mate && mate.legal && mate.alive && Math.abs(mate.x - f.x) < 90;
     }
@@ -8605,6 +8769,64 @@ class MatchManager extends Emitter {
     const f = this.addFighter(e, e.idx0, { x: left ? (ar.hasRing ? ar.ropeL + 30 : ar.x0 + 24) : (ar.hasRing ? ar.ropeR - 30 : ar.x1 - 24), y: ar.matY, face: left ? 1 : -1, side: 'in', lane: 0 });
     f.inv = 1; f.fsm.set('IDLE', { force: true });
     this.emit('lateEntry', { f });
+  }
+  joinCashIn() {
+    this.cashInPending = false;
+    const offer = this.cfg.cashIn, h = this.human;
+    if (!offer || this.phase !== 'fight' || this.quake || this.storyHold || this.runIn || !h?.alive || h.hp <= 0 || this.alive().length !== 2) return;
+    this.cfg.cashIn = null;
+    const ar = this.arena, left = h.x > ar.mid, home = left ? ar.x0 + 25 : ar.x1 - 25;
+    const team = Math.max(...this.fighters.map(f => f.team)) + 1;
+    const f = this.addFighter({ ...offer.entrant, ctrl: 'script', guest: true, team }, this.fighters.length, { x: home, y: ar.floorY, face: left ? 1 : -1, side: 'out' });
+    f.set('MOVE', { force: true });
+    this.storyHold = true;
+    this.cashInShow = { f, offer, left, home, t: 0 };
+    this.emit('cashInEntrance', { f, theme: resolveEntrance(f.charId).theme });
+  }
+  tickCashIn(dt) {
+    const C = this.cashInShow, ar = this.arena, { f, offer, left } = C;
+    C.t += dt;
+    const apron = left ? ar.ropeL - ar.apron - 18 : ar.ropeR + ar.apron + 18;
+    f.x = C.home + (apron - C.home) * clamp(C.t / 1.15, 0, 1);
+    f.vx = C.t < 1.15 ? (apron - C.home) / 1.15 : 0;
+    if (C.t >= 1.15 && !C.requested) {
+      C.requested = true;
+      this.emit('cashInRequest', { f });
+    }
+    if (C.t < 1.7 && this.phase === 'fight') return;
+    this.cashInShow = null;
+    this.storyHold = false;
+    if (this.phase !== 'fight' || !offer.claim()) { f.hidden = f.gone = true; this.emit('cashInCancelled', { f }); return; }
+    f.x = left ? ar.ropeL + 28 : ar.ropeR - 28; f.y = ar.matY; f.side = 'in'; f.ground = true;
+    f.set('IDLE', { force: true });
+    f.guest = false; f.ctrl = 'ai'; f.ai = new AIController(f, offer.entrant.difficulty, this.rng);
+    this.cashIn = f.charId;
+    Object.assign(this.rules, { ko: true, pin: true, ringOut: 'none' });
+    this.cfg.title = '머니 인 더 뱅크 · 3인 챔피언십 매치';
+    if (this.belt) this.belt.title = true;
+    this.addHype(20);
+    this.emit('cashIn', { f });
+  }
+  tickCashInWarmup(dt) {
+    const C = this.cashInWarmup;
+    C.t += dt;
+    if (C.t < 2.3 || this.links.length && C.t < 5) return;
+    if (this.links.length) {
+      for (const L of this.links.slice()) {
+        if (L.kind === 'hold') this.grapple.breakLink(L, 'timeout');
+        else if (L.kind === 'move') this.wrestle.cancel(L, 'cash-in');
+      }
+    }
+    for (const f of this.fighters) {
+      if (f === C.h) continue;
+      if (f.atk) f.set(f.ground ? 'IDLE' : 'FALL', { force: true });
+      f.clearBuf();
+    }
+    C.h.guest = false;
+    this.cashInWarmup = null;
+    Object.assign(this.rules, { ko: true, pin: true, ringOut: 'none' });
+    this.phase = 'intro'; this.introT = 0;
+    this.entrance = new EntranceDirector(this, this.cfg.entrances);
   }
   rumbleEntry() {
     const e = this.queue.shift(), ar = this.arena;
@@ -8652,6 +8874,7 @@ class MatchManager extends Emitter {
   end(r) {
     if (this.phase === 'end') return;
     if (this.special && this.special.onEnd(r)) return;   // best of three falls / iron man: the match goes on
+    if (this.cashIn) r.cashIn = this.cashIn;
     this.phase = 'end'; this.result = r; this.endT = 0;
     const lb = this.lastBig;
     if (r.winner && (r.how === 'ko' || r.how === 'pin') && lb && lb.by && lb.by.team === r.winner.team && this.time - lb.t < 9) r.finishBy = lb.kind;
@@ -8923,6 +9146,7 @@ class QuickScene {
     u.clearRect(0, 0, VIEW_W, VIEW_H);
     drawText(u, this.kind === 'practice' ? '연습 모드' : '빠른 경기', 20, 14, { scale: 2, color: '#ffd65a', bold: true, outline: '#05060f' });
     drawText(u, MODES[v.mode].desc, 20, 46, { size: 11, color: UI.dim });
+    if (v.mode === 'rumble') drawText(u, '잡은 뒤 상대 방향 + 잡기 → 링아웃 던지기', 20, 267, { size: 11, color: UI.dim });
     const R = this.rows();
     panel(u, 14, 66, 300, R.length * 19 + 14, { alpha: .92 });
     R.forEach((r, i) => {
@@ -9751,6 +9975,7 @@ const { rect, ellipse } = __m["render/painter.js"];
 const { panel, gauge, icon, keycap, prompt, banner } = __m["render/ui.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { MOVES } = __m["data/moves.js"];
+const { SYNERGY } = __m["data/synergy.js"];
 const { MODES } = __m["combat/MatchManager.js"];
 const { chainAllow } = __m["combat/WrestlingMoveSystem.js"];
 const { topPick } = __m["combat/CharacterController.js"];
@@ -9775,9 +10000,9 @@ class HUD {
   }
   draw(g, m, camX, o = {}) {
     if (o.hide) return;
-    const two = m.fighters.length === 2 || (m.mode === 'tag' && m.fighters.length === 4);
+    const fighters = m.fighters.filter(f => !f.guest);
     if (m.mode === 'tag') this.tagPanels(g, m);
-    else if (two) { this.bigPanel(g, m.fighters[0], 6, false, m); this.bigPanel(g, m.fighters[1], 634, true, m); }
+    else if (fighters.length === 2) { this.bigPanel(g, fighters[0], 6, false, m); this.bigPanel(g, fighters[1], 634, true, m); }
     else this.smallPanels(g, m);
     this.center(g, m);
     this.worldMarks(g, m, camX);
@@ -9816,7 +10041,8 @@ class HUD {
   chip(f, m) {
     if (f.st === 'KO') return ['K.O.', '#ff5b5b'];
     if (f.eliminated) return ['탈락', '#ff5b5b'];
-    if (f.st === 'DOWN') return ['다운', '#ffb347'];
+    if (f.st === 'DOWN') return f.strongDown ? ['강한 쓰러짐', '#ff7096'] : ['쓰러짐', '#ffb347'];
+    if (f.finPhase?.stage === 'wait') return ['기상 대기', '#3fe0d0'];
     if (f.st === 'STAGGER') return ['비틀', '#ffd65a'];
     if (f.st === 'GRABBED') return ['잡힘', '#ff8fc4'];
     if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount > .5) return ['링 밖 ' + Math.floor(f.outCount), '#ff8a2b'];
@@ -9824,7 +10050,7 @@ class HUD {
     return null;
   }
   smallPanels(g, m) {
-    const list = m.fighters.filter(f => !f.gone);
+    const list = m.fighters.filter(f => !f.gone && !f.guest);
     // two groups so the clock in the middle stays clear
     const n = list.length, left = Math.ceil(n / 2), right = n - left, per = Math.max(left, right);
     const w = Math.min(126, Math.floor((280 - 4 * (per - 1)) / per));
@@ -9876,6 +10102,7 @@ class HUD {
     for (const f of m.fighters) {
       if (f.gone || !f.alive || f.hidden) continue;
       const hx = Math.round(f.joints.x(J.head) - camX), hy = Math.round(Math.min(f.joints.y(J.head), f.joints.y(J.pelvis) - 20) - 22);
+      if (f.st === 'DOWN' && f.strongDown) gauge(g, hx - 22, f.y - 17, 44, 4, 1 - (f.downClock || 0) / Math.max(.01, f.downTime), 'fin', { col: '#ff7096', colD: '#55293c' });
       // grab mark over helpless foes
       if (h && h.isFoe(f) && f.grabbable && f.side === h.side) {
         const near = Math.abs(f.x - h.x) < B.grabRange + 6, bob = Math.round(Math.sin(this.t * 8) * 2);
@@ -9908,7 +10135,7 @@ class HUD {
         const k = Math.floor(this.t * 10) % 3;
         void k; this.mashKey(g, f, x, y, '연타해서 벗어나기!');
         gauge(g, x - 30, y + 14, 60, 4, f.escape / B.grabEscape, 'stun', { col: '#6be38a', colD: '#1f6a3a' });
-        if (f.burstCd <= 0 && f.fin >= B.burstCost) prompt(g, [inp.label('down') + '+' + inp.label('dodge')], '긴급 탈출', x, y + 22, { align: 'c' });
+        if (!f.strongDown && f.burstCd <= 0 && f.fin >= B.burstCost) prompt(g, [inp.label('down') + '+' + inp.label('dodge')], '긴급 탈출', x, y + 22, { align: 'c' });
       } else if (L.kind === 'move' && L.subOn) {
         const k = Math.floor(this.t * 10) % 3, yy = Math.round(f.y - 70);
         void k; this.mashKey(g, f, x, yy, '연타해서 버티기!');
@@ -9927,10 +10154,23 @@ class HUD {
     // contextual prompts
     const P = [];
     const ar = m.arena;
-    if (L && L.kind === 'move' && L.a === f && L.up) for (const o of L.up) if (L.t <= o.until) P.push([[inp.label(o.key === 'down' ? 'down' : o.key)], o.cost ? `${o.name.replace('!', '')} (에너지 ${o.cost})` : o.name]);
+    const returning = !L && m.grapple.whipTarget(f, 180);
+    if (returning) {
+      const opts = m.grapple.catchOptions(f, returning);
+      if (opts.length) {
+        const front = returning.x > f.x ? 'right' : 'left', back = front === 'right' ? 'left' : 'right';
+        const mods = { f: front, b: back, u: 'up', d: 'down', q: 'mq', e: 'me', r: 'mr', fk: 'mf' };
+        const y = 272 - Math.ceil(opts.length / 2) * 14;
+        panel(g, 120, y - 4, 400, 10 + Math.ceil(opts.length / 2) * 14, { alpha: .88 });
+        opts.forEach(({ id, slot }, i) => {
+          const key = (mods[slot] ? inp.label(mods[slot]) + '+' : '') + inp.label('grab');
+          drawText(g, `${key}  ${SYNERGY[id].name}`, 132 + i % 2 * 194, y + Math.floor(i / 2) * 14, { size: 11, color: '#ffd65a' });
+        });
+      }
+    }
     if (f.follow && !f.follow.want) {
       const F = f.follow;
-      for (const o of F.opts) P.push([[inp.label(o.key === 'down' ? 'down' : o.key)], '연계: ' + (o.spring ? '스프링보드 문설트' : o.pin ? (o.name || '바로 핀 (보너스)') : (o.name || (MOVES[o.id] && MOVES[o.id].name) || ''))]);
+      for (const o of F.opts) P.push([[(o.air ? inp.label('up') + '+' : '') + inp.label(o.key)], (o.name || (o.spring ? '스프링보드 문설트' : o.pin ? '연계 핀' : MOVES[o.id]?.name || '연계')) + (o.cost ? ` (에너지 ${o.cost})` : '')]);
       const fx = Math.round(f.x - camX), fy = Math.round(f.y - 104);
       gauge(g, fx - 20, fy, 40, 3, 1 - F.t / F.life, 'fin', { col: '#ffd65a', colD: '#3a2a10' });
       drawText(g, '연계!', fx, fy - 13, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' });
@@ -9987,7 +10227,7 @@ class HUD {
     if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4 && f.st !== 'HANG') { const d = Math.min(Math.abs(f.x - (ar.ropeL - ar.apron)), Math.abs(f.x - (ar.ropeR + ar.apron))); if (d < 46) P.push([[inp.label('up')], '링으로 올라가기']); }
     if (ar.hasRing && f.side === 'in' && f.fsm.is('IDLE', 'MOVE') && ar.nearRope(f.x).dist < 34) P.push([[inp.label('up')], m.rules.cage ? '철창 오르기' : '코너 오르기']);
     if (m.mode === 'tag' && f.legal && f.partner && f.partner.st === 'TAGWAIT' && Math.abs(f.x - (f.team === 0 ? ar.ropeL : ar.ropeR)) < B.tagRange) P.push([[inp.label('down')], '교대']);
-    if ((f.st === 'HITSTUN' || f.st === 'DOWN' || f.st === 'STAGGER') && f.burstCd <= 0 && f.fin >= B.burstCost) P.push([[inp.label('down') + '+' + inp.label('dodge')], '긴급 탈출']);
+    if (!f.strongDown && f.fsm.is('HITSTUN', 'DOWN', 'STAGGER') && f.burstCd <= 0 && f.fin >= B.burstCost) P.push([[inp.label('down') + '+' + inp.label('dodge')], '긴급 탈출']);
     // laid out by their real widths, centred, so long labels never run into each other
     const PL = P.slice(0, 3), ww = PL.map(([k, t]) => k.reduce((s, kk) => s + Math.max(11, textWidth(kk, 11) + 6) + 2, 0) + textWidth(t, 11) + 14);
     let px = 320 - (ww.reduce((s, w) => s + w, 0) + (PL.length - 1) * 8) / 2;
@@ -9996,7 +10236,8 @@ class HUD {
     const parts = [];
     if (f.downs) parts.push(`다운 ${f.downs}회`);
     if (f.dodgeCd > 0) parts.push('회피 대기');
-    if (f.burstCd > 0) parts.push(`긴급탈출 ${Math.ceil(f.burstCd)}초`);
+    if (f.strongDown) parts.push('강한 쓰러짐 · 긴급 탈출 불가');
+    else if (f.burstCd > 0) parts.push(`긴급탈출 ${Math.ceil(f.burstCd)}초`);
     else if (f.fin < B.burstCost) parts.push('긴급탈출: 게이지 부족');
     if (f.boost > 0) parts.push('로프 가속');
     if (f.exhausted) parts.push('지침');
@@ -10332,7 +10573,7 @@ function caseAt(g, px, py) {
   rect(g, '#06070e', px - 5, py - 12, 10, 4); rect(g, '#2a1a0c', px - 4, py - 11, 8, 2);
 }
 
-return { drawSpecialBack, drawSpecialFront };
+return { drawSpecialBack, drawSpecialFront, caseAt };
 })();
 // ---- net/Lockstep.js
 __m["net/Lockstep.js"] = (function () {
@@ -11468,6 +11709,16 @@ function hash(...a) { let h = 2166136261; for (const x of a) { const s = String(
 const marketOf = d => d.market || (d.market = { buys: {}, sold: {}, visit: null, gifts: {} });
 const dayKey = d => `${d.season || 1}-${d.day || 1}`;
 const dayIndex = d => ((d.season || 1) - 1) * 28 + (d.day || 1) - 1;
+const LOBBY_DEALS = ['shop', 'merchant'];
+const LOBBY_DISCOUNT = .25;
+function discountVisitor(d) {
+  const deal = d.market?.sale;
+  return deal && deal.at === dayIndex(d) && SELLERS[deal.shop] ? { ...deal, ...SELLERS[deal.shop] } : null;
+}
+function discountStock(deal, goods) {
+  return goods.slice().sort((a, b) => hash(deal.at, deal.shop, a.id) - hash(deal.at, deal.shop, b.id)).slice(0, deal.count);
+}
+const discountPrice = value => Math.max(100, Math.round(value * (1 - LOBBY_DISCOUNT) / 100) * 100);
 const inflation = d => 1 + MARKET.rise * Math.floor(dayIndex(d) / MARKET.every);
 const swing = (d, shop, key) => 1 + (hash(dayKey(d), shop, key) * 2 - 1) * MARKET.swing;
 const loyalToday = (d, shop) => (marketOf(d).buys[shop] || 0) >= MARKET.loyal && hash(dayKey(d), shop, 'loyal') < MARKET.loyalChance;
@@ -11504,6 +11755,12 @@ function marketMorning(d, dayBefore) {
     if (!S.gift || (M.buys[s] || 0) < MARKET.visit || dayIndex(d) - (M.gifts[s] != null ? M.gifts[s] : -99) < MARKET.visitGap) continue;
     if (hash(dayKey(d), s, 'visit') < MARKET.visitChance) { M.visit = s; break; }
   }
+  M.sale = null;
+  const at = dayIndex(d);
+  if (!M.visit && at >= 2 && hash(dayKey(d), 'lobbySale') < .22) {
+    const seller = LOBBY_DEALS[Math.floor(hash(dayKey(d), 'seller') * LOBBY_DEALS.length)];
+    M.sale = { at, shop: seller, count: 2 + Math.floor(hash(dayKey(d), 'saleCount') * 2) };
+  }
   if (dayBefore != null && Math.floor(dayIndex(d) / MARKET.every) > Math.floor(dayBefore / MARKET.every)) msgs.push(`물가가 조금 올랐다 (평소보다 +${Math.round((inflation(d) - 1) * 100)}%)`);
   return msgs;
 }
@@ -11511,6 +11768,8 @@ const visitor = d => { const M = marketOf(d); return M.visit && M.visit !== 'don
 function takeGift(d) { const M = marketOf(d), V = visitor(d); if (!V) return null; d.buffs = d.buffs || {}; d.buffs[V.gift.buff] = V.gift.v; M.gifts[V.id] = dayIndex(d); M.visit = 'done'; return V; }
 // ---- 웨이브 상회 (from day 10): the better, dearer versions, the F+K slot, finishers
 const waveOpen = d => (d.season || 1) > 1 || (d.day || 1) >= MARKET.waveDay;
+const WEIGHT_FOOD_CAP = 18;
+const WEIGHT_FOOD_GAIN = 6;
 const WAVE_ITEMS = [
   { id: 'slotF', name: 'F+K 잡기 칸', price: 450000, desc: '정면 잡기에 F+K 칸이 생긴다. Tab → 기술에서 기술을 넣자.', once: 1 },
   { id: 'champBandage', name: '챔피언의 붕대', price: 46000, desc: '부상 -40. 소지품에 넣어 둔다. (붕대의 상위 호환)', give: 'champBandage', many: 1 },
@@ -11518,6 +11777,7 @@ const WAVE_ITEMS = [
   { id: 'titanGuard', name: '티타늄 보호대', price: 58000, desc: '다음 경기에서 쌓이는 부상 -70%. (강철 보호대의 상위 호환)', buff: { guard: .3 } },
   { id: 'stormCharm', name: '폭풍 부적', price: 54000, desc: '다음 경기를 피니셔 게이지 80으로 시작. (파도 부적의 상위 호환)', buff: { finStart: 80 } },
   { id: 'eelGold', name: '황금 장어즙', price: 42000, desc: '피로 0, 부상 -12. 바로 마신다. (장어즙의 상위 호환)', now: { fat: 100, inj: 12 } },
+  { id: 'waveMeal', name: '선원의 고단백 정식', price: 90000, desc: `체중 +${WEIGHT_FOOD_GAIN}kg · 누적 +${WEIGHT_FOOD_CAP}kg 한도 · 들어 올리는 힘 증가`, weight: WEIGHT_FOOD_GAIN, many: 1 },
 ];
 // two books of finishers a day, from the ones the career does not know yet
 function waveBooks(d, known) {
@@ -11526,7 +11786,86 @@ function waveBooks(d, known) {
   return pool.slice(0, 2).map(id => ({ id: 'fin_' + id, name: `필살기의 서: ${FINISHERS[id].name}`, price: 380000, desc: '피니셔를 하나 더 배운다. Tab → 기술에서 F로 바꾼다.', fin: id, once: 1 }));
 }
 
-return { price, stock, bought, marketNote, marketMorning, takeGift, waveBooks, MARKET, SELLERS, marketOf, dayIndex, inflation, swing, loyalToday, trend, visitor, waveOpen, WAVE_ITEMS };
+return { discountVisitor, discountStock, price, stock, bought, marketNote, marketMorning, takeGift, waveBooks, MARKET, SELLERS, marketOf, dayIndex, LOBBY_DISCOUNT, discountPrice, inflation, swing, loyalToday, trend, visitor, waveOpen, WEIGHT_FOOD_CAP, WEIGHT_FOOD_GAIN, WAVE_ITEMS };
+})();
+// ---- world/quests.js
+__m["world/quests.js"] = (function () {
+// The wrestlers in the lobby ask for things now and then: bring them something from a shop ("이봐, 붕대 하나 사다 줄
+// 수 있겠나?"), be their sparring partner in the underground ring, or show them one of your moves in the gym ring.
+// Doing it raises their liking (호감도, 0..100); at 30, 60 and 90 they come back with something: an item, money,
+// a move of their own. A fish from the dock is a small present too. 호감도 안경 (worn) shows the hearts in town.
+//   d.quest = { id, kind: 'item' | 'spar' | 'teach', item, move, day, until, done }   d.aff = { id: 0..100 }
+const { CHARACTERS } = __m["data/characters.js"];
+const { MOVES } = __m["data/moves.js"];
+const { dayIndex } = __m["world/market.js"];
+const QUEST = { from: 3, chance: .35, days: 3, missedFame: 10, missedAff: 15, gain: { item: 18, spar: 22, teach: 20 }, sparWin: 8, fish: 6, bigFish: 14, steps: [30, 60, 90] };
+const QUEST_ITEMS = [{ id: 'bandage', name: '붕대', where: '돛대 상회' }, { id: 'drink', name: '이온 음료', where: '돛대 상회' }];
+const affOf = (d, id) => (d.aff && d.aff[id]) || 0;
+function addAff(d, id, n) {
+  const A = d.aff || (d.aff = {}), before = A[id] || 0;
+  A[id] = Math.max(0, Math.min(100, before + n));
+  return QUEST.steps.filter(s => before < s && A[id] >= s);   // the thresholds crossed: gifts are due
+}
+const hash = (...a) => { let h = 2166136261; for (const x of a) { const s = String(x); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } } return ((h >>> 0) % 100003) / 100003; };
+const questDueAt = (d, q) => q.dueAt ?? dayIndex({ season: d.season, day: q.until });
+const questActive = (d, q = d.quest) => !!q && !q.done && dayIndex(d) <= questDueAt(d, q);
+function questDeadline(d, q = d.quest) {
+  const at = questDueAt(d, q), season = Math.floor(at / 28) + 1, day = at % 28 + 1;
+  return season === d.season ? `${day}일까지` : `시즌 ${season} ${day}일까지`;
+}
+function questMorning(d, pause, previousDay) {
+  const q = d.quest;
+  if (!q || q.done || !CHARACTERS[q.id]) return null;
+  const due = questDueAt(d, q), day = dayIndex(d);
+  if (pause && previousDay <= due && previousDay < day) {
+    q.dueAt = due + 1;
+    return `선항 레슬링 사건으로 부탁 기한이 연장됐다. ${questDeadline(d, q)}.`;
+  }
+  if (day <= due) return null;
+  q.done = 'expired';
+  d.fame = Math.max(0, d.fame - QUEST.missedFame);
+  addAff(d, q.id, -QUEST.missedAff);
+  return `${CHARACTERS[q.id].name}와의 약속을 지키지 못했다. 명성 -${QUEST.missedFame} · 호감도 -${QUEST.missedAff}.`;
+}
+// one of the wrestlers in the lobby today asks for something (one quest at a time)
+function questDue(d, here) {
+  const q = d.quest;
+  if ((d.season || 1) === 1 && d.day < QUEST.from) return null;   // not in the first days of a career
+  if (d.contract && d.contract.day === d.day) return null;          // nor on the day of a contract match
+  if (questActive(d, q)) return null;
+  if (q && (q.at ?? dayIndex({ season: d.season, day: q.day })) === dayIndex(d)) return null;
+  const ids = here.filter(id => CHARACTERS[id] && !CHARACTERS[id].thug && !CHARACTERS[id].boss);
+  if (!ids.length || hash(d.season, d.day, 'quest') >= QUEST.chance) return null;
+  return ids[Math.floor(hash(d.day, 'who') * ids.length) % ids.length];
+}
+function makeQuest(d, id, equipped, accept = true) {
+  const r = hash(d.season, d.day, id), moves = equipped.filter(m => MOVES[m] && MOVES[m].pos !== 'dash');
+  const kind = r < .4 ? 'item' : r < .7 || !moves.length ? 'spar' : 'teach';
+  const at = dayIndex(d);
+  const q = { id, kind, day: d.day, until: d.day + QUEST.days, at, dueAt: at + QUEST.days, done: 0 };
+  if (kind === 'item') q.item = QUEST_ITEMS[Math.floor(hash(d.day, id, 'item') * QUEST_ITEMS.length) % QUEST_ITEMS.length].id;
+  if (kind === 'teach') q.move = moves[Math.floor(hash(d.day, id, 'move') * moves.length) % moves.length];
+  if (accept) d.quest = q;
+  return q;
+}
+function questAsk(q) {
+  const it = QUEST_ITEMS.find(i => i.id === q.item);
+  if (q.kind === 'item') return `이봐, ${it.name} 하나 사다 줄 수 있겠나? ${it.where}에 있을 거야. 내가 오늘 다리가 좀 무거워서.`;
+  if (q.kind === 'spar') return '나의 연습 상대가 되어 주게. 지하 격투장에서 한 판. 승패는 상관없어, 땀이 필요하거든.';
+  return `자네의 '${MOVES[q.move].name}', 나한테도 좀 알려 주게. 훈련장 링에서 나한테 한 번만 걸어 줘.`;
+}
+const questText = q => (!q ? '' : q.kind === 'item' ? `${CHARACTERS[q.id].name}에게 ${QUEST_ITEMS.find(i => i.id === q.item).name} 갖다주기` : q.kind === 'spar' ? `지하 격투장에서 ${CHARACTERS[q.id].name}의 연습 상대` : `훈련장 링에서 ${CHARACTERS[q.id].name}에게 '${MOVES[q.move].name}' 걸어 주기`);
+// what they give back when their liking crosses 30, 60, 90
+function questReward(c, id, step) {
+  const d = c.d, ch = CHARACTERS[id];
+  if (step === 30) { d.items.bandage = (d.items.bandage || 0) + 2; return { text: '붕대 두 개를 챙겨 줬다', line: '이거 받아. 링에서 다치지 말라고.' }; }
+  if (step === 60) { const m = 30000 + (d.season || 1) * 10000; c.earn(m); return { text: `용돈 ${m.toLocaleString()}원을 받았다`, line: '지난번 고마웠어. 얼마 안 되지만 밥이나 사 먹어.' }; }
+  const pool = [...Object.values(ch.moves.front || {}), ...Object.values(ch.moves.rear || {})].filter((m, i, a) => MOVES[m] && !d.known.includes(m) && a.indexOf(m) === i);
+  if (pool.length) { const m = pool[0]; c.learn(m); return { text: `기술의 서: ${MOVES[m].name}`, line: `내 비장의 기술 '${MOVES[m].name}', 너한테만 알려 주지.`, move: m }; }
+  d.items.champBandage = (d.items.champBandage || 0) + 1; return { text: '챔피언의 붕대를 받았다', line: '가르칠 건 없지만, 이건 정말 귀한 거야.' };
+}
+
+return { addAff, questDeadline, questMorning, questDue, makeQuest, questAsk, questReward, QUEST, QUEST_ITEMS, affOf, questActive, questText };
 })();
 // ---- world/blackRope.js
 __m["world/blackRope.js"] = (function () {
@@ -11674,7 +12013,8 @@ return { brRival, brMeetDue, brMeet, brJoinLeague, brActivate, brAfterMatch, brA
 __m["world/CareerManager.js"] = (function () {
 // Career state and rules: stats, money, fame, ranking, season calendar, contracts, injuries, saving.
 const { playerStage } = __m["data/entrances.js"];
-const { marketMorning } = __m["world/market.js"];
+const { dayIndex, marketMorning, WEIGHT_FOOD_CAP } = __m["world/market.js"];
+const { questActive, questMorning } = __m["world/quests.js"];
 const { SYNERGY, needMoves, synReady } = __m["data/synergy.js"];
 const { BR, isBR, brState, brAfterMatch, brOffer, brLobbyFix } = __m["world/blackRope.js"];
 const { RNG, clamp, deepClone, fmtMoney } = __m["core/util.js"];
@@ -11682,15 +12022,28 @@ const { Save } = __m["core/SaveManager.js"];
 const { CHARACTERS, ROSTER_IDS } = __m["data/characters.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { MOVES, FINISHERS } = __m["data/moves.js"];
+const { ringOutSlot } = __m["combat/CharacterController.js"];
 const { MASTERY, EVOLVE, MAX_LV, masteryLv, lvText } = __m["data/mastery.js"];
 const { harborBegin, harborAdd, harborBroken, leagueShare, morningGifts } = __m["world/harbor.js"];
-const { OCEAN, oceanBegin, oceanBeltLost, oceanMigrate, oceanDue, domeWrecked } = __m["world/ocean.js"];
+const { OCEAN, bossMissing, oceanBegin, oceanBeltLost, oceanMigrate, oceanDue, domeWrecked } = __m["world/ocean.js"];
 const SLOT_NAMES = ['오전', '오후', '저녁'];
 const SEASON_DAYS = 28;
+const RIVAL = { from: 3, callGap: 5, decline: 35, loss: 35, crew: ['bokja', 'taesan'] };   // from: not in the first days of a career (as the favours and the gang)
+const FOG_MAX_GROWTH = 4;
+const FOG_CHALLENGE = { rank: { matches: 5, decline: 100 }, title: { matches: 10, decline: 150 } };
+const MITB_RATE = .05;
+const MITB_DAYS = 7;
+const MITB_RETAKE_WINS = 3;
+const REVENGE_RUN_IN = { chance: .06, maxAff: 60, days: 7 };
+function finiteNumber(value) {
+  const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : 0;
+  return Number.isFinite(n) ? n : 0;
+}
+const injuryValue = value => clamp(finiteNumber(value), 0, 100);
 // Growth per trained level (levels go 0..20).
 // 기본 공격력: J strings, running strikes, dives, punches in a hold. 스킬 공격력: every move and finisher (and the grip in a
 // tie-up). 민첩성: one stat for speed and the jump (AGI). 크리티컬 확률: a chance on every hit and move (B.crit*).
-const STAT_GROWTH = { hp: [2.6, '최대 체력'], stun: [2.3, '최대 기절 저항'], atk: [.022, '기본 공격력'], grp: [.022, '스킬 공격력'], agi: [.012, '민첩성'], crit: [.0075, '크리티컬 확률'], rec: [.02, '기술 회복'], tough: [.018, '맷집'], fin: [.025, '피니셔 충전'], brk: [.03, '스턴 브레이커'] };
+const STAT_GROWTH = { hp: [2.6, '최대 체력'], stun: [2.3, '최대 기절 저항'], atk: [.022, '기본 공격력'], grp: [.022, '스킬 공격력'], agi: [.012, '민첩성'], crit: [.0075, '크리티컬 확률'], rec: [.02, '테크닉'], tough: [.018, '맷집'], fin: [.025, '피니셔 충전'], brk: [.03, '스턴 브레이커'] };
 const AGI = { spd: .012, jump: .016 };   // one level of 민첩성: +1.2% speed and +1.6% jump
 const TOUGH = { down: .018, kbr: .02 };   // one level of 맷집: +1.8% getting up (and the stun gauge back) and +2% against knockback
 const STYLE_BASE = {
@@ -11838,7 +12191,7 @@ class Career {
   oldSyn(raw) { if (raw && !('syn' in raw)) { const n = (this.d.record.w || 0) + (this.d.record.l || 0); this.d.syn = n ? OLD_FREE.slice() : []; } }
   constructor() {
     this.d = {
-      v: 2, saveSlot: 1, name: '신인', style: 'all', look: null, money: 60000, fame: 0, xp: 0, level: 1, points: 0, injury: 0, fatigue: 0,
+      v: 2, saveSlot: 1, name: '신인', style: 'all', look: null, money: 60000, fame: 0, xp: 0, level: 1, points: 0, injury: 0, fatigue: 0, weightGain: 0,
       record: { w: 0, l: 0, d: 0, ko: 0, pin: 0, streak: 0, official: 0 }, season: 1, day: 1, slot: 0, contract: null, offers: [], offersDay: 0,
       items: { bandage: 1, drink: 1 }, gear: {}, owned: [], outfit: null, flags: {}, npc: {}, h2h: {}, league: [], titles: [], history: [], loc: 'lobby', x: 240,
       seasonLog: { w: 0, l: 0, earned: 0, startLv: null, startRank: null, matches: [] }, earnedTotal: 0, lastResult: null, retired: false, events: {},
@@ -11846,8 +12199,27 @@ class Career {
     };
   }
   // old saves: 이동 속도 + 점프력 become 민첩성 (the larger level; the smaller one comes back as points), 크리티컬 starts at 0
-  migrate() { if (!this.d.flags.champion && this.d.champ === 'fogking') this.d.champ = null;   // 안개왕 is 야항's king now: the harbour title stands empty
-    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.lv && this.d.lv.tough == null) { const L = this.d.lv, a = L.down || 0, b2 = L.kbr || 0; L.tough = Math.max(a, b2); this.d.points = (this.d.points || 0) + Math.floor(Math.min(a, b2)); delete L.down; delete L.kbr; }   /* 기절·다운 회복 + 넉백 저항 → 맷집: the higher of the two, the other back as points */ if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
+  migrate() {
+    this.d.injury = injuryValue(this.d.injury);
+    this.d.weightGain = this.weightGain;
+    const q = this.d.quest;
+    if (q && !q.done && q.dueAt == null) {
+      if (questActive(this.d)) {
+        q.at = dayIndex({ season: this.d.season, day: q.day });
+        q.dueAt = dayIndex({ season: this.d.season, day: q.until });
+      } else q.done = 'expired';
+    }
+    const L = this.d.lv;
+    if (L && L.tough == null) {
+      const down = L.down || 0, kbr = L.kbr || 0;
+      L.tough = Math.max(down, kbr);
+      this.d.points = (this.d.points || 0) + Math.floor(Math.min(down, kbr));
+      delete L.down;
+      delete L.kbr;
+    }
+    // Very old saves used Fog King as the placeholder for a vacant title.
+    if (!this.d.flags.champion && this.d.champ === 'fogking' && !this.d.flags.fogTitle) this.d.champ = null;
+    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
   // rear grabs are gone: the moves from the old rear slots go to Q/E/R + K once those are open (and stay known)
   frontOnly() { const M = this.d.moves; if (!M || !M.front) return; M.career = 1; const R = M.rear || {}; for (const [s, r] of [['q', 'n'], ['e', 'b'], ['r', 'u']]) { if (M.front[s] === undefined) M.front[s] = null; if (!M.front[s] && R[r] && slotOpen(this.d, s) && !Object.values(M.front).includes(R[r])) M.front[s] = R[r]; } if (M.front.fk === undefined) M.front.fk = null; }
   // careers from before the story log: the first match, win and loss from the history if it still holds them all
@@ -11870,12 +12242,16 @@ class Career {
     return L;
   }
   get champion() { return this.d.flags.champion ? 'player' : (this.d.champ || null); }   // null: the harbour title is vacant
+  get storyMatchPending() {
+    const d = this.d;
+    return bossMissing(d) || ['FIRST_INVASION_PENDING', 'SECOND_INVASION_PENDING', 'FINAL_INVASION_PENDING', 'ESCAPE_SEQUENCE'].includes(d.ow?.state);
+  }
   // the harbour championship: the other finalist (서도현 if he is near the top), and the one the qualifier is against
   finalist() { const L = this.rankList().filter(e => e.id !== 'player' && CHARACTERS[e.id] && !CHARACTERS[e.id].thug); if (!L.length) return 'dohyun'; const r = L.slice(0, 3).find(e => e.id === 'dohyun'); return (r || L[0]).id; }
   qualifierFoe() { const fin = this.finalist(), L = this.rankList().filter(e => e.id !== 'player' && e.id !== fin && CHARACTERS[e.id] && !CHARACTERS[e.id].thug); return L.length ? L[0].id : null; }
   // Win streaks make the other wrestlers sharper and heavier, losses ease them off (B: dda range and steps).
   // strong foes have their own band: title matches, 선항 레슬링, bosses, the underground revenge
-  static strongKind(kind, o) { return ['title', 'revenge', 'oceanSpecial'].includes(kind) || (kind === 'ship' && !!(o && CHARACTERS[o.opp] && /갑판장|항해사|선장/.test(CHARACTERS[o.opp].rank || ''))) || !!(o && (o.bossPhases || o.title)) || !!(o && CHARACTERS[o.opp] && CHARACTERS[o.opp].boss); }
+  static strongKind(kind, o) { return ['title', 'revenge', 'oceanSpecial'].includes(kind) || (kind === 'ship' && !!(o && CHARACTERS[o.opp] && /갑판장|항해사|선장/.test(CHARACTERS[o.opp].rank || ''))) || !!(o && (o.bossPhases || o.title || o.kind === 'rival')) || !!(o && CHARACTERS[o.opp] && CHARACTERS[o.opp].boss); }
   ddaFor(id, strong) {
     const d = this.d, raw = strong ? (d.ddaBoss || 0) * B.ddaStrongK : d.dda || 0, c = CHARACTERS[id];
     // the band cannot undo your growth: foes below you in the ranking barely move, the ones around you only so far,
@@ -11887,6 +12263,67 @@ class Career {
     const s = c.stats;
     return { stats: { hp: s.hp * (1 + k * .8), atk: s.atk * (1 + k * .5), stun: s.stun * (1 + k * .5) }, aiBoost: k };
   }
+  fogMods(entrant) {
+    const n = clamp(this.d.flags.fogDefeats ?? (this.d.yahang?.king ? 1 : 0), 0, FOG_MAX_GROWTH);
+    const fog = CHARACTERS.fogking, stats = { ...fog.stats, ...entrant.stats }, moves = deepClone(fog.moves);
+    stats.hp *= 1 + .06 * n;
+    stats.stun *= 1 + .05 * n;
+    stats.grp *= 1 + .04 * n;
+    if (n >= 2) moves.front.e = 'giantSwing';
+    if (n >= 3) moves.front.r = 'f5';
+    const synergies = ['breakerStretch', 'whipBomb'];
+    if (n >= 1) synergies.push('chokeElbow', 'whipChoke');
+    if (n >= 2) synergies.push('german2', 'bomb2');
+    if (n >= 3) synergies.push('whipF5', 'pileHammer');
+    return { stats, moves, synergies, difficulty: n >= 3 ? 'expert' : entrant.difficulty, aiBoost: (entrant.aiBoost || 0) + .05 * n };
+  }
+  fogOffer(forcedOnly = false) {
+    const d = this.d, f = d.flags;
+    if (!f.metBoss || d.contract || f.seasonEnd || this.storyMatchPending) return null;
+    const forced = !!f.champion && f.fogForcedAt != null && dayIndex(d) >= f.fogForcedAt;
+    if (!forced && f.champion && f.fogForcedAt != null) return null;
+    const title = f.champion && f.fogTitleHold >= FOG_CHALLENGE.title.matches && !f.fogTitleOffered;
+    const rank = this.rank === 1 && f.fogRankHold >= FOG_CHALLENGE.rank.matches && !f.fogRankOffered;
+    if (!forced && (forcedOnly || !title && !rank)) return null;
+    const challenge = forced ? 'forced' : title ? 'title' : 'rank', belt = challenge !== 'rank';
+    return { challenge, declines: FOG_CHALLENGE[challenge]?.decline || 0, kind: 'fogChallenge', opp: 'fogking', oppName: CHARACTERS.fogking.name,
+      reward: belt ? 300000 : 170000, fame: belt ? 40 : 25, mode: 'single', arena: belt ? this.titleVenue.arena : 'hall',
+      day: d.day + (forced ? 0 : 1), difficulty: 'hard', title: belt ? 1 : 0, defense: belt ? 1 : 0, bossPhases: 1 };
+  }
+  revengeRunIn(exclude, random = Math.random) {
+    const d = this.d, now = dayIndex(d);
+    const eligible = Object.entries(d.runInLosses || {}).filter(([id, at]) =>
+      CHARACTERS[id]?.finisher && !exclude.includes(id) && now >= at && now - at <= REVENGE_RUN_IN.days &&
+      (d.aff?.[id] || 0) <= REVENGE_RUN_IN.maxAff);
+    if (!eligible.length || random() >= REVENGE_RUN_IN.chance) return null;
+    eligible.sort((a, b) => b[1] - a[1]);
+    return eligible[0][0];
+  }
+  markRevengeRunIn(id) {
+    if (this.d.runInLosses) delete this.d.runInLosses[id];
+    this.save();
+  }
+  answerFog(o, accept) {
+    const d = this.d, f = d.flags, current = this.fogOffer();
+    if (!current || current.challenge !== o.challenge) return null;
+    if (current.challenge === 'forced') delete f.fogForcedAt;
+    else {
+      if (f.fogRankHold >= FOG_CHALLENGE.rank.matches) f.fogRankOffered = true;
+      if (current.challenge === 'title') f.fogTitleOffered = true;
+    }
+    if (accept) return this.accept(current);
+    const before = d.fame;
+    d.fame = Math.max(0, d.fame - current.declines);
+    this.save();
+    return before - d.fame;
+  }
+  trackFog(rankBefore, heldBefore, counted) {
+    const f = this.d.flags, rank = this.rank === 1, belt = f.champion;
+    if (!rank) { f.fogRankHold = 0; f.fogRankOffered = false; }
+    else if (counted && rankBefore === 1) f.fogRankHold = Math.min((f.fogRankHold || 0) + 1, FOG_CHALLENGE.rank.matches);
+    if (!belt) { f.fogTitleHold = 0; f.fogTitleOffered = false; delete f.fogForcedAt; }
+    else if (counted && heldBefore) f.fogTitleHold = Math.min((f.fogTitleHold || 0) + 1, FOG_CHALLENGE.title.matches);
+  }
   // one step of the rubber band: the streak decides the size, the last ten results pull it toward the band
   ddaStep(k0, won, strong) {
     const d = this.d, logK = strong ? 'ddaLogBoss' : 'ddaLog', log = d[logK] || (d[logK] = []);
@@ -11897,13 +12334,33 @@ class Career {
     return clamp(k0 + step + pull, B.ddaMin, B.ddaMax);
   }
   // Money in the Bank: the case you hold, or the one somebody holds against you
-  get mitbOpen() { const M = this.d.mitb; return !!(M && this.d.day <= M.until); }
+  get mitbDays() {
+    const M = this.d.mitb;
+    if (!M || !Number.isFinite(M.until)) return 0;
+    const end = M.untilAt ?? dayIndex({ season: M.season || this.d.season, day: M.until });
+    return Math.max(0, end - dayIndex(this.d) + 1);
+  }
+  get mitbOpen() { return this.mitbDays > 0; }
+  awardMitb(holder, guaranteed = false) {
+    const d = this.d;
+    d.mitb = { holder, guaranteed, until: d.day + MITB_DAYS, untilAt: dayIndex(d) + MITB_DAYS };
+  }
+  consumeMitb(holder) {
+    if (!this.mitbOpen || this.d.mitb.holder !== holder) return false;
+    this.d.mitb = null;
+    return true;
+  }
+  cashInCandidate(random = Math.random) {
+    const M = this.d.mitb;
+    if (!this.d.flags.champion || !this.mitbOpen || !CHARACTERS[M?.holder]) return null;
+    return M.guaranteed || random() < MITB_RATE ? M.holder : null;
+  }
   // Player rank: position among the league plus the player (1 = top contender).
   rankList() {
     const L = this.d.league.slice();
     const me = { id: 'player', pts: this.d.flags.rankPts || 0, w: this.d.record.w, l: this.d.record.l };
     L.push(me);
-    L.sort((a, b) => b.pts - a.pts || (a.id === 'player' ? 1 : -1));
+    L.sort((a, b) => b.pts - a.pts || Number(a.id === 'player') - Number(b.id === 'player'));
     return L;
   }
   get rank() { return this.rankList().findIndex(e => e.id === 'player') + 1; }
@@ -11913,13 +12370,24 @@ class Career {
     const S = STYLE_BASE[this.d.style] || STYLE_BASE.all, b = Object.assign({}, S.stats), L = this.d.lv;
     b.hp += L.hp * STAT_GROWTH.hp[0]; b.stun += L.stun * STAT_GROWTH.stun[0];
     for (const k of ['atk', 'grp', 'rec', 'fin']) b[k] *= 1 + (L[k] || 0) * STAT_GROWTH[k][0];
-    b.down *= 1 + (L.tough || 0) * TOUGH.down; b.kbr *= 1 + (L.tough || 0) * TOUGH.kbr;   // 맷집
+    const tough = clamp(finiteNumber(L.tough), 0, 20);
+    b.down *= 1 + tough * TOUGH.down; b.kbr *= 1 + tough * TOUGH.kbr;   // 맷집
     b.spd *= 1 + (L.agi || 0) * AGI.spd; b.jump *= 1 + (L.agi || 0) * AGI.jump;
     b.crit = B.critBase + (L.crit || 0) * STAT_GROWTH.crit[0];
     b.brk = 1 + (L.brk || 0) * STAT_GROWTH.brk[0];
     for (const slot in this.d.gear) { const it = SHOP_ITEMS.find(i => i.id === this.d.gear[slot]); if (it && it.mod) for (const k in it.mod) { if (k === 'stun' || k === 'hp') b[k] += it.mod[k]; else b[k] *= 1 + it.mod[k]; } }
-    b.lift *= 1 + L.grp * .015 + L.hp * .008;
+    b.down = Math.min(b.down, 1.65);
+    b.kbr = Math.min(b.kbr, 2.2);
+    b.tech = clamp(finiteNumber(L.rec), 0, 20);
+    b.weight += this.weightGain;
+    b.lift *= (1 + L.grp * .015 + L.hp * .008) * (1 + this.weightGain * .01);
     return b;
+  }
+  get weightGain() { return clamp(finiteNumber(this.d.weightGain), 0, WEIGHT_FOOD_CAP); }
+  buyWeightFood(amount, price) {
+    if (this.weightGain >= WEIGHT_FOOD_CAP || !this.pay(price)) return false;
+    this.d.weightGain = Math.min(WEIGHT_FOOD_CAP, this.weightGain + amount);
+    return true;
   }
   get styleDef() { return STYLE_BASE[this.d.style] || STYLE_BASE.all; }
   look() {
@@ -11938,6 +12406,7 @@ class Career {
     if (bf.atk) st.atk *= bf.atk;
     return { char: Object.assign({}, CHARACTERS.rookie, { id: 'player', name: this.d.name, nick: S.label, style: this.d.style, look: this.look(), stance: S.stance, stats: st, chain: S.chain, run: S.run, air: S.air, dive: mv.topDown || S.dive, topStand: mv.topStand || 'missileDropkick', ground: 'stomp', moves: this.d.moves, finisher: this.d.finisher, color: '#3fe0d0', lines: { win: '해냈다!', lose: '다음엔…', intro: '시작이다.' } }), ctrl, name: this.d.name, stats: st, hpStart: fat > 70 ? .9 : 1, fin: Math.max(this.d.flags.pajeon ? 20 : fat < 20 ? 10 : 0, bf.finStart || 0), mastery: this.masteryPower(), synergies: (this.d.syn || []).slice() };
   }
+  rumbleReady() { return !!ringOutSlot(this.d.moves?.front, slot => slotOpen(this.d, slot)); }
   // ---- time ----
   get timeText() { return `시즌 ${this.d.season} · ${this.d.day}일차 ${SLOT_NAMES[this.d.slot]}`; }
   spendSlot(n = 1) {
@@ -11951,12 +12420,12 @@ class Career {
   nextDay(forced) {
     const d = this.d, msgs = [];
     // the case runs out: an unused one is gone; somebody else's they cash in on the champion while you watch
-    if (d.mitb && d.day >= d.mitb.until) {
+    if (d.mitb && this.mitbDays <= 1) {
       const M = d.mitb; d.mitb = null;
       if (M.holder === 'player') msgs.push('머니 인 더 뱅크 가방의 기한이 지났다… 도전권이 사라졌다.');
       else if (!d.flags.champion && CHARACTERS[M.holder]) {
         const rr = new RNG(d.season * 77 + d.day);
-        if (d.champ && rr.chance(.45) && M.holder !== d.champ) { msgs.push(`${CHARACTERS[M.holder].name}이(가) 가방을 써서 ${CHARACTERS[d.champ || 'fogking'].name}을(를) 꺾었다! 새 챔피언이다.`); d.champ = M.holder; }
+        if (CHARACTERS[d.champ] && rr.chance(.45) && M.holder !== d.champ) { msgs.push(`${CHARACTERS[M.holder].name}이(가) 가방을 써서 ${CHARACTERS[d.champ].name}을(를) 꺾었다! 새 챔피언이다.`); d.champ = M.holder; if (M.holder === 'fogking') d.flags.fogTitle = 1; }
         else msgs.push(`${CHARACTERS[M.holder].name}의 가방 캐시인은 실패로 끝났다.`);
       }
     }
@@ -11965,29 +12434,40 @@ class Career {
       const rr = new RNG(d.season * 91 + d.day), top = this.rankList().filter(e => e.id !== 'player' && CHARACTERS[e.id] && !CHARACTERS[e.id].thug).slice(0, 4);
       const h = rr.pick(top.length ? top : [{ id: 'dohyun' }]).id;
       d.events['mitb' + d.season] = 'ai';
-      d.mitb = { holder: h, until: d.day + 7 };
+      this.awardMitb(h);
       msgs.push(`${CHARACTERS[h].name}이(가) 머니 인 더 뱅크 가방을 차지했다. 챔피언, 언제 들이닥칠지 모른다!`);
     }
     // contract deadline passed without a match
-    if (d.contract && d.day >= d.contract.day) { msgs.push(`${d.contract.oppName}와의 계약 경기에 나가지 않았다. 명성 -6, 기권패 처리.`); d.fame = Math.max(0, d.fame - 6); d.record.l++; d.record.streak = 0; d.contract = null; d.flags.noShow = (d.flags.noShow || 0) + 1; }
+    if (d.contract && d.contract.challenge !== 'forced' && d.day >= d.contract.day) {
+      const loss = d.contract.kind === 'rival' ? RIVAL.loss + 5 * this.rivalTerms(d.contract).crew.length : 6;
+      msgs.push(`${d.contract.oppName}와의 계약 경기에 나가지 않았다. 명성 -${loss}, 기권패 처리.`);
+      d.fame = Math.max(0, d.fame - loss); d.record.l++; d.record.streak = 0; d.contract = null; d.flags.noShow = (d.flags.noShow || 0) + 1;
+    }
     // the champion's royalties: shirts, posters, a milk advert
     if (d.flags.champion) { const roy = Math.round((8000 + d.fame * 60) / 1000) * 1000; this.earn(roy); msgs.push(`챔피언 굿즈 로열티 +${fmtMoney(roy)}`); }
     msgs.push(...morningGifts(d));   // the harbour's people and the sponsor, for the pier
-    const before = ((d.season || 1) - 1) * 28 + (d.day || 1) - 1;
+    const before = dayIndex(d);
     d.day++;
+    const questPaused = bossMissing(d) || ['FIRST_INVASION', 'SECOND_INVASION_PENDING', 'FINAL_INVASION_PENDING', 'ESCAPE_SEQUENCE'].includes(d.ow?.state);
+    const questMsg = questMorning(d, questPaused, before);
+    if (questMsg) msgs.push(questMsg);
     msgs.push(...marketMorning(d, before));
-    this.rivalCall();   // 서도현 may come for you today   // the prices creep up, a regular's seller may come by
     if (forced) d.fatigue = Math.min(100, d.fatigue + 10);
     if (d.br && d.br.lobby === 'damaged' && d.day >= d.br.fixAt) { brLobbyFix(this); msgs.push('김 반장이 로비 정리를 끝냈다. 훈련장도 다시 연다.'); }
     if (d.day > SEASON_DAYS) { d.flags.seasonEnd = true; }
     // league simulation: others win and lose too
     const r = new RNG(d.season * 100 + d.day);
     for (const e of d.league) { if (r.chance(.35)) { const up = r.chance(.5 + (CHARACTERS[e.id].stats.hp - 100) / 400); e.pts += up ? 4 : -2; up ? e.w++ : e.l++; } }
+    this.trackFog(null, false, false);
     return msgs;
   }
   // ---- injuries ----
   get injuryLevel() { const i = this.d.injury; return i >= B.injuryDanger ? 'danger' : i >= B.injuryWarn ? 'warn' : 'ok'; }
-  healInjury(pts) { const before = this.d.injury; this.d.injury = Math.max(0, this.d.injury - pts); return before - this.d.injury; }
+  healInjury(pts) {
+    const before = injuryValue(this.d.injury);
+    this.d.injury = injuryValue(before - Math.max(0, finiteNumber(pts)));
+    return before - this.d.injury;
+  }
   // ---- economy ----
   canPay(n) { return this.d.money >= n; }
   pay(n) { if (this.d.money < n) return false; this.d.money -= n; return true; }
@@ -12027,20 +12507,27 @@ class Career {
     const sp = r.weighted(stips, s => s[0])[1], extra = Object.assign({}, sp);
     out.push(mk(third, 'stip', extra));
     if (extra.pay) { const o = out[out.length - 1]; o.reward = Math.round(o.reward * extra.pay / 1000) * 1000; o.fame += 3; }
-    // rivalry: 서도현 asks for a match when the two of you sit close in the ranking
-    const rivalRank = this.rankOf('dohyun'), lastRival = d.flags.rivalDay || -9;
-    if (false && Math.abs(rivalRank - me) <= 3 && d.day - lastRival >= 5 && !out.some(o => o.opp === 'dohyun')) {   // 서도현 books it himself now (rivalCall)
-      const n = (d.h2h.dohyun ? d.h2h.dohyun.w + d.h2h.dohyun.l : 0) + 1;
-      out.unshift(mk({ id: 'dohyun' }, 'rival', { arena: 'pier', fame: 12, reward: Math.round((40000 + n * 8000) * (1 + (d.season - 1) * .3) / 1000) * 1000, desc: n === 1 ? '라이벌전 1차전. 서도현이 직접 도전장을 냈다. 부두 특설 링.' : n >= 3 ? `라이벌전 ${n}차전. 이번엔 3판 2선승으로 끝을 본다.` : `라이벌전 ${n}차전. 지난 승부를 기억하는 관중이 모인다.`, rival: n, falls: n >= 3 ? 2 : 0 }));
+    const rival = this.rivalCall();
+    if (rival) {
+      const i = out.findIndex(o => o.opp === rival.opp);
+      if (i >= 0) out.splice(i, 1);
+      out.unshift(rival);
     }
     // BLACK ROPE: their special match (a rematch after a raid or a run-in, otherwise a challenge every few days)
     { const bo = brOffer(this, mk); if (bo && !out.some(o => o.opp === bo.opp)) out.unshift(bo); }
     // events
     if (d.day >= 10 && d.day <= 14 && !d.events['rumble' + d.season]) out.unshift({ opp: 'rumble', oppName: '만선 럼블', mode: 'rumble', arena: 'hall', reward: 280000 + (d.season - 1) * 50000, fame: 22, kind: 'event', day: 14, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: '10인 로얄럼블. 톱로프 너머로 떨어지면 탈락. 참가 조건: 상대를 던지는 기술(링아웃 던지기)을 잡기 칸에 장착.', event: 'rumble' + d.season });
     if (d.day >= 18 && d.day <= 21 && !d.events['tag' + d.season]) out.unshift({ opp: 'tag', oppName: '항구 태그 대전', mode: 'tag', arena: 'pier', reward: 210000 + (d.season - 1) * 40000, fame: 15, kind: 'event', day: 21, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: '2대2 태그 매치. 파트너는 서도현.', event: 'tag' + d.season });
-    if (!d.flags.champion && d.day >= 6 && d.day <= 10 && !d.events['mitb' + d.season] && !d.mitb) { const foe = this.mitbFoe(); out.unshift({ opp: 'mitb', oppName: '머니 인 더 뱅크', mode: 'single', special: 'ladder', arena: this.titleVenue.arena, reward: 240000 + (d.season - 1) * 40000, fame: 18, kind: 'event', day: 10, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: `1:1 래더 매치 · 상대 ${CHARACTERS[foe].name}. 가방을 따면 7일 안에 원하는 때 챔피언에게 도전할 수 있다. 지면 상대가 가방을 들고 네가 챔피언일 때 노린다.`, event: 'mitb' + d.season, mitb: 1, mitbFoe: foe }); }
+    const retake = d.flags.retakeWins >= MITB_RETAKE_WINS;
+    if (!d.flags.champion && !d.mitb && (retake || d.day >= 6 && d.day <= 10 && !d.events['mitb' + d.season])) {
+      const foe = this.mitbFoe();
+      out.unshift({ opp: 'mitb', oppName: '머니 인 더 뱅크', mode: 'single', special: 'ladder', arena: this.titleVenue.arena,
+        reward: 240000 + (d.season - 1) * 40000, fame: 18, kind: 'event', day: retake ? d.day + 2 : 10,
+        difficulty: d.season >= 2 ? 'hard' : 'normal', desc: retake ? '타이틀 상실 후 공식전 3연승으로 얻은 기회.' : `1:1 래더 매치 · 상대 ${CHARACTERS[foe].name}. 가방으로 챔피언에게 도전할 수 있다.`,
+        event: retake ? `mitbRetake${d.season}-${d.day}` : 'mitb' + d.season, mitb: 1, mitbFoe: foe, retake });
+    }
     if (d.flags.champion && !d.contract && (d.day % 3 === 0 || !d.flags.lastDefense)) { const ch = others[0] || { id: 'dohyun' }; out.unshift(mk(ch, 'official', { title: 1, defense: 1, arena: this.titleVenue.arena, fame: 14, reward: Math.round((120000 + d.season * 40000) / 1000) * 1000, desc: '챔피언 방어전. 지면 벨트를 내준다.', day: d.day + 2, falls: 0 })); }
-    if (me === 1 && d.fame >= 55 && !d.flags.champion && (d.champ || 'fogking') !== 'fogking') out.unshift({ opp: d.champ, oppName: CHARACTERS[d.champ].name, mode: 'single', arena: this.titleVenue.arena, reward: 260000, fame: 36, kind: 'title', day: d.day + 2, difficulty: d.season >= 2 ? 'expert' : 'hard', rank: 0, desc: `챔피언 타이틀 매치 · 3판 2선승. 벨트는 지금 ${CHARACTERS[d.champ].name}의 허리에 있다.`, title: 1, falls: 2, bossPhases: 1 });
+    if (me === 1 && d.fame >= 55 && !d.flags.champion && CHARACTERS[d.champ]) out.unshift({ opp: d.champ, oppName: CHARACTERS[d.champ].name, mode: 'single', arena: this.titleVenue.arena, reward: 260000, fame: 36, kind: 'title', day: d.day + 2, difficulty: d.season >= 2 ? 'expert' : 'hard', rank: 0, desc: `챔피언 타이틀 매치 · 3판 2선승. 벨트는 지금 ${CHARACTERS[d.champ].name}의 허리에 있다.`, title: 1, falls: 2, bossPhases: 1 });
     // the harbour championship while the belt has no owner: the league's qualifier (2nd or better, fame 45) or 야항's
     // ticket (안개왕), then the final in the dome
     if (!d.flags.champion && !d.champ) {
@@ -12053,76 +12540,154 @@ class Career {
   }
   // the one who climbs the ladder against you: one of the top of the ranking (never the champion)
   mitbFoe() { const d = this.d, top = this.rankList().filter(e => e.id !== 'player' && e.id !== this.champion && CHARACTERS[e.id] && !CHARACTERS[e.id].thug).slice(0, 4); return top.length ? new RNG(d.day * 17 + d.season).pick(top).id : 'dohyun'; }
-  // 서도현 walks up and books the next rival match himself when the two of you sit close in the ranking
+  rivalTerms(offer = {}) {
+    const d = this.d, n = Math.max(1, offer.rival || (d.flags.rivalBouts || 0) + 1);
+    const crew = RIVAL.crew.slice(0, clamp(d.flags.rivalWins || 0, 0, RIVAL.crew.length));
+    const tier = Math.min(2, crew.length + (d.season >= 2 ? 1 : 0));
+    const reward = Math.round((110 + crew.length * 45 + tier * 12) * (1 + (d.season - 1) * .3)) * 1000;
+    return { ...offer, kind: 'rival', opp: 'dohyun', oppName: CHARACTERS.dohyun.name, mode: 'single', arena: 'pier',
+      rank: this.rankOf('dohyun'), rival: n, crew, falls: 0, day: offer.day || d.day + 1, fame: 22 + crew.length * 8 + tier * 2,
+      reward, difficulty: ['normal', 'hard', 'expert'][tier],
+      desc: `라이벌전 ${n}차전 · 1대${1 + crew.length} · ${crew.length ? crew.map(id => CHARACTERS[id].name).join(', ') + ' 합류' : '서도현과의 맞대결'}` };
+  }
+  // The office and the lobby point at the same challenge and consume it together.
   rivalCall() {
-    const d = this.d;
-    if (d.rivalCall || d.contract || d.day - (d.flags.rivalDay || -9) < 5 || Math.abs(this.rankOf('dohyun') - this.rank) > 3 || d.flags.champion && false) return null;
-    const n = (d.h2h.dohyun ? d.h2h.dohyun.w + d.h2h.dohyun.l : 0) + 1, rk = this.rankOf('dohyun');
-    d.rivalCall = { opp: 'dohyun', oppName: CHARACTERS.dohyun.name, mode: 'single', arena: 'pier', fame: 12, reward: Math.round((40000 + n * 8000) * (1 + (d.season - 1) * .3) / 1000) * 1000, kind: 'rival', day: d.day + 1, difficulty: d.season >= 2 ? 'hard' : 'normal', rank: rk, rival: n, falls: n >= 3 ? 2 : 0, desc: n === 1 ? '라이벌전 1차전. 서도현이 직접 도전장을 냈다. 부두 특설 링.' : n >= 3 ? `라이벌전 ${n}차전. 이번엔 3판 2선승으로 끝을 본다.` : `라이벌전 ${n}차전. 지난 승부를 기억하는 관중이 모인다.` };
+    const d = this.d, rk = this.rankOf('dohyun'), day = dayIndex(d);
+    const last = d.flags.rivalAt ?? (d.flags.rivalDay ? day - (d.day - d.flags.rivalDay) : -RIVAL.callGap);
+    if (d.contract || d.flags.seasonEnd || this.storyMatchPending || d.flags.fogForcedAt != null || this.fogOffer() || (d.season || 1) === 1 && d.day < RIVAL.from) return null;
+    if (d.rivalCall?.day < d.day || (d.rivalCall?.season && d.rivalCall.season !== d.season)) d.rivalCall = null;
+    if (!d.rivalCall && (day - last < RIVAL.callGap || !rk || Math.abs(rk - this.rank) > 3)) return null;
+    d.rivalCall = { ...this.rivalTerms(d.rivalCall || undefined), season: d.season };
     return d.rivalCall;
   }
-  accept(o) { this.d.contract = deepClone(o); this.d.offers = []; if (o.kind === 'rival') this.d.flags.rivalDay = this.d.day; this.save(); }
+  closeRivalCall() {
+    const d = this.d;
+    d.rivalCall = null; d.offers = []; d.offersDay = 0;
+    d.flags.rivalAt = dayIndex(d);
+  }
+  declineRival() {
+    if (!this.d.rivalCall) return 0;
+    const d = this.d, before = d.fame;
+    this.closeRivalCall();
+    d.fame = Math.max(0, d.fame - RIVAL.decline);
+    this.save();
+    return before - d.fame;
+  }
+  accept(o) {
+    this.d.contract = deepClone(o.kind === 'rival' ? this.rivalTerms(o) : o);
+    this.d.offers = [];
+    if (o.kind === 'rival') this.closeRivalCall();
+    this.save();
+    return this.d.contract;
+  }
   // ---- after a match ----
   applyResult(kind, res, info = {}) {
     const d = this.d, h = res.human, won = res.won, draw = res.draw;
+    const heldBefore = !!d.flags.champion;
+    const official = ['official', 'event', 'title'].includes(kind);
+    const booked = official && d.contract && (!info.offer || info.offer === d.contract) ? d.contract : null;
+    const source = booked || info.offer;
+    const cashIn = res.result?.cashIn;
+    const revenge = res.result?.revengeRunIn;
+    const winnerId = !won && !draw && CHARACTERS[res.result?.winner?.charId] ? res.result.winner.charId : null;
+    let c = source;
+    if (cashIn && c) c = { ...c, title: 1, cashIn, opp: winnerId || c.opp, oppName: CHARACTERS[winnerId]?.name || c.oppName };
+    if (revenge && c && winnerId === revenge) c = { ...c, opp: revenge, oppName: CHARACTERS[revenge].name };
     const out = { lines: [], money: 0, fame: 0, xp: 0, injury: 0, ups: [], rankBefore: this.rank, rankAfter: 0 };
     // cut short by 선항 레슬링 (nothing on the record: not a loss, not a draw; the contract is void) / an exhibition
     if (res.result && (res.result.interrupted || res.result.exhibition)) {
-      const c0 = d.contract && (kind === 'official' || kind === 'event' || kind === 'title') ? d.contract : null;
+      const c0 = booked;
       if (res.result.interrupted && c0) { d.history.push({ won: false, draw: false, nc: 1, opp: c0.oppName, kind, how: 'interrupted', day: d.day, season: d.season }); if (d.history.length > 40) d.history.shift(); d.contract = null; }
       out.lines.push(res.result.interrupted ? '경기 중단 — 선항 레슬링의 난입. 기록에 남지 않는다 (계약은 무효).' : '시범 경기 — 기록에 남지 않는다.');
       out.rankAfter = this.rank; this.save(); return out;
     }
     // injuries: proportional to damage actually taken, never from practice
+    d.injury = injuryValue(d.injury);
     if (kind !== 'practice' && h) {
-      const maxHp = this.stats.hp;
-      let inj = (h.dmgTaken / maxHp) * B.injuryPerBar + (h.ko ? B.injuryKO : 0) + h.finishersTaken * B.injuryFinisher + (h.ringOuts ? B.injuryRingOut : 0);
-      inj *= (1 + d.fatigue / 250) * (B.injuryRate || 1) * (d.buffs && d.buffs.guard ? d.buffs.guard : 1);
-      inj = Math.round(inj * 10) / 10;
-      d.injury = Math.min(100, d.injury + inj); out.injury = inj;
+      const maxHp = Math.max(1, finiteNumber(this.stats.hp));
+      let inj = Math.max(0, finiteNumber(h.dmgTaken)) / maxHp * B.injuryPerBar + (h.ko ? B.injuryKO : 0) + Math.max(0, finiteNumber(h.finishersTaken)) * B.injuryFinisher + (h.ringOuts ? B.injuryRingOut : 0);
+      inj *= (1 + injuryValue(d.fatigue) / 250) * (B.injuryRate || 1) * (finiteNumber(d.buffs?.guard) || 1);
+      const before = d.injury;
+      d.injury = injuryValue(before + Math.round(inj * 10) / 10);
+      out.injury = Math.round((d.injury - before) * 10) / 10;
     }
     if (kind === 'oceanSpecial' && !won && !draw) { const before = d.injury; d.injury = Math.max(d.injury, OCEAN.special.injury); out.injury = Math.round((d.injury - before) * 10) / 10; out.lines.push(`세 명에게 당했다… 부상 ${Math.round(d.injury)}% (항구의원에 가 보자)`); }
     if (kind !== 'practice') { d.flags.pajeon = 0; d.buffs = d.buffs && d.buffs.train ? { train: d.buffs.train } : {}; }   // one-match buffs are used up
     // move mastery: landed grapple moves and the finisher (sparring counts half)
     out.mastery = this.gainMastery(h && h.uses, kind === 'practice' ? MASTERY.practice : 1);
     if (kind === 'practice') { out.lines.push('연습 경기는 기록에 남지 않는다.'); d.fatigue = Math.min(100, d.fatigue + 8); this.save(); return out; }
-    if (!draw && !res.result.forfeit && kind !== 'practice') { const strong = Career.strongKind(kind, d.contract && (kind === 'official' || kind === 'event' || kind === 'title') ? d.contract : info.offer), key = strong ? 'ddaBoss' : 'dda', k0 = d[key] || 0; d[key] = this.ddaStep(k0, !!won, strong); const p = Math.round(d[key] * 100); if (Math.round(k0 * 100) !== p) out.lines.push(`${strong ? '강적' : '상대'} 보정 ${p >= 0 ? '+' : ''}${p}% (${won ? '이길수록 다음 상대가 강해진다' : '조금 숨 돌릴 틈이 생겼다'})`); }
-    d.fatigue = Math.min(100, d.fatigue + (kind === 'official' || kind === 'event' || kind === 'title' ? 24 : 16));
-    const c = d.contract && (kind === 'official' || kind === 'event' || kind === 'title') ? d.contract : info.offer;
+    if (!draw && !res.result.forfeit) { const strong = Career.strongKind(kind, c), key = strong ? 'ddaBoss' : 'dda', k0 = d[key] || 0; d[key] = this.ddaStep(k0, !!won, strong); const p = Math.round(d[key] * 100); if (Math.round(k0 * 100) !== p) out.lines.push(`${strong ? '강적' : '상대'} 보정 ${p >= 0 ? '+' : ''}${p}% (${won ? '이길수록 다음 상대가 강해진다' : '조금 숨 돌릴 틈이 생겼다'})`); }
+    d.fatigue = Math.min(100, d.fatigue + (official ? 24 : 16));
     if (draw) d.record.d++;
     else if (won) { d.record.w++; d.record.streak = Math.max(1, d.record.streak + 1); d.seasonLog.w++; if (res.result.how === 'ko') d.record.ko++; if (res.result.how === 'pin') d.record.pin++; }
     else { d.record.l++; d.record.streak = Math.min(-1, d.record.streak - 1); d.seasonLog.l++; }
     let money = 0, fame = 0, xp = won ? 60 : draw ? 35 : 25;
     if (c) {
+      if (cashIn) out.lines.push(`${CHARACTERS[cashIn].name}의 캐시인으로 3인 챔피언십 매치가 됐다.`);
+      if (revenge) out.lines.push(`${CHARACTERS[revenge].name}의 난입 피니셔로 KO. 난입자가 승자가 됐다.`);
       money = won ? c.reward : Math.round(c.reward * (draw ? .5 : .25) / 1000) * 1000;
       fame = won ? c.fame : draw ? 2 : 1;
       if (res.result.forfeit) { money = 0; fame = -3; }
+      if (c.opp === 'fogking' && won && !res.result.forfeit && (kind === 'yahangKing' || kind === 'title' || kind === 'official')) {
+        const previous = d.flags.fogDefeats ?? (d.yahang?.king ? 1 : 0);
+        d.flags.fogDefeats = Math.min(FOG_MAX_GROWTH, previous + 1);
+      }
+      if (c.kind === 'rival') {
+        d.flags.rivalBouts = (d.flags.rivalBouts || 0) + 1;
+        d.flags.rivalAt = dayIndex(d);
+        if (won) d.flags.rivalWins = (d.flags.rivalWins || 0) + 1;
+        else if (!draw) {
+          money = 0;
+          fame = -(RIVAL.loss + 5 * (c.crew || []).length);
+          out.lines.push(`라이벌전 패배 · 명성 ${fame}`);
+        }
+      }
       if (!won && (kind === 'brawl' || kind === 'revenge')) { money = 0; fame = kind === 'revenge' ? -1 : 0; }
       xp += won ? 20 + (c.kind === 'challenge' ? 30 : 0) : 0;
       if (c.opp && CHARACTERS[c.opp]) { const r = d.h2h[c.opp] || { w: 0, l: 0 }; won ? r.w++ : draw ? 0 : r.l++; d.h2h[c.opp] = r; }
+      if (source?.opp && CHARACTERS[source.opp] && !res.quit && !res.result.forfeit && !draw && !revenge && !cashIn && ['official', 'title', 'free', 'dojo', 'yahang', 'yahangKing', 'revenge'].includes(kind)) {
+        const losses = d.runInLosses || (d.runInLosses = {});
+        if (won) losses[source.opp] = dayIndex(d); else delete losses[source.opp];
+      }
       if (c.opp && isBR(c.opp)) { out.lines.push(...brAfterMatch(this, c.opp, won, draw)); if (c.br) { const B = brState(d); B.rematch = 0; B.lastOffer = d.day; } }
       // ranking points
       if (kind === 'official' || kind === 'title') {
         d.record.official++;
         const opp = d.league.find(e => e.id === c.opp);
         const myPts = d.flags.rankPts || 0;
-        if (won && opp && opp.pts >= myPts) { const gain = opp.pts - myPts + 3; d.flags.rankPts = myPts + gain; opp.pts -= 4; opp.l++; }
-        else if (won) d.flags.rankPts = myPts + 3;
-        else if (opp) { d.flags.rankPts = Math.max(0, myPts - 3); opp.pts += 3; opp.w++; }
+        if (won) {
+          d.flags.rankPts = Math.max(myPts, opp?.pts ?? myPts) + 3;
+          if (opp) { opp.l++; opp.pts = Math.max(0, opp.pts - 4); }
+        } else if (!draw) {
+          d.flags.rankPts = Math.max(0, myPts - 3);
+          if (opp) { opp.pts += 3; opp.w++; }
+        }
         if (c.qualifier && won && !d.flags.ticket) { d.flags.ticket = 'league'; out.lines.push('항구 챔피언십 출전권을 얻었다! (공식 리그 대표)'); }
-        if (c.title && c.final && !won && !draw && !d.flags.champion) { d.champ = c.opp; d.flags.ticket = null; out.lines.push(`${c.oppName}이(가) 항구 헤비급 챔피언이 됐다… 다시 1위에 오르면 벨트에 도전할 수 있다.`); }
-        if (c.title && won && !d.flags.champion) { d.flags.champion = true; d.flags.champDay = d.day; d.flags.ticket = null; this.owBegin(); d.titles.push({ name: '항구 헤비급 챔피언', season: d.season, day: d.day }); out.lines.push(c.cashIn === 'player' ? '가방 캐시인 성공! 새 챔피언이 탄생했다!' : '새 챔피언이 탄생했다!'); }
+        if (c.title && c.final && !won && !draw && !d.flags.champion) { d.champ = c.opp; if (c.opp === 'fogking') d.flags.fogTitle = 1; d.flags.ticket = null; out.lines.push(`${c.oppName}이(가) 항구 헤비급 챔피언이 됐다… 다시 1위에 오르면 벨트에 도전할 수 있다.`); }
+        if (c.title && won && !d.flags.champion) { d.flags.champion = true; d.flags.champDay = d.day; d.flags.ticket = null; delete d.flags.retakeWins; this.owBegin(); d.titles.push({ name: '항구 헤비급 챔피언', season: d.season, day: d.day }); out.lines.push(c.cashIn === 'player' ? '가방 캐시인 성공! 새 챔피언이 탄생했다!' : '새 챔피언이 탄생했다!'); }
         else if (c.title && won) { out.lines.push(c.cashIn ? '가방 캐시인을 막아 냈다! 벨트는 그대로다.' : '방어 성공! 벨트를 지켰다.'); d.flags.lastDefense = d.day; d.flags.defenses = (d.flags.defenses || 0) + 1; }
-        else if (c.title && !won && !draw && d.flags.champion) { d.flags.champion = false; d.champ = c.opp; oceanBeltLost(d);   // 선항 레슬링 only sails for the harbour's champion (once they have come, they keep coming)
-          out.lines.push(c.cashIn ? `${c.oppName}이(가) 가방을 써서 벨트를 빼앗아 갔다…` : `벨트를 ${c.oppName}에게 내줬다…`); }
-        if (c.cashIn) d.mitb = null;
+        else if (c.title && !won && !draw && d.flags.champion) { d.flags.champion = false; d.champ = c.opp; d.flags.retakeWins = 0; if (c.opp === 'fogking') d.flags.fogTitle = 1; oceanBeltLost(d);
+          out.lines.push(c.cashIn === c.opp ? `${c.oppName}이(가) 가방을 써서 벨트를 빼앗아 갔다…` : `벨트를 ${c.oppName}에게 내줬다…`); }
+        else if (c.cashIn === 'player' && winnerId && winnerId !== d.champ) {
+          d.champ = winnerId; if (winnerId === 'fogking') d.flags.fogTitle = 1;
+          out.lines.push(`${CHARACTERS[winnerId].name}이(가) 3인 챔피언십에서 벨트를 차지했다.`);
+        }
+        if (c.cashIn && d.mitb?.holder === c.cashIn) this.consumeMitb(c.cashIn);
+        if (c.challenge === 'rank' && c.kind === 'fogChallenge' && !won && !draw && d.flags.champion && !res.result.forfeit) {
+          d.flags.fogForcedAt = dayIndex(d) + 1;
+          out.lines.push('안개왕이 내일 챔피언십 매치를 예고했다.');
+        }
+        if (kind === 'official' && booked && !c.title && d.flags.retakeWins != null && !draw) {
+          d.flags.retakeWins = won && !res.result.forfeit ? Math.min(MITB_RETAKE_WINS, d.flags.retakeWins + 1) : 0;
+        }
       }
       if (c.event) { d.events[c.event] = won ? 'win' : 'done'; }
       if (c.mitb) {
-        if (won) { d.mitb = { holder: 'player', until: d.day + 7 }; d.flags.mitbWon = (d.flags.mitbWon || 0) + 1; out.lines.push('머니 인 더 뱅크 가방을 땄다! 7일 안에 경기장 대기실에서 언제든 챔피언에게 도전할 수 있다.'); }
-        else { const w = res.result && res.result.winner, id = w && w.charId && CHARACTERS[w.charId] ? w.charId : null; if (id) { d.mitb = { holder: id, until: d.day + 7 }; out.lines.push(`${CHARACTERS[id].name}이(가) 가방을 땄다. 네가 챔피언이 되면 노리러 온다.`); } }
+        if (c.retake) d.flags.retakeWins = 0;
+        if (won) { this.awardMitb('player'); d.flags.mitbWon = (d.flags.mitbWon || 0) + 1; out.lines.push('머니 인 더 뱅크 가방을 땄다! 7일 안에 경기장 대기실에서 챔피언에게 도전할 수 있다.'); }
+        else if (winnerId && res.result.how === 'ladder') { this.awardMitb(winnerId, true); out.lines.push(`${CHARACTERS[winnerId].name}이(가) 가방을 땄다. 네가 챔피언이 되면 첫 다운을 노리러 온다.`); }
       }
-      if (c === d.contract) d.contract = null;
+      if (booked === d.contract) d.contract = null;
     } else { money = won ? 15000 + d.season * 5000 : 3000; fame = won ? 2 : 0; xp = won ? 35 : 18; }
     if (h) { xp += Math.min(30, (h.moves || 0) * 4) + (h.counters || 0) * 3; }
     if (fame > 0 && d.record.streak >= 3) { fame += 2; out.lines.push(`${d.record.streak}연승! 명성 보너스 +2`); }
@@ -12139,6 +12704,7 @@ class Career {
     out.ups = this.addXp(xp);
     for (const s in SLOT_UNLOCK) if (lv0 < SLOT_UNLOCK[s] && d.level >= SLOT_UNLOCK[s]) out.lines.push(`정면 잡기 칸 ${SLOT_KEY[s]} 열림! Tab → 기술에서 기술을 넣자`);
     out.rankAfter = this.rank;
+    this.trackFog(out.rankBefore, heldBefore, !!c && ['official', 'title'].includes(kind) && !res.quit && !res.result.forfeit && res.result.how !== 'nocontest');
     d.lastResult = { won, draw, opp: c ? c.oppName : '', kind, how: res.result.how, day: d.day, inj: out.injury, rank: out.rankAfter, oppId: c ? c.opp : null, season: d.season };
     d.history.push(d.lastResult); if (d.history.length > 40) d.history.shift();
     if (kind !== 'practice') this.markStory(d.lastResult);
@@ -13077,6 +13643,8 @@ const { CHARACTERS } = __m["data/characters.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { josa, fmtMoney, pick } = __m["core/util.js"];
 const { merchantOn } = __m["world/CareerManager.js"];
+const { discountVisitor, visitor } = __m["world/market.js"];
+const { questActive } = __m["world/quests.js"];
 const { beggarTalk } = __m["world/beggar.js"];
 const { HARBOR, harborBroken, harborRepaired, harborRatio, worldReady } = __m["world/harbor.js"];
 const { canFinish } = __m["world/endings.js"];
@@ -13128,8 +13696,8 @@ function peopleAt(loc, c) {
       if (day % 3 !== 1) add(roster[(day * 3 + 4) % roster.length], 1000, -1, { stance: 'sit', y: -10 });
       if (day % 2 === 0) add('reporter', 860, -1);
       if (d.fame >= 30 && !d.flags.sponsored) add('sponsor', 260, 1);
-      { const Q = d.quest; if (Q && !Q.done && day <= Q.until && CHARACTERS[Q.id] && !out.some(p => p.id === Q.id)) add(Q.id, 900, -1, { quest: 1 }); }   // the one who asked a favour waits here
-      { const M = d.market, V = M && M.visit && M.visit !== 'done' ? M.visit : null, npc = V && { shop: 'shop', clinic: 'nurse', food: 'auntie', merchant: 'merchant' }[V]; if (npc) add(npc, 150, 1, { visitor: 1 }); }   // a regular's seller drops by
+      { const Q = d.quest; if (questActive(d, Q) && CHARACTERS[Q.id] && !out.some(p => p.id === Q.id)) add(Q.id, 900, -1, { quest: 1 }); }
+      { const seller = visitor(d) || discountVisitor(d); if (seller?.npc) add(seller.npc, 150, 1, { visitor: 1 }); }
       if (day % 4 === 0) add('dohyun', 620, 1);
       if (d.flags.champion) { add('fankid', 232, 1, { stance: 'cheer' }); if (day % 2) add('reporter', 900, -1); }   // the champion's lobby: fans and the press
       // a wrestler beaten earlier waits by the stairs to the basement
@@ -13233,6 +13801,7 @@ function talk0(id, c, W) {
       out.push(S(pick([CATCHPHRASE, CATCHPHRASE, '그래, 무슨 일로 왔나? 짧게 하게, 수족관 밥 줄 시간이거든.', '그래, 무슨 일인가? 계약서는 언제나 준비돼 있네.', '오, 왔나. 무슨 일인가? 커피는 없네. 바닷바람이면 충분하지.'])));
       out.push({ choice: [
         { label: '경기 제안 보기', act: () => W.openOffers() },
+        ...(W.canCashIn ? [{ label: '머니 인 더 뱅크 캐시인 신청', act: () => W.startPlayerCashIn() }] : []),
         { label: '사장님 이야기', go: bossStory(c) },
         { label: '항구 챔피언십에 대해', go: championshipTalk(c) },
         { label: '랭킹에 대해', go: [S(`지금 자네는 ${rank}위. 위 순위를 이기면 그 자리를 빼앗고, 지면 조금 미끄러지지. 다른 놈들도 매일 싸우니 순위는 파도처럼 출렁여.`), S('1위가 되고 명성이 55를 넘으면 타이틀전이야. 14일엔 {y}만선 럼블{/}, 21일엔 {y}태그 대전{/}. 달력에 동그라미 쳐 두게.')] },
@@ -13244,7 +13813,7 @@ function talk0(id, c, W) {
     }
     case 'trainer': {
       const weak = Object.entries(d.lv).sort((a, b) => a[1] - b[1])[0][0];
-      const names = { hp: '체력', stun: '기절 저항', atk: '공격력', grp: '레슬링 기술', spd: '속도', jump: '점프', rec: '기술 회복', tough: '맷집', fin: '피니셔 충전', agi: '민첩성', crit: '크리티컬', brk: '스턴 브레이커' };
+      const names = { hp: '체력', stun: '기절 저항', atk: '공격력', grp: '레슬링 기술', spd: '속도', jump: '점프', rec: '테크닉', tough: '맷집', fin: '피니셔 충전', agi: '민첩성', crit: '크리티컬', brk: '스턴 브레이커' };
       const first = !c.rel('trainer').seen; c.rel('trainer').seen = 1;
       return [
         ...(first ? [S('네가 새로 온 애구나. 백 관장이다. 링 위에선 근육보다 기본기가 먼저야. 근육은 거짓말을 해도 기본기는 안 하거든.'), S('벤치프레스는 힘, 줄넘기는 발, 미트는 손기술, 목 브릿지는 맷집. 기구 앞에서 {y}E{/}를 눌러. 훈련 한 번에 시간이 한 칸 지나고, 돈도 조금 든다. 공짜 땀은 없어.')] : []),
@@ -13513,7 +14082,7 @@ const TUTORIAL = [
   { say: '잡은 다음 {y}K{/}만 누르면 기본기, {y}→+K{/}·{y}←+K{/}·{y}W+K{/}·{y}S+K{/}마다 기술이 다르다. 레슬링 기술을 두 번 걸어 봐.', goal: '레슬링 기술 2번', need: 2,
     setup: (m, h, v) => { m.practice.stunLock = true; },
     on: { moveStart: (e, h) => e.a === h && !e.fin } },
-  { say: '기술이 끝나고 상대가 누워 있는 잠깐 사이, 화면 아래 키를 누르면 기술이 이어진다. 다른 기술로 이으면 {y}시너지{/}(바디 슬램 뒤 {y}J{/}로 엘보 드롭), 같은 기술을 또 걸면 {y}연계{/}(수플렉스 뒤 {y}K{/}로 끌어올려 한 번 더), DDT 뒤 {y}S{/}는 핀! 커리어에선 시너지는 내가, 연계는 파식대 학원이 가르쳐야 쓸 수 있다. 오늘은 다 열어 뒀다. 하나 이어 봐.', goal: '기술 뒤 연계 1번', need: 1,
+  { say: '기술을 맞힌 뒤 연계 게이지가 뜨면 화면 아래 키를 눌러라. 바디 슬램 뒤 {y}점프 + J{/}는 엘보 드롭 {y}시너지{/}, 수플렉스 뒤 {y}K{/}는 한 번 더 거는 {y}연계{/}다. DDT 뒤 {y}S{/}는 핀! 커리어에선 시너지는 내가, 연계는 파식대 학원이 가르쳐 준다. 오늘은 다 열어 뒀으니 하나 이어 봐.', goal: '기술 뒤 연계 1번', need: 1,
     setup: (m, h, v) => { m.practice.stunLock = true; fresh(v); },
     on: { followUp: (e, h) => e.a === h } },
   { say: '쓰러진 상대 옆에서 {y}S{/}를 누르면 {y}핀폴{/}이다. 심판이 바닥을 두 번 칠 때까지 눌러 봐.', goal: '핀폴 카운트 2', need: 1,
@@ -13641,10 +14210,10 @@ const { FighterRenderer } = __m["render/FighterRenderer.js"];
 const { Fx } = __m["render/Fx.js"];
 const { HUD } = __m["render/HUD.js"];
 const { UI } = __m["render/palette.js"];
-const { drawText, textWidth } = __m["render/pixelfont.js"];
+const { drawText, textWidth, wrapText } = __m["render/pixelfont.js"];
 const { drawProps, drawChairAt } = __m["render/PropRenderer.js"];
 const { propKind } = __m["combat/Props.js"];
-const { drawSpecialBack, drawSpecialFront } = __m["render/SpecialRenderer.js"];
+const { caseAt, drawSpecialBack, drawSpecialFront } = __m["render/SpecialRenderer.js"];
 const { SPECIAL } = __m["combat/SpecialRules.js"];
 const { Lockstep } = __m["net/Lockstep.js"];
 const { newIntent } = __m["combat/CharacterController.js"];
@@ -13678,7 +14247,7 @@ class MatchScene {
     this.says = []; this.talkDone = {}; this.blackT = cfg.blackIn || 0;   // lines said in the ring (cfg.talk), the dark before the lights come up
     // career matches: a few words face to face before the bell (the intro waits for it)
     this.pre = cfg.preTalk && cfg.career && !cfg.skipIntro ? cfg.preTalk : null; this.talk = null;
-    if (this.pre) this.m.holdIntro = true;
+    if (this.pre) this.m.holdPreTalk = true;
     this.wire();
     this.tut = cfg.tutorial ? new Tutorial(this) : null; this.tutDone = false;
     this.lesson = cfg.lesson || null; this.lessonDone = 0;
@@ -13829,6 +14398,27 @@ class MatchScene {
     m.on('overRope', e => { if (m.rules.ringOut === 'elim') cheer(.7); });
     m.on('eliminated', e => { A.sfx('bell'); hud.push('탈락!', { col: '#ff5b5b', sub: e.f.name, y: 110, life: 1.4 }); cheer(1); });
     m.on('lateEntry', e => { this.talkOn('late'); hud.push('난입!', { col: e.f.char.color, sub: e.f.name + ' — ' + e.f.char.nick, y: 100, life: 2 }); A.sfx('warn'); cheer(1.2); });
+    m.on('cashIn', ({ f }) => {
+      S.flash(.85, .7, .28, .42); A.sfx('bell3'); cheer(1.4);
+      this.focusPair = { a: f, v: f }; this.focusT = 1.5;
+      this.ar.setScreen('머니 인 더 뱅크', '3인 챔피언십 매치', '#ffd65a');
+      hud.push(`${f.name} 캐시인!`, { col: '#ffd65a', sub: '심판 승인 · 3인 챔피언십 매치', y: 100, life: 1.2 });   // gone before the bell's 파이트!
+      A.music(m.cfg.music || 'title');
+    });
+    m.on('cashInEntrance', ({ f, theme }) => {
+      this.focusPair = { a: f, v: f }; this.focusT = 1.7;
+      A.music(theme); S.flash(.85, .7, .28, .42);
+      hud.push('머니 인 더 뱅크', { col: '#ffd65a', sub: f.name, y: 100, life: 1.6 });
+    });
+    m.on('cashInRequest', ({ f }) => { A.sfx('bell'); this.sayLine(f.charId, '지금 캐시인하겠어.', 1.1); });
+    m.on('revengeBlackout', () => { this.darkGoal = .92; this.darkUntil = m.time + 1.7; A.music(null); A.sfx('lightsOff'); });
+    m.on('revengeEntrance', ({ f, theme }) => {
+      this.darkGoal = .35;
+      this.focusPair = { a: f, v: f }; this.focusT = 1.3;
+      A.music(theme); A.cheer(1.1);
+      hud.push('난입', { col: f.char.color, scale: 2, sub: f.name, y: 104, life: 2 });
+    });
+    m.on('revengeExit', ({ won }) => { this.darkGoal = 0; if (!won) A.music(m.cfg.music || 'match'); });
     m.on('entry', e => { hud.push('입장!', { col: e.f.char.color, sub: e.f.name + ' — ' + e.f.char.nick, y: 100, life: 1.8 }); A.sfx('bell'); cheer(1); this.ar.setScreen(e.f.name, '입장!', e.f.char.color, true); });
     m.on('hang', e => { fx.word('매달렸다!', e.f.x, e.f.y - 70, '#ffb347', 2); cheer(.8); });
     m.on('pin', () => { A.sfx('grip'); cheer(.6); });
@@ -13972,11 +14562,11 @@ class MatchScene {
     if (inp.rawPressed('F3') || inp.rawPressed('Backquote')) this.debug = !this.debug;
     if (this.resultShown) { if (inp.menuPressed('confirm')) this.finish(); return; }
     if (this.paused) { this.pauseInput(); if (!this.online) return; }   // online the match goes on behind the menu
-    if (this.pre && m.phase === 'intro' && m.introT > (m.cfg.introTime || 3.2) - .15) this.startPreTalk();
+    if (this.pre && m.phase === 'intro' && (!m.entrance || m.entrance.done) && m.introT > (m.cfg.introTime || 3.2) - .15) this.startPreTalk();
     if (this.talk && m.phase !== 'intro') { this.talk.close(); }   // never let the talk outlive the intro
     if (this.talk) { this.talk.update(dt); m.update(dt); this.hud.update(dt, m); this.ar.update(dt, m.hype); this.camera(dt); return; }
     if (this.online && this.netLost) { if (inp.menuPressed('confirm') || inp.menuPressed('cancel')) this.finish(true); return; }
-    if (inp.pressed('pause') && m.phase !== 'end' && !this.paused) { this.paused = true; this.sel = 0; g.audio.sfx('ui'); if (!this.online) return; }
+    if (inp.pressed('pause') && m.phase !== 'end' && !this.paused && !m.cashInShow && !m.cfg.claimPlayerCashIn) { this.paused = true; this.sel = 0; g.audio.sfx('ui'); if (!this.online) return; }
     // human input
     const h = this.human;
     if (h && m.phase === 'fight' && !this.online && !m.quake && !m.storyHold) inp.fillIntent(h.intent);
@@ -14024,7 +14614,7 @@ class MatchScene {
   camera(dt) {
     const m = this.m, S = this.game.screen, ar = m.arena;
     let tx;
-    const act = m.fighters.filter(f => !f.gone && (f.alive || f.st === 'KO') && f.st !== 'TAGWAIT');
+    const act = m.fighters.filter(f => !f.gone && !f.hidden && (f.alive || f.st === 'KO') && f.st !== 'TAGWAIT');
     if (m.phase === 'intro' && m.entrance && !m.entrance.done) {   // follow whoever is walking out
       const g = m.entrance.current, f = g && g.f, E = g && g.E;
       tx = f ? f.x : ar.mid;
@@ -14098,6 +14688,8 @@ class MatchScene {
     drawSpecialBack(w, m, cam);
     this.drawCameos(w, cam);
     this.fr.drawAll(w, m, cam, { dt: 1 / 60 });
+    const holder = m.cashInShow?.f || (m.cfg.claimPlayerCashIn && this.human);
+    if (holder && !holder.hidden) caseAt(w, Math.round(holder.joints.x(J.hN) - cam), Math.round(holder.joints.y(J.hN) + 8));
     drawProps(w, m, cam);
     this.ar.drawFront(w, cam);
     drawSpecialFront(w, m, cam);
@@ -14130,10 +14722,9 @@ class MatchScene {
   startPreTalk() {
     const P = this.pre, m = this.m, h = this.human, foe = m.fighters.find(f => f.charId === P.opp) || m.fighters.find(f => h && f.isFoe(h));
     this.pre = null;
-    if (!h || !foe) { m.holdIntro = false; return; }
-    m.holdIntro = true;
+    if (!h || !foe) { m.holdPreTalk = false; return; }
     const steps = [...P.lines, { prompt: '어떻게 받아칠까?', choice: P.choices.map(ch => ({ label: ch.label, go: [{ who: P.opp, text: ch.reply, expr: ch.fx === 'taunt' ? 'fierce' : 'neutral' }, { act: () => this.applyPre(ch.fx, h, foe) }] })) }];
-    this.talk = new Dialogue(this.game, steps, { player: { look: h.look, name: h.name }, onEnd: () => { this.talk = null; m.holdIntro = false; m.introT = 99; } });
+    this.talk = new Dialogue(this.game, steps, { player: { look: h.look, name: h.name }, onEnd: () => { this.talk = null; m.holdPreTalk = false; m.introT = 99; } });
     for (const f of m.fighters) f.spot = f === h || f === foe;
   }
   // The answer before the bell: a little gauge and a lot of crowd.
@@ -14619,63 +15210,6 @@ function donghwaTalk(d) {
 }
 
 return { yahangFoe, yahangSteps, fogClearsCine, YAHANG, yahangOf };
-})();
-// ---- world/quests.js
-__m["world/quests.js"] = (function () {
-// The wrestlers in the lobby ask for things now and then: bring them something from a shop ("이봐, 붕대 하나 사다 줄
-// 수 있겠나?"), be their sparring partner in the underground ring, or show them one of your moves in the gym ring.
-// Doing it raises their liking (호감도, 0..100); at 30, 60 and 90 they come back with something: an item, money,
-// a move of their own. A fish from the dock is a small present too. 호감도 안경 (worn) shows the hearts in town.
-//   d.quest = { id, kind: 'item' | 'spar' | 'teach', item, move, day, until, done }   d.aff = { id: 0..100 }
-const { CHARACTERS } = __m["data/characters.js"];
-const { MOVES } = __m["data/moves.js"];
-const QUEST = { from: 3, chance: .35, days: 3, gain: { item: 18, spar: 22, teach: 20 }, sparWin: 8, fish: 6, bigFish: 14, steps: [30, 60, 90] };
-const QUEST_ITEMS = [{ id: 'bandage', name: '붕대', where: '돛대 상회' }, { id: 'drink', name: '이온 음료', where: '돛대 상회' }];
-const affOf = (d, id) => (d.aff && d.aff[id]) || 0;
-function addAff(d, id, n) {
-  const A = d.aff || (d.aff = {}), before = A[id] || 0;
-  A[id] = Math.max(0, Math.min(100, before + n));
-  return QUEST.steps.filter(s => before < s && A[id] >= s);   // the thresholds crossed: gifts are due
-}
-const hash = (...a) => { let h = 2166136261; for (const x of a) { const s = String(x); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } } return ((h >>> 0) % 100003) / 100003; };
-// one of the wrestlers in the lobby today asks for something (one quest at a time)
-function questDue(d, here) {
-  const q = d.quest;
-  if ((d.season || 1) === 1 && d.day < QUEST.from) return null;   // not in the first days of a career
-  if (d.contract && d.contract.day === d.day) return null;          // nor on the day of a contract match
-  if (q && !q.done && d.day <= q.until) return null;
-  if (q && q.day === d.day) return null;
-  const ids = here.filter(id => CHARACTERS[id] && !CHARACTERS[id].thug && !CHARACTERS[id].boss);
-  if (!ids.length || hash(d.season, d.day, 'quest') >= QUEST.chance) return null;
-  return ids[Math.floor(hash(d.day, 'who') * ids.length) % ids.length];
-}
-function makeQuest(d, id, equipped) {
-  const r = hash(d.season, d.day, id), moves = equipped.filter(m => MOVES[m] && MOVES[m].pos !== 'dash');
-  const kind = r < .4 ? 'item' : r < .7 || !moves.length ? 'spar' : 'teach';
-  const q = { id, kind, day: d.day, until: d.day + QUEST.days, done: 0 };
-  if (kind === 'item') q.item = QUEST_ITEMS[Math.floor(hash(d.day, id, 'item') * QUEST_ITEMS.length) % QUEST_ITEMS.length].id;
-  if (kind === 'teach') q.move = moves[Math.floor(hash(d.day, id, 'move') * moves.length) % moves.length];
-  d.quest = q;
-  return q;
-}
-function questAsk(q) {
-  const it = QUEST_ITEMS.find(i => i.id === q.item);
-  if (q.kind === 'item') return `이봐, ${it.name} 하나 사다 줄 수 있겠나? ${it.where}에 있을 거야. 내가 오늘 다리가 좀 무거워서.`;
-  if (q.kind === 'spar') return '나의 연습 상대가 되어 주게. 지하 격투장에서 한 판. 승패는 상관없어, 땀이 필요하거든.';
-  return `자네의 '${MOVES[q.move].name}', 나한테도 좀 알려 주게. 훈련장 링에서 나한테 한 번만 걸어 줘.`;
-}
-const questText = q => (!q ? '' : q.kind === 'item' ? `${CHARACTERS[q.id].name}에게 ${QUEST_ITEMS.find(i => i.id === q.item).name} 갖다주기` : q.kind === 'spar' ? `지하 격투장에서 ${CHARACTERS[q.id].name}의 연습 상대` : `훈련장 링에서 ${CHARACTERS[q.id].name}에게 '${MOVES[q.move].name}' 걸어 주기`);
-// what they give back when their liking crosses 30, 60, 90
-function questReward(c, id, step) {
-  const d = c.d, ch = CHARACTERS[id];
-  if (step === 30) { d.items.bandage = (d.items.bandage || 0) + 2; return { text: '붕대 두 개를 챙겨 줬다', line: '이거 받아. 링에서 다치지 말라고.' }; }
-  if (step === 60) { const m = 30000 + (d.season || 1) * 10000; c.earn(m); return { text: `용돈 ${m.toLocaleString()}원을 받았다`, line: '지난번 고마웠어. 얼마 안 되지만 밥이나 사 먹어.' }; }
-  const pool = [...Object.values(ch.moves.front || {}), ...Object.values(ch.moves.rear || {})].filter((m, i, a) => MOVES[m] && !d.known.includes(m) && a.indexOf(m) === i);
-  if (pool.length) { const m = pool[0]; c.learn(m); return { text: `기술의 서: ${MOVES[m].name}`, line: `내 비장의 기술 '${MOVES[m].name}', 너한테만 알려 주지.`, move: m }; }
-  d.items.champBandage = (d.items.champBandage || 0) + 1; return { text: '챔피언의 붕대를 받았다', line: '가르칠 건 없지만, 이건 정말 귀한 거야.' };
-}
-
-return { addAff, questDue, makeQuest, questAsk, questReward, QUEST, QUEST_ITEMS, affOf, questText };
 })();
 // ---- world/gymGear.js
 __m["world/gymGear.js"] = (function () {
@@ -16230,7 +16764,7 @@ return { EndingScene, FB };
 __m["world/menus.js"] = (function () {
 // Windows opened in the world: contracts, matches, shop, clinic, food, moves, info (Tab), map, ranking, results.
 const { BR } = __m["world/blackRope.js"];
-const { price: mPrice, stock: mStock, bought: mBought, trend: mTrend, marketNote, WAVE_ITEMS, waveBooks } = __m["world/market.js"];
+const { price: mPrice, stock: mStock, bought: mBought, trend: mTrend, marketNote, WAVE_ITEMS, WEIGHT_FOOD_CAP, waveBooks, discountStock, discountPrice } = __m["world/market.js"];
 const { SYNERGY, SYN_KIND, synMoves, needMoves, synName, comboOnly } = __m["data/synergy.js"];
 const { clamp, fmtMoney, fmtTime, josa, RNG } = __m["core/util.js"];
 const { drawText, textWidth, wrapText } = __m["render/pixelfont.js"];
@@ -16241,6 +16775,7 @@ const { drawPortrait } = __m["render/head.js"];
 const { CHARACTERS } = __m["data/characters.js"];
 const { MOVES, FINISHERS } = __m["data/moves.js"];
 const { ATTACKS } = __m["data/balance.js"];
+const { questActive, questDeadline, questText } = __m["world/quests.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { MODES } = __m["combat/MatchManager.js"];
 const { ARENAS } = __m["combat/arena.js"];
@@ -16346,7 +16881,13 @@ class ArenaMenu extends Menu {
     const pool = ['taesan', 'haneul', 'neon', 'mandeok', 'dongsu', 'bokja', 'dueok', 'palcho', 'baeksang', 'bjorn', 'baekpa', 'dohyun'];
     this.free = r.shuffle(pool).slice(0, 2).map((id, i) => ({ opp: id, oppName: CHARACTERS[id].name, mode: i ? 'pin' : 'single', arena: r.pick(['hall', 'pier']), reward: 0, fame: 0, kind: 'free', difficulty: d.season >= 2 ? 'hard' : r.pick(['easy', 'normal']), desc: '자유 경기: 기록과 부상은 남지만 랭킹은 그대로.' }));
     this.items = [];
-    if (d.mitb && d.mitb.holder === 'player' && d.day <= d.mitb.until && !d.flags.champion) { const ch = this.c.champion, nm = CHARACTERS[ch] ? CHARACTERS[ch].name : '챔피언'; this.items.push({ label: `머니 인 더 뱅크 캐시인: ${nm}에게 지금 도전`, sub: `챔피언은 방어전 직후라 지쳐 있다 · ${d.mitb.until - d.day + 1}일 남음`, act: () => { this.W.closeTop(); this.W.startMatch('title', { opp: ch, oppName: nm, mode: 'single', arena: this.c.titleVenue.arena, reward: 200000, fame: 30, kind: 'title', title: 1, cashIn: 'player', difficulty: d.season >= 2 ? 'expert' : 'hard', bossPhases: 1 }); } }); }
+    if (this.W.canCashIn) {
+      const ch = this.c.champion, name = CHARACTERS[ch].name;
+      this.items.push({ label: `머니 인 더 뱅크 캐시인 · ${name}에게 도전`, sub: `방어전에 합류해 3인 챔피언십 · ${this.c.mitbDays}일 남음`, act: () => {
+        this.W.closeTop();
+        this.W.startPlayerCashIn();
+      } });
+    }
     if (d.contract) this.items.push({ label: `계약 경기: ${d.contract.oppName} 입장`, sub: `${matchName(d.contract)} · ${ARENAS[d.contract.arena].name} · 보수 ${fmtMoney(d.contract.reward)}`, act: () => this.startOfficial() });
     const wf = this.c.weeklyOffer();
     if (wf) this.items.push({ label: `주간 파이널: ${wf.oppName} (${wf.rank}위)`, sub: `보너스 경기 · AI ${DIFFICULTY[wf.difficulty].name} · 이기면 기술 전수 + ${fmtMoney(wf.reward)}`, act: () => { this.W.closeTop(); this.W.startMatch('weekly', wf); } });
@@ -16371,13 +16912,20 @@ class ArenaMenu extends Menu {
 
 // ---- shop ----
 class ShopMenu extends Menu {
-  constructor(W) { super(W); this.tab = 0; }
-  list() { const k = ['item', 'gear', 'outfit', 'book'][this.tab]; return SHOP_ITEMS.filter(i => i.kind === k && !i.rare); }
-  price(it) { const d = this.c.d; return mPrice(d, 'shop', it.id, it.kind === 'item' ? salePrice(d, it.price) : it.price); }
+  constructor(W, deal = null) { super(W); this.tab = 0; this.deal = deal; }
+  list() {
+    if (this.deal) return discountStock(this.deal, SHOP_ITEMS.filter(i => (i.kind === 'item' || i.kind === 'gear') && !i.rare));
+    const k = ['item', 'gear', 'outfit', 'book'][this.tab];
+    return SHOP_ITEMS.filter(i => i.kind === k && !i.rare);
+  }
+  price(it) {
+    const d = this.c.d, p = mPrice(d, 'shop', it.id, it.kind === 'item' ? salePrice(d, it.price) : it.price);
+    return this.deal ? discountPrice(p) : p;
+  }
   update(dt) {
     super.update(dt);
     const inp = this.game.input, A = this.game.audio, c = this.c, d = c.d, L = this.list();
-    if (inp.pressed('left') || inp.pressed('right')) { this.tab = (this.tab + (inp.pressed('left') ? 3 : 1)) % 4; this.sel = 0; A.sfx('ui'); }
+    if (!this.deal && (inp.pressed('left') || inp.pressed('right'))) { this.tab = (this.tab + (inp.pressed('left') ? 3 : 1)) % 4; this.sel = 0; A.sfx('ui'); }
     this.nav(L.length);
     if (this.back()) return;
     if (this.ok() && L[this.sel]) {
@@ -16410,8 +16958,9 @@ class ShopMenu extends Menu {
   }
   draw(u) {
     const d = this.c.d, L = this.list();
-    this.frame(u, '돛대 상회', 60, 30, 520, 296, '#ffb347');
-    ['소모품', '장비', '의상', '기술의 서'].forEach((t, i) => { const x = 140 + i * 100, on = i === this.tab; rect(u, on ? '#5a3a1a' : '#1a1a2a', x - 40, 50, 80, 16); drawText(u, t, x, 52, { size: 11, align: 'c', color: on ? '#ffd65a' : UI.dim }); });
+    this.frame(u, this.deal ? '돛대 상회 · 로비 특가' : '돛대 상회', 60, 30, 520, 296, '#ffb347');
+    if (this.deal) drawText(u, '오늘 로비에서만 25% 추가 할인', 320, 53, { size: 11, align: 'c', color: '#ff8fc4' });
+    else ['소모품', '장비', '의상', '기술의 서'].forEach((t, i) => { const x = 140 + i * 100, on = i === this.tab; rect(u, on ? '#5a3a1a' : '#1a1a2a', x - 40, 50, 80, 16); drawText(u, t, x, 52, { size: 11, align: 'c', color: on ? '#ffd65a' : UI.dim }); });
     drawText(u, '소지금 ' + this.c.money(), 568, 282, { size: 11, align: 'r', color: UI.money });
     L.forEach((it, i) => {
       const y = 74 + i * 30, on = i === this.sel, own = d.owned.includes(it.id), worn = (d.gear[it.slot] === it.id) || (d.outfit || []).includes(it.id);
@@ -16425,7 +16974,7 @@ class ShopMenu extends Menu {
     });
     if (saleOn(d)) drawText(u, '오늘은 항구 대세일! 소모품 30% 할인', 320, 296, { size: 11, align: 'c', color: '#ff8fc4' });
     else { const n = marketNote(d, 'shop'); if (n) drawText(u, n, 320, 296, { size: 11, align: 'c', color: '#ffd65a' }); }
-    this.foot(u, this.tab === 3 ? '←→ 분류 · Enter 사기/바꾸기 · 배운 잡기 기술은 Tab → 기술에서 장착' : '←→ 분류 · Enter 구입/착용 · Esc 나가기', 312);
+    this.foot(u, this.deal ? '↑↓ 고르기 · Enter 구입/착용 · Esc 나가기' : this.tab === 3 ? '←→ 분류 · Enter 사기/바꾸기 · 배운 잡기 기술은 Tab → 기술에서 장착' : '←→ 분류 · Enter 구입/착용 · Esc 나가기', 312);
   }
 }
 
@@ -16479,7 +17028,16 @@ class ClinicMenu extends Menu {
 
 // ---- travelling merchant: rare goods for one day ----
 class MerchantMenu extends Menu {
-  stock() { const d = this.c.d, r = new RNG(d.day * 17 + d.season * 3), pool = r.shuffle(RARE_ITEMS.filter(i => !i.many)).slice(0, 4); return [...pool, RARE_ITEMS.find(i => i.many)]; }
+  constructor(W, deal = null) { super(W); this.deal = deal; }
+  stock() {
+    const d = this.c.d, r = new RNG(d.day * 17 + d.season * 3), ordinary = r.shuffle(RARE_ITEMS.filter(i => !i.many)).slice(0, 4);
+    ordinary.push(RARE_ITEMS.find(i => i.many));
+    return this.deal ? discountStock(this.deal, ordinary) : ordinary;
+  }
+  price(item) {
+    const p = mPrice(this.c.d, 'merchant', item.id, item.price);
+    return this.deal ? discountPrice(p) : p;
+  }
   update(dt) {
     super.update(dt); const L = this.stock(), c = this.c, d = c.d, A = this.game.audio;
     this.nav(L.length + 1);
@@ -16488,7 +17046,7 @@ class MerchantMenu extends Menu {
       if (this.sel === L.length) { this.W.closeTop(); return; }
       const it = L[this.sel], bought = d.flags.merchant && d.flags.merchant.day === d.day ? d.flags.merchant.ids : [];
       if (!it.many && bought.includes(it.id)) { A.sfx('deny'); this.W.toast('이건 오늘 한 개뿐이었어!', '#ff8a8a'); return; }
-      if (!c.pay(mPrice(d, 'merchant', it.id, it.price))) { A.sfx('deny'); this.W.toast('돈이 모자란다', '#ff8a8a'); return; }
+      if (!c.pay(this.price(it))) { A.sfx('deny'); this.W.toast('돈이 모자란다', '#ff8a8a'); return; }
       mBought(d, 'merchant', it.id);
       d.flags.merchant = { day: d.day, ids: [...bought, it.id] };
       if (it.buff) Object.assign(d.buffs, it.buff);
@@ -16501,8 +17059,8 @@ class MerchantMenu extends Menu {
   draw(u) {
     const d = this.c.d, L = this.stock(), bought = d.flags.merchant && d.flags.merchant.day === d.day ? d.flags.merchant.ids : [];
     this.frame(u, '떠돌이 상인 보부의 보따리', 60, 30, 520, 300, '#c98aff');
-    drawText(u, '오늘만 파는 물건. 내일이면 다음 항구로 떠난다.' + (marketNote(d, 'merchant') ? ' · ' + marketNote(d, 'merchant') : ''), 320, 50, { size: 11, align: 'c', color: '#e0c8ff' });
-    L.forEach((it, i) => { const y = 70 + i * 36, on = i === this.sel, sold = !it.many && bought.includes(it.id); rect(u, on ? '#3a2a5a' : '#141a36', 72, y, 496, 32); if (on) rect(u, '#c98aff', 72, y, 2, 32); drawText(u, it.name + (sold ? ' [품절]' : ''), 80, y + 3, { color: sold ? UI.faint : on ? '#ffffff' : '#e6d8ff' }); drawText(u, it.desc, 80, y + 18, { size: 11, color: UI.dim }); drawText(u, fmtMoney(mPrice(d, 'merchant', it.id, it.price)), 560, y + 9, { align: 'r', color: UI.money }); });
+    drawText(u, this.deal ? '오늘 로비 특가 · 25% 추가 할인' : '오늘만 파는 물건. 내일이면 다음 항구로 떠난다.' + (marketNote(d, 'merchant') ? ' · ' + marketNote(d, 'merchant') : ''), 320, 50, { size: 11, align: 'c', color: '#e0c8ff' });
+    L.forEach((it, i) => { const y = 70 + i * 36, on = i === this.sel, sold = !it.many && bought.includes(it.id); rect(u, on ? '#3a2a5a' : '#141a36', 72, y, 496, 32); if (on) rect(u, '#c98aff', 72, y, 2, 32); drawText(u, it.name + (sold ? ' [품절]' : ''), 80, y + 3, { color: sold ? UI.faint : on ? '#ffffff' : '#e6d8ff' }); drawText(u, it.desc, 80, y + 18, { size: 11, color: UI.dim }); drawText(u, fmtMoney(this.price(it)), 560, y + 9, { align: 'r', color: UI.money }); });
     const y = 70 + L.length * 36; rect(u, this.sel === L.length ? '#3a2a5a' : '#141a36', 72, y, 496, 18); drawText(u, '나가기', 320, y + 2, { size: 11, align: 'c', color: this.sel === L.length ? '#ffffff' : UI.dim });
     drawText(u, '소지금 ' + this.c.money(), 320, 296, { size: 11, align: 'c', color: UI.money });
     this.foot(u, '↑↓ 고르기 · Enter/E 사기 · Esc 나가기', 312);
@@ -16519,8 +17077,9 @@ class WaveMenu extends Menu {
     if (!this.ok()) return;
     if (this.sel === L.length) { this.W.closeTop(); return; }
     const it = L[this.sel], p = mPrice(d, 'wave', it.id, it.price);
+    if (it.weight && c.weightGain >= WEIGHT_FOOD_CAP) { A.sfx('deny'); this.W.toast('정식으로 늘릴 수 있는 체중 한도에 도달했다.', '#ff8a8a'); return; }
     if (it.many && mStock(d, 'wave', it.id) === 0) { A.sfx('deny'); this.W.toast('오늘 물량은 다 나갔습니다. 다음 배로 들어옵니다.', '#ff8a8a'); return; }
-    if (!c.pay(p)) { A.sfx('deny'); this.W.toast('돈이 모자란다. 웨이브 상회는 비싸다.', '#ff8a8a'); return; }
+    if (!(it.weight ? c.buyWeightFood(it.weight, p) : c.pay(p))) { A.sfx('deny'); this.W.toast('돈이 모자란다. 웨이브 상회는 비싸다.', '#ff8a8a'); return; }
     mBought(d, 'wave', it.id);
     if (it.once) d.flags.waveBought = (d.flags.waveBought || []).concat([it.id]);
     if (it.id === 'slotF') d.flags.slotF = 1;
@@ -16533,9 +17092,9 @@ class WaveMenu extends Menu {
   draw(u) {
     const d = this.c.d, L = this.list();
     this.frame(u, '웨이브 상회 — 부두 입고품', 60, 26, 520, 306, '#49d6ff');
-    drawText(u, '비싼 것만 판다. 대신 확실하다.' + (marketNote(d, 'wave') ? ' · ' + marketNote(d, 'wave') : ''), 320, 46, { size: 11, align: 'c', color: '#bff3ff' });
-    L.forEach((it, i) => { const y = 62 + i * 27, on = i === this.sel; rect(u, on ? '#14405a' : '#141a36', 72, y, 496, 25); if (on) rect(u, '#49d6ff', 72, y, 2, 25); drawText(u, it.name, 80, y + 2, { size: 11, color: on ? '#ffffff' : '#d8f4ff', bold: true }); drawText(u, it.desc, 80, y + 13, { size: 11, color: UI.dim }); drawText(u, fmtMoney(mPrice(d, 'wave', it.id, it.price)), 560, y + 6, { align: 'r', color: UI.money }); if (it.many) { const s = mStock(d, 'wave', it.id); if (s != null) drawText(u, s ? `남은 ${s}` : '품절', 470, y + 6, { size: 11, align: 'r', color: s ? '#ffb347' : '#ff5b5b' }); } });
-    const y = 62 + L.length * 27; rect(u, this.sel === L.length ? '#14405a' : '#141a36', 72, y, 496, 18); drawText(u, '나가기', 320, y + 2, { size: 11, align: 'c', color: this.sel === L.length ? '#ffffff' : UI.dim });
+    drawText(u, '비싼 것만 판다. 대신 확실하다.' + (marketNote(d, 'wave') ? ' · ' + marketNote(d, 'wave') : ''), 320, 49, { size: 11, align: 'c', color: '#bff3ff' });
+    L.forEach((it, i) => { const y = 62 + i * 24, on = i === this.sel; rect(u, on ? '#14405a' : '#141a36', 72, y, 496, 23); if (on) rect(u, '#49d6ff', 72, y, 2, 23); drawText(u, it.name, 80, y + 1, { size: 11, color: on ? '#ffffff' : '#d8f4ff', bold: true }); drawText(u, it.desc, 80, y + 12, { size: 11, color: UI.dim }); drawText(u, fmtMoney(mPrice(d, 'wave', it.id, it.price)), 560, y + 5, { align: 'r', color: UI.money }); if (it.many) { const s = mStock(d, 'wave', it.id); if (s != null) drawText(u, s ? `남은 ${s}` : '품절', 470, y + 5, { size: 11, align: 'r', color: s ? '#ffb347' : '#ff5b5b' }); } });
+    const y = 62 + L.length * 24; rect(u, this.sel === L.length ? '#14405a' : '#141a36', 72, y, 496, 18); drawText(u, '나가기', 320, y + 2, { size: 11, align: 'c', color: this.sel === L.length ? '#ffffff' : UI.dim });
     drawText(u, '소지금 ' + this.c.money(), 320, 300, { size: 11, align: 'c', color: UI.money });
     this.foot(u, '↑↓ 고르기 · Enter/E 사기 · Esc 나가기', 316);
   }
@@ -16733,7 +17292,7 @@ const STAT_HELP = {
   grp: '잡기 기술과 피니셔의 피해. 들어 올리는 힘도 조금 는다.',
   agi: '이동 속도와 점프 높이가 함께 오른다.',
   crit: '공격이 크게 들어갈 확률. 크리티컬은 피해 2배에 짧은 기절까지 준다.',
-  rec: '기술을 쓴 뒤 다시 움직일 수 있을 때까지가 짧아진다.',
+  rec: '기술 사용 후 회복이 빨라지고, 기술별 기준을 넘기면 무거운 상대도 조금씩 더 잘 들어 올린다.',
   tough: '맷집. 쓰러지거나 기절했을 때 더 빨리 일어나고 기절 게이지가 빨리 돌아온다. 맞고 밀려나는 거리도 줄어든다.',
   fin: '피니셔 게이지가 차는 속도.',
   brk: '상대를 기절시키는 힘. 가드 위로도 기절 게이지를 더 깎는다.',
@@ -16744,6 +17303,7 @@ const SYN_ORDER = { ready: 0, learned: 1, missing: 2 };
 function statVal(s, k, long) {
   if (k === 'hp' || k === 'stun') return String(Math.round(s[k]));
   if (k === 'agi') return long ? `속도 ${Math.round(s.spd * 100)}% · 점프 ${Math.round(s.jump * 100)}%` : `${Math.round(s.spd * 100)}%`;
+  if (k === 'tough') return long ? `회복 ${Math.round(s.down * 100)}% · 넉백 저항 ${Math.round(s.kbr * 100)}%` : `${Math.round(s.down * 100)}%`;
   if (k === 'crit') return `${(s.crit * 100).toFixed(1)}%`;
   if (k === 'tough') return long ? `기상 ${Math.round(s.down * 100)}% · 넉백 저항 ${Math.round(s.kbr * 100)}%` : `${Math.round(s.down * 100)}%`;
   return `${Math.round(s[k] * 100)}%`;
@@ -16907,6 +17467,7 @@ class InfoMenu extends Menu {
     P.title(STAT_GROWTH[k][1]);
     P.text(STAT_HELP[k] || '', '#c9d4ff', 3);
     P.rule();
+    if (k === 'rec') P.kv('현재 체중', `${s.weight}kg`);
     P.kv('지금', statVal(s, k, true));
     if (lv0 < 20) { d.lv[k] = lv0 + 1; const n = c.stats; d.lv[k] = lv0; P.kv('+1 하면', statVal(n, k, true), '#6be38a'); } else P.kv('+1 하면', '최고 레벨', UI.dim);
     P.gap(4);
@@ -16920,7 +17481,7 @@ class InfoMenu extends Menu {
     infoBox(u, 22, 78, 290, 118, col, '기록');
     drawText(u, `${rc.w}승 ${rc.l}패 ${rc.d}무`, 30, 100, { color: '#ffffff', bold: true });
     drawText(u, `KO ${rc.ko} · 핀 ${rc.pin}` + (rc.streak > 0 ? ` · ${rc.streak}연승 중` : rc.streak < 0 ? ` · ${-rc.streak}연패 중` : ''), 30, 118, { size: 11, color: rc.streak > 0 ? '#6be38a' : rc.streak < 0 ? '#ff8a8a' : UI.dim });
-    kv('랭킹', d.flags.champion ? '챔피언' : `${c.rank}위 / ${c.rankList().length}명`, 140, d.flags.champion ? '#ffd65a' : '#ffffff');
+    kv('랭킹', `${c.rank}위 / ${c.rankList().length}명${c.champion === 'player' ? ' · 챔피언' : ''}`, 140, c.champion === 'player' ? '#ffd65a' : '#ffffff');
     kv('명성', String(d.fame), 155);
     kv('타이틀', d.titles.length ? d.titles.map(t => t.name).join(', ') : '없음', 170, d.titles.length ? '#ffd65a' : UI.dim);
     const inj = d.injury, lvl = c.injuryLevel, ic = lvl === 'danger' ? '#ff5b5b' : lvl === 'warn' ? '#ffb347' : UI.inj;
@@ -16935,6 +17496,10 @@ class InfoMenu extends Menu {
     infoBox(u, 22, 202, 290, 116, '#9be3ff', '지금');
     kv('날짜', c.timeText, 226); kv('소지금', c.money(), 242, '#ffd65a'); kv('계약', d.contract ? `${d.contract.oppName} (${d.contract.day}일)` : '없음', 258, d.contract ? '#ffffff' : UI.dim);
     if (d.br && d.br.stage !== 'NONE') { const RL = d.br.rivals.brLeader || { w: 0, l: 0, hostility: 0 }, all = BR.ids.reduce((n, id) => { const r = d.br.rivals[id] || { w: 0, l: 0 }; n.w += r.l; n.l += r.w; return n; }, { w: 0, l: 0 }); kv(BR.name, `${all.w}승 ${all.l}패 · 리더 적대 ${RL.hostility}${d.br.lobby === 'damaged' ? ' · 로비 파손' : ''}`, 274, '#b066d8'); }
+    if (questActive(d)) {
+      kv('부탁', questText(d.quest), 289, '#ff8fc4');
+      kv('기한', questDeadline(d), 303, '#ff8fc4');
+    }
     infoBox(u, 320, 202, 298, 116, '#c9d4ff', '최근 경기');
     const h = d.history.slice(-5).reverse();
     if (!h.length) drawText(u, '아직 치른 경기가 없다', 328, 228, { size: 11, color: UI.faint });
@@ -17154,13 +17719,28 @@ MapMenu.prototype.shipMap = function (u) {
 };
 // ---- ranking ----
 class RankMenu extends Menu {
-  update(dt) { super.update(dt); if (this.back() || this.ok()) { if (this.ok()) this.W.closeTop(); } }
+  constructor(W) { super(W); this.sel = this.c.rank - 1; }
+  update(dt) {
+    super.update(dt);
+    this.nav(this.c.rankList().length);
+    if (this.back()) return;
+    if (this.ok()) this.W.closeTop();
+  }
   draw(u) {
-    const c = this.c, L = c.rankList();
+    const c = this.c, L = c.rankList(), champion = c.champion;
+    const rows = 15, first = clamp(this.sel - rows + 1, 0, Math.max(0, L.length - rows));
     this.frame(u, '선수 랭킹', 120, 20, 400, 320, '#ffd65a');
-    drawText(u, `챔피언: ${c.d.flags.champion ? c.d.name : '안개왕'}`, 320, 40, { color: '#ffd65a', align: 'c' });
-    L.forEach((e, i) => { const y = 60 + i * 17, me = e.id === 'player', name = me ? c.d.name : CHARACTERS[e.id].name; if (me) rect(u, '#3a3a1a', 134, y - 2, 372, 16); drawText(u, `${i + 1}`, 150, y, { size: 11, align: 'r', color: me ? '#ffd65a' : UI.dim }); drawText(u, name, 162, y, { size: 11, color: me ? '#ffd65a' : '#ffffff' }); drawText(u, me ? CHARACTERS.rookie.nick : CHARACTERS[e.id].nick, 270, y, { size: 11, color: UI.dim }); drawText(u, `${e.w}승 ${e.l}패`, 496, y, { size: 11, align: 'r', color: UI.dim }); });
-    this.foot(u, 'Enter/Esc 닫기', 324);
+    const belt = champion === 'player' ? c.d.name : CHARACTERS[champion]?.name || '공석';
+    drawText(u, `내 랭킹 ${c.rank}위 · 챔피언 ${belt}`, 320, 44, { size: 11, color: '#ffd65a', align: 'c' });
+    L.slice(first, first + rows).forEach((e, i) => {
+      const y = 60 + i * 17, me = e.id === 'player', on = i + first === this.sel, wrestler = CHARACTERS[e.id];
+      if (me || on) rect(u, me ? '#3a3a1a' : '#26315f', 134, y - 2, 372, 16);
+      drawText(u, `${first + i + 1}`, 150, y, { size: 11, align: 'r', color: me ? '#ffd65a' : UI.dim });
+      drawText(u, me ? c.d.name : wrestler?.name || e.id, 162, y, { size: 11, color: me ? '#ffd65a' : '#ffffff' });
+      drawText(u, e.id === champion ? '챔피언' : me ? c.styleDef.label : wrestler?.nick || '', 270, y, { size: 11, color: UI.dim });
+      drawText(u, `${e.w}승 ${e.l}패`, 496, y, { size: 11, align: 'r', color: UI.dim });
+    });
+    this.foot(u, '↑↓ 랭킹 이동 · Enter/Esc 닫기', 324);
   }
 }
 
@@ -17465,9 +18045,9 @@ function oceanAd(d) {
   return 'OCEAN WRESTLING — WORLD TOUR';
 }
 const { prologueCine, bossStory, championshipTalk, CATCHPHRASE } = __m["world/prologue.js"];
-const { QUEST, QUEST_ITEMS, affOf, addAff, questDue, makeQuest, questAsk, questText, questReward } = __m["world/quests.js"];
+const { QUEST, QUEST_ITEMS, affOf, addAff, questDue, makeQuest, questActive, questDeadline, questAsk, questText, questReward } = __m["world/quests.js"];
 const { GEAR, gearNow, gearNext, tierOf, feeK, buyGear, gymOf, MECH_NAME, mechOf } = __m["world/gymGear.js"];
-const { waveOpen, visitor, takeGift, MARKET } = __m["world/market.js"];
+const { waveOpen, visitor, discountVisitor, takeGift, MARKET } = __m["world/market.js"];
 const { SYNERGY, SYN_KIND, synName, needMoves } = __m["data/synergy.js"];
 const { BR, isBR, brState, brRival, brMeetDue, brRaidDue, brRaidLineup, brRaidResult, brLobbyFix, brRunInDue, brRunInMark, brMods, brAfterLine } = __m["world/blackRope.js"];
 const { VIEW_W, VIEW_H, clamp, damp, sgn, fmtMoney, josa, RNG, pick } = __m["core/util.js"];
@@ -17495,7 +18075,7 @@ const { FLOORS, SHIP_MATCH, matchStep, shipLoc, floorOfLoc, ESCAPE_X, SHIP_FREE,
 const { SHIP_GANGWAY } = __m["world/shipView.js"];
 const { LOOKS } = __m["data/looks.js"];
 const { Casino } = __m["world/casino.js"];
-const { hasThrow, isThrow } = __m["combat/MatchManager.js"];
+const { isThrow } = __m["combat/MatchManager.js"];
 const { beggarState, beggarTalk, thanksSteps, lessonReady } = __m["world/beggar.js"];
 const { Dialogue } = __m["world/Dialogue.js"];
 const { SLOT_NAMES, saleOn, merchantOn, BUFF_NAMES, GANG, LEARNABLE, learnedText, OW, SLOT_KEY, slotOpen } = __m["world/CareerManager.js"];
@@ -17580,8 +18160,6 @@ class WorldScene {
       { const wf = c.weeklyOffer(); if (wf) setTimeout(() => this.toast(`오늘은 주간 파이널! 경기장 대기실에서 ${wf.oppName}와(과) 보너스 경기 — 이기면 기술 전수`, '#ffd65a'), 1900); }
     }
     if (d.revenge && d.day > d.revenge.until) { this.toast(`${josa(d.revenge.oppName, '은/는')} 지하에서 기다리다 지쳐 돌아갔다.`, '#c9d4ff'); d.revenge = null; }
-    const R = d.revenge;
-    if (id === 'lobby' && R && !R.invited && d.day >= R.day) { const a = this.npcs.find(n => n.id === R.opp); if (a) { this.approach(a, () => this.say(this.revengeInvite()), { range: 260, speed: 105 }); return; } }
     // 골목 영감 walks up once a day on the street until he takes you in; in his gym he comes over when a lesson is due
     if (id === 'street' && !d.flags.hideout && d.day >= 2) { const B = beggarState(d), a = this.npcs.find(n => n.id === 'beggar'); if (a && B.askDay !== d.day && B.day !== d.day) { B.askDay = d.day; this.approach(a, () => this.say(beggarTalk(c, this)), { range: 380, speed: 55, near: 50 }); } }
     if (id === 'hideout' && lessonReady(d)) { const a = this.npcs.find(n => n.id === 'beggar'); if (a) this.approach(a, () => this.say(beggarTalk(c, this)), { range: 600, speed: 60, near: 50 }); }
@@ -17595,16 +18173,40 @@ class WorldScene {
       if (harborFull(d)) { this.endBusy = true; this.playCine(newWaveCine(this), { onEnd: () => { this.endBusy = false; } }); return; }
       if (worldReady(d) && !d.harbor.called) { this.endBusy = true; this.playCine(worldCallCine(this), { onEnd: () => { this.endBusy = false; } }); return; }
     }
-    // 서도현 walks up and books the rival match himself
-    if ((id === 'lobby' || id === 'street') && !instant && d.rivalCall && !d.contract && !this.endBusy) {
-      const R = d.rivalCall, x = this.player.x;
+    if (id === 'lobby' && !instant && !this.endBusy && this.offerFogFight()) return;
+    const rival = id === 'lobby' && !instant && !this.endBusy ? c.rivalCall() : null;
+    if (rival) {
+      const R = rival, x = this.player.x;
+      let accepted = null;
       this.playCine([{ bars: 1 }, { music: 'rival' }, { spawn: 'dohyun', x: x - 240, face: 1 }, { walk: 'dohyun', to: x - 48, speed: 170 }, { face: 'me', dir: 'dohyun' },
-        { say: [{ who: 'dohyun', text: R.rival === 1 ? `어이, ${d.name}. 랭킹표 봤냐? 우리 둘이 붙어 있더군. 한 판 붙자.` : `${R.rival}차전이다. 도망칠 생각 마라.`, expr: 'fierce' }, { who: 'dohyun', text: `${R.day}일, 부둣가 특설 링. 사장님한테는 이미 말해 뒀다.${R.falls ? ' 이번엔 3판 2선승이다.' : ''}` }, { act: () => { c.accept(R); d.rivalCall = null; d.flags.rivalDay = d.day; c.save(); this.toast(`라이벌전 계약: 서도현 (${R.day}일까지, 부둣가 특설 링)`, '#ff6b7a'); } }] },
-        { walk: 'dohyun', to: x - 300, speed: 150 }, { bars: 0 }]);
+        { say: [
+          { who: 'dohyun', text: R.crew.length ? `이번엔 ${R.crew.map(id => CHARACTERS[id].name).join(', ')}도 데려왔다. 부둣가 특설 링에서 붙자.` : `어이, ${d.name}. 부둣가 특설 링에서 나랑 한 판 붙자.`, expr: 'fierce' },
+          { prompt: `라이벌전 ${R.rival}차전 · 1대${1 + R.crew.length}`, choice: [
+            { label: `도전을 받아들인다 (${fmtMoney(R.reward)} · 명성 +${R.fame})`, act: () => { accepted = c.accept(R); } },
+            { label: '도전을 거절한다 (명성 -35)', act: () => { const loss = c.declineRival(); this.toast(`라이벌 도전 거절 · 명성 -${loss}`, '#ff8a8a'); } },
+          ] },
+        ] },
+        { walk: 'dohyun', to: x - 300, speed: 150 }, { bars: 0 }],
+      { onEnd: () => { if (accepted && d.contract === accepted) this.startMatch('official', accepted); } });
       return;
     }
+    const R = d.revenge;
+    if (id === 'lobby' && !instant && R && !R.invited && d.day >= R.day) {
+      const npc = this.npcs.find(n => n.id === R.opp);
+      if (npc) { this.approach(npc, () => this.say(this.revengeInvite()), { range: 260, speed: 105 }); return; }
+    }
     // a wrestler in the lobby asks a favour (one at a time)
-    if (id === 'lobby' && !instant) { const qid = questDue(d, this.npcs.map(n => n.id)), a = qid && this.npcs.find(n => n.id === qid); if (a) { const q = makeQuest(d, qid, Object.values(d.moves.front || {}).filter(Boolean)); this.approach(a, () => this.say([{ who: qid, text: questAsk(q) }, { act: () => { this.toast('부탁: ' + questText(q) + ` (${q.until}일까지)`, '#ffd65a'); c.save(); } }]), { range: 380, speed: 90 }); return; } }
+    if (id === 'lobby' && !instant) {
+      const id = questDue(d, this.npcs.map(n => n.id)), npc = id && this.npcs.find(n => n.id === id);
+      if (npc) {
+        const q = makeQuest(d, id, Object.values(d.moves.front).filter(Boolean), false);
+        this.approach(npc, () => this.say([{ who: id, text: questAsk(q) }, { prompt: `부탁 기한 · ${questDeadline(d, q)}`, choice: [
+          { label: '부탁을 수락한다', act: () => { d.quest = q; if (q.kind === 'spar') d.flags.basementKnown = true; this.toast(questText(q) + ` · ${questDeadline(d, q)}`, '#ffd65a'); c.save(); } },
+          { label: '이번에는 어렵다', act: () => { d.quest = { ...q, done: 'declined' }; c.save(); } },
+        ] }]), { range: 380, speed: 90 });
+        return;
+      }
+    }
     // a good customer's seller comes by the lobby with something for the next match
     if (id === 'lobby' && !instant) { const V = visitor(d), a = V && this.npcs.find(n => n.id === V.npc); if (a) { this.approach(a, () => this.say([{ who: V.npc, text: `단골손님! 다음 경기에 쓰라고 이거 가져왔어요. ${V.gift.text}.`, expr: 'happy' }, { act: () => { takeGift(d); c.save(); this.toast(`${V.who}의 선물: ${V.gift.text}`, '#9be36b'); } }]), { range: 420, speed: 95 }); return; } }
     // the next opponent comes over in the waiting room, once per contract
@@ -17696,6 +18298,16 @@ class WorldScene {
   // ---- actions used by dialogues and objects ----
   openOffers() { if (!this.c.d.offers.length || this.c.d.offersDay !== this.c.d.day) this.c.makeOffers(); this.open(new Menus.OffersMenu(this)); }
   openArenaList() { this.open(new Menus.ArenaMenu(this)); }
+  get canCashIn() {
+    const c = this.c, d = c.d;
+    return !d.contract && !c.storyMatchPending && !c.fogOffer() && d.mitb?.holder === 'player' && c.mitbOpen && !!CHARACTERS[c.champion];
+  }
+  startPlayerCashIn() {
+    if (!this.canCashIn) return;
+    const c = this.c, ch = c.champion;
+    this.startMatch('title', { opp: ch, oppName: CHARACTERS[ch].name, mode: 'single', arena: c.titleVenue.arena, reward: 200000, fame: 30,
+      kind: 'title', title: 1, cashIn: 'player', difficulty: c.d.season >= 2 ? 'expert' : 'hard', bossPhases: 1 });
+  }
   openShop() { this.open(new Menus.ShopMenu(this)); }
   openClinic() { this.open(new Menus.ClinicMenu(this)); }
   openFood() { this.open(new Menus.FoodMenu(this)); }
@@ -17706,6 +18318,28 @@ class WorldScene {
   brLobbyFixed() { brLobbyFix(this.c); this.c.save(); this.toast('로비가 깨끗해졌다! 훈련장 문도 다시 달았다.', '#9be36b'); this.game.audio.sfx('good'); }
   // cutscenes: queued, one at a time, started when nothing else is on screen
   playCine(script, o = {}) { this.cineQ.push({ script, o }); }
+  offerFogFight(forcedOnly = false) {
+    const c = this.c, offer = c.fogOffer(forcedOnly);
+    if (!offer) return false;
+    const forced = offer.challenge === 'forced', x = this.player.x, right = x < this.L.w / 2;
+    let contract = null;
+    const accept = () => { contract = c.answerFog(offer, true); };
+    const prompt = offer.title ? '안개왕의 챔피언십 도전' : '안개왕의 1위 도전';
+    const steps = [{ who: 'fogking', text: forced ? '약속한 날이다. 오늘 벨트를 걸고 싸운다.' : offer.title ? '벨트를 꽤 오래 지켰군. 이젠 내 차례다.' : '그 자리에 오래 서 있었군. 한 판 붙자.', expr: 'fierce' }];
+    if (forced) steps.push({ act: accept });
+    else steps.push({ prompt, choice: [
+      { label: '도전을 받아들인다', act: accept },
+      { label: `거절한다 (명성 -${offer.declines})`, act: () => {
+        const loss = c.answerFog(offer, false);
+        if (loss != null) this.toast(`안개왕의 도전을 거절했다 · 명성 -${loss}`, '#ff8a8a');
+      } },
+    ] });
+    this.playCine([{ bars: 1 }, { music: 'boss' }, { spawn: 'fogking', x: x + (right ? 230 : -230), face: right ? -1 : 1 },
+      { walk: 'fogking', to: x + (right ? 54 : -54), speed: 125 }, { face: 'me', dir: 'fogking' }, { say: steps }, { bars: 0 }], {
+      onEnd: () => { if (contract && contract === c.d.contract) this.startMatch(contract.title ? 'title' : 'official', contract); },
+    });
+    return true;
+  }
   // 골목 영감: help counted once a day; thanks, and the invitation or the day's lesson when it adds up
   beggarHelped(n) { const c = this.c, d = c.d, B = beggarState(d); B.help += n; B.day = d.day; c.save(); this.say(thanksSteps(c, this, n)); }
   startTraining(game) {
@@ -17718,10 +18352,30 @@ class WorldScene {
   // Start a match: kind official|free|practice|event|title|spar|dojo
   startMatch(kind, offer) {
     const c = this.c, d = c.d;
-    if (offer && offer.mode === 'rumble' && !hasThrow(d.moves)) { this.say(this.rumbleGate(kind, offer)); return; }   // no throw, no rumble
+    if (offer && offer.mode === 'rumble' && !c.rumbleReady()) { this.say(this.rumbleGate(kind, offer)); return; }   // no throw in an open grab slot, no rumble
+    if (offer?.kind === 'rival') Object.assign(offer, c.rivalTerms(offer));
     if (d.ow && d.ow.chain && !(kind === 'ship' && offer && offer.key === d.ow.chain.key)) chainReset(d);   // two in a row means two in a row
     const go = () => {
+      if (offer?.cashIn === 'player' && (!this.canCashIn || c.champion !== offer.opp)) {
+        this.toast('사용할 수 있는 머니 인 더 뱅크 계약권이 없다.', '#ff8a8a');
+        return;
+      }
       const cfg = this.matchConfig(kind, offer);
+      if (this.canScheduleCashIn(kind, offer, cfg)) {
+        const holder = c.cashInCandidate();
+        if (holder && !cfg.entrants.some(e => e.char === holder)) {
+          cfg.cashIn = {
+            entrant: { char: holder, ctrl: 'ai', difficulty: d.season >= 2 ? 'hard' : 'normal' },
+            claim: () => { if (!d.flags.champion || !c.consumeMitb(holder)) return false; c.save(); return true; },
+          };
+        }
+      }
+      if (!cfg.cashIn && this.canInterruptMatch(kind, offer, cfg)) {
+        const who = c.revengeRunIn(cfg.entrants.map(e => typeof e.char === 'string' ? e.char : e.char.id));
+        if (who) {
+          cfg.events = (cfg.events || []).concat({ kind: 'revengeFinisher', who, at: 18 + (d.day % 4) * 6, claim: () => c.markRevengeRunIn(who) });
+        }
+      }
       cfg.oceanAd = oceanAd(d);
       d.x = this.player.x;
       c.save();
@@ -17729,21 +18383,18 @@ class WorldScene {
       this.game.playMatch(cfg, res => {
         const W2 = new WorldScene(this.game, c, {});
         W2.enter(here, px, true);
+        if (res.result?.invalidCashIn) {
+          this.game.go(() => { W2.toast('심판이 캐시인을 승인하지 않았다.', '#ff8a8a'); return W2; });
+          return;
+        }
         propsAfter(c.d, cfg, res);
         // 묵해 down: the lights go out and 심연 walks to the ring (the exhibition, in the same ring)
         const ex = W2.exhibitionFor(kind, offer, res);
         if (ex) { W2.afterMatch({ kind, offer, res, quiet: true }); this.game.playMatch(W2.matchConfig('shipEx', ex), res2 => { const W3 = new WorldScene(this.game, c, {}); W3.enter(here, px, true); this.game.go(() => { W3.afterMatch({ kind: 'shipEx', offer: ex, res: res2 }); return W3; }); }); return; }
-        // the holder of the case cashes in right there: this result is kept, the next match starts in the same ring
-        const ci = W2.cashInFor(kind, offer, res);
-        if (ci) {
-          W2.afterMatch({ kind, offer, res, quiet: true });
-          this.game.playMatch(W2.cashInConfig(ci), res2 => { const W3 = new WorldScene(this.game, c, {}); W3.enter(here, px, true); this.game.go(() => { W3.afterMatch({ kind: 'title', offer: ci, res: res2 }); return W3; }); });
-          return;
-        }
         this.game.go(() => { W2.afterMatch({ kind, offer, res }); return W2; });
       });
     };
-    if (kind !== 'practice' && kind !== 'spar' && d.injury >= B.injuryDanger) {
+    if (kind !== 'practice' && kind !== 'spar' && kind !== 'synLesson' && offer?.challenge !== 'forced' && d.injury >= B.injuryDanger) {
       this.open(new Menus.Confirm(this, `부상이 ${Math.round(d.injury)}%입니다. 이 경기에서 100%가 되면 선수 생명이 끝납니다(게임 오버). 그래도 나갈까요?`, go, { danger: 1 }));
       return;
     }
@@ -17751,9 +18402,16 @@ class WorldScene {
   }
   matchConfig(kind, o) {
     const c = this.c, d = c.d, me = c.entrant('human');
+    if (o?.kind === 'rival') o = c.rivalTerms(o);
     const lv = o && o.difficulty || 'normal';
-    const foe = id => { const e = Object.assign({ char: id, ctrl: 'ai', difficulty: lv }, kind === 'tutorial' || kind === 'practice' || kind === 'spar' ? {} : this.c.ddaFor(id, Career.strongKind(kind, o))); if (isBR(id) && kind !== 'tutorial') { const M = brMods(c, id, e.stats); e.stats = M.stats; e.moves = M.moves; } return e; };
-    if (kind === 'tutorial') return { mode: 'practice', arena: 'gym', entrants: [me, { char: 'dohyun', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, tutorial: true, career: 1, music: 'gym' };
+    const foe = id => {
+      const practice = ['tutorial', 'practice', 'spar'].includes(kind);
+      const e = Object.assign({ char: id, ctrl: 'ai', difficulty: lv }, practice ? {} : c.ddaFor(id, Career.strongKind(kind, o)));
+      if (isBR(id) && kind !== 'tutorial') { const M = brMods(c, id, e.stats); e.stats = M.stats; e.moves = M.moves; }
+      if (id === 'fogking' && !practice) Object.assign(e, c.fogMods(e));
+      return e;
+    };
+    if (kind === 'tutorial') return { mode: 'practice', arena: 'gym', entrants: [Object.assign(me, { synergies: null }), { char: 'dohyun', ctrl: 'dummy', difficulty: 'normal' }] /* 백 관장's basics: 서도현 is the partner the lines talk to */, practice: { infinite: true }, skipIntro: true, tutorial: true, career: 1, music: 'gym' };
     { const S = this.shipConfig(kind, o, me, foe, lv); if (S) { S.props = this.propsFor(kind, o); return S; } }
     if (kind === 'brRaid') {
       const lu = o.lineup, crew = lu.who.map(id => Object.assign(foe(id), { team: 1, waitTurn: 4.4, difficulty: d.season >= 2 ? 'hard' : 'normal' }));
@@ -17772,19 +18430,48 @@ class WorldScene {
     if (kind === 'questSpar') return { mode: 'single', arena: 'basement', entrants: [me, foe(o.opp)], career: 1, title: '연습 상대', skipIntro: false, introTime: 2.4, music: 'gym' };
     if (kind === 'questTeach') return { mode: 'practice', arena: 'gym', entrants: [Object.assign(me, { fin: 100 }), { char: o.opp, ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { move: o.move, name: '기술 알려 주기', how: `${CHARACTERS[o.opp].name}에게 '${MOVES[o.move].name}'을(를) 걸어 주자 (잡고 그 칸의 키)` } };
     // a 시너지 lesson: the gym ring, the dummy, the moves lent to the slots for the hour
-    if (kind === 'synLesson') { const S = SYNERGY[o.syn], mv = JSON.parse(JSON.stringify(c.d.moves)); if (MOVES[S.a] && MOVES[S.a].pos !== 'dash' && !Object.values(mv.front).includes(S.a)) mv.front.n = S.a; if (S.seq && !Object.values(mv.front).includes('irishWhip')) mv.front.f = 'irishWhip'; if (S.seq) mv.catch = S.a; const L = Object.assign(me, { moves: mv, synergies: (c.d.syn || []).concat([o.syn]), fin: 100 }); if (MOVES[S.a] && MOVES[S.a].pos === 'dash') L.char = Object.assign({}, L.char, { dashSig: S.a }); return { mode: 'practice', arena: 'gym', entrants: [L, { char: 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { id: o.syn, name: S.name, how: S.how, tutor: !!o.tutor, steps: synSteps(S, this.game.input) } }; }
+    if (kind === 'synLesson') { const S = SYNERGY[o.syn], mv = JSON.parse(JSON.stringify(c.d.moves)); if (MOVES[S.a] && MOVES[S.a].pos !== 'dash' && !Object.values(mv.front).includes(S.a)) mv.front.n = S.a; if (S.seq && !Object.values(mv.front).includes('irishWhip')) mv.front.f = 'irishWhip'; if (S.seq) mv.catch = S.a; const L = Object.assign(me, { moves: mv, synergies: [o.syn], fin: 100 }); if (MOVES[S.a] && MOVES[S.a].pos === 'dash') L.char = Object.assign({}, L.char, { dashSig: S.a }); return { mode: 'practice', arena: 'gym', entrants: [L, { char: 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { id: o.syn, name: S.name, how: this.synergyKeys(S.how), tutor: !!o.tutor, steps: synSteps(S, this.game.input) } }; }   // only the lesson's 시너지: two catches on the same key never steal it (Codex 2026-11-29)
     if (kind === 'practice' || kind === 'spar') return { mode: 'practice', arena: 'gym', entrants: [me, { char: o && o.opp || 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym' };
     if (o && o.mitb) { const id = o.mitbFoe && CHARACTERS[o.mitbFoe] ? o.mitbFoe : this.c.mitbFoe(); return { entrances: c.entranceOpt(kind, o, this.game.settings), mode: 'single', special: 'ladder', arena: 'dome', entrants: [me, foe(id)], career: 1, title: '머니 인 더 뱅크', music: 'rumble', introTime: 3.6, dda: d.dda }; }
-    if (o && o.mode === 'rumble') { const pool = ['taesan', 'haneul', 'neon', 'mandeok', 'dongsu', 'bokja', 'dueok', 'palcho', 'baeksang', 'bjorn', 'baekpa', 'dohyun'], r = new RNG(d.day * 31); return { mode: 'rumble', arena: 'hall', entrants: [me, ...r.shuffle(pool).slice(0, 9).map(foe)], career: 1, title: '만선 럼블' }; }
+    if (o && o.mode === 'rumble') {
+      const pool = ['taesan', 'haneul', 'neon', 'mandeok', 'dongsu', 'bokja', 'dueok', 'palcho', 'baeksang', 'bjorn', 'baekpa', 'dohyun'];
+      return { mode: 'rumble', arena: 'hall', entrants: [me, ...new RNG(d.day * 31).shuffle(pool).slice(0, 9).map(foe)], career: 1, title: '만선 럼블' };
+    }
     if (o && o.mode === 'tag') return { mode: 'tag', arena: o.arena || 'pier', entrants: [me, { char: 'dohyun', ctrl: 'ai', difficulty: 'hard' }, foe('dueok'), foe('baeksang')], career: 1, title: '항구 태그 대전' };
     const sp = o && o.special, bossF = o && o.bossPhases ? Object.assign(foe(o.opp), { boss: true }) : null;
     if (o && o.cashIn === 'player' && bossF) bossF.hpStart = .62;   // cashing in on a champion still worn from a defence
-    if (o && o.cashIn && o.cashIn !== 'player') me.hpStart = Math.max(.3, o.hpLeft || .5);   // jumped right after your own match
     const runIn = brRunInDue(c, kind, o); if (runIn) brRunInMark(c, runIn);
     const beltHolder = d.flags.champion ? 'player' : o && o.opp && o.opp === c.champion ? o.opp : null;
     const quake = kind === 'official' && oceanState(d) === 'FIRST_INVASION_PENDING' && !!o && (o.arena || 'hall') === 'hall' && (o.mode || 'single') === 'single' && !o.title;   // the day 선항 레슬링 arrives
     const cfg0 = { beltHolder, beltVacant: !!(o && o.final), entrances: c.entranceOpt(kind, o, this.game.settings), music: o && isBR(o.opp) ? 'rival' : undefined, special: sp || null, falls: o && o.falls || 0, iron: o && o.iron || 0, bossPhases: o && o.bossPhases ? { by: ['fall', 'kickout', 'hp'], max: 3 } : null, events: this.matchEvents(kind, o).concat(runIn ? [{ kind: 'rivalRunIn', who: runIn, at: 20 + (d.day % 5) * 6, noContest: .35 }] : []).concat(d.buffs && d.buffs.chair ? [{ kind: 'chairs', xs: [270] }] : [], sp === 'cell' ? [{ kind: 'chairs', xs: [80, 820] }] : []), preTalk: o && CHARACTERS[o.opp] ? this.preTalk(o.opp, o) : null, mode: o && o.mode || 'single', arena: o && o.arena || 'hall', entrants: [me, bossF || foe(o ? o.opp : 'dohyun')], career: 1, boss: o && (o.title || o.opp === 'fogking' || o.kind === 'rival'), title: o && o.title ? '챔피언 타이틀 매치' : o && o.kind === 'weekly' ? '주간 파이널' : o && o.kind === 'brmatch' ? `${BR.name} · ${o.oppName}` : o && o.kind === 'dojo' ? '도장 깨기' : o && o.kind === 'rival' ? `라이벌전 ${o.rival}차전` : null, introTime: o && (o.title || o.kind === 'rival') ? 4.2 : 3.2 };
     if (quake) cfg0.events.push({ kind: 'oceanQuake', at: 20 + (d.day % 4) * 3 });
+    if (o?.kind === 'rival') {
+      cfg0.music = 'rival';
+      if (o.crew.length) {
+        cfg0.rules = { ko: true, ringOut: 'none' };
+        cfg0.entrances = null;
+        cfg0.ruleText = '서도현과 동료 전원 KO 시 승리 · 장외 카운트 없음';
+        cfg0.entrants[0].team = 0;
+        cfg0.entrants[1].team = 1;
+        cfg0.entrants.push(...o.crew.map(id => Object.assign(foe(id), { team: 1, waitTurn: 4.2 })));
+      }
+    }
+    if (o?.cashIn === 'player') {
+      cfg0.title = '머니 인 더 뱅크 · 3인 챔피언십 매치';
+      cfg0.falls = 0; cfg0.bossPhases = null; cfg0.preTalk = null;
+      cfg0.rules = { ko: true, pin: true, ringOut: 'none' };
+      cfg0.playerCashIn = true;
+      cfg0.events = [];
+      cfg0.entrances = { ...(cfg0.entrances || {}), player: cfg0.entrances?.player || { stage: 'known' }, only: ['player'], short: true };
+      cfg0.claimPlayerCashIn = () => {
+        if (c.champion !== o.opp || !c.consumeMitb('player')) return false;
+        c.save();
+        return true;
+      };
+      const defending = foe(c.mitbFoe());
+      defending.hpStart = .74;
+      cfg0.entrants.push(defending);
+    }
     return cfg0;
   }
   afterMatch(info) {
@@ -17813,7 +18500,7 @@ class WorldScene {
     if (kind === 'brRaid') { const out = brRaidResult(c, !!res.won); c.save(); this.playCine(res.won ? raidWonCine(this, out) : raidLostCine(this, out)); }
     else if (offer && isBR(offer.opp) && !res.quit) this.lesson = (this.lesson || []).concat([{ who: offer.opp, text: brAfterLine(c.d, offer.opp, !!res.won), expr: res.won ? 'hurt' : 'happy' }]);
     const RI = res.match && res.match.runIn;
-    if (RI && CHARACTERS[RI.who]) { brState(c.d).rematch = 1; this.lesson = (this.lesson || []).concat([{ who: RI.who, text: RI.nc ? '심판이 경기를 끊었군. 아쉽게 됐어, 챔피언 후보님.' : RI.hit ? '내 선물은 잘 받았나? 다음엔 링 위에서 직접 주지.' : '피했다고 끝난 줄 알아? 사장실에 도전장 넣어 뒀다.', expr: 'fierce' }, { who: null, name: BR.name, text: `${CHARACTERS[RI.who].name}의 재대결 요구가 사장실 제안에 올라왔다.` }]); }
+    if (RI && !RI.special && CHARACTERS[RI.who]) { brState(c.d).rematch = 1; this.lesson = (this.lesson || []).concat([{ who: RI.who, text: RI.nc ? '심판이 경기를 끊었군. 아쉽게 됐어, 챔피언 후보님.' : RI.hit ? '내 선물은 잘 받았나? 다음엔 링 위에서 직접 주지.' : '피했다고 끝난 줄 알아? 사장실에 도전장 넣어 뒀다.', expr: 'fierce' }, { who: null, name: BR.name, text: `${CHARACTERS[RI.who].name}의 재대결 요구가 사장실 제안에 올라왔다.` }]); }
     if (offer && offer.opp && CHARACTERS[offer.opp] && !res.quit) { const S0 = c.d.flags.seenEnt || (c.d.flags.seenEnt = {}); S0[offer.opp] = 1; }
     // 주간 파이널: the beaten finalist keeps the promise
     if (kind === 'weekly' && offer && res.won) {
@@ -17844,20 +18531,20 @@ class WorldScene {
     }
     // a beaten wrestler may come back for revenge a few days later
     if (res.won && (kind === 'official' || kind === 'free' || kind === 'dojo') && offer && CHARACTERS[offer.opp] && offer.opp !== 'fogking' && !c.d.revenge && Math.random() < (c.d.flags.revengeSeen ? .4 : .8)) { c.d.flags.revengeSeen = 1; c.d.revenge = { opp: offer.opp, oppName: offer.oppName || CHARACTERS[offer.opp].name, day: c.d.day + 2, until: c.d.day + 7, invited: false }; }
-    else if (kind === 'official' || kind === 'event' || kind === 'title') { const msgs = c.spendSlot(1); msgs.forEach(m => this.toast(m, '#ffb347')); }
+    if (kind === 'official' || kind === 'event' || kind === 'title') { const msgs = c.spendSlot(1); msgs.forEach(m => this.toast(m, '#ffb347')); }
     c.save();
     if (!info.quiet) this.open(new Menus.ResultMenu(this, sum, res, kind, offer));
     else (sum.lines || []).slice(0, 2).forEach(l => this.toast(l, '#ffd65a'));
   }
-  // Money in the Bank: while you are champion the holder may jump you right after the bell (decided as the match ends)
-  cashInFor(kind, offer, res) {
-    const c = this.c, M = c.d.mitb;
-    if (!(M && M.holder !== 'player' && c.d.flags.champion && CHARACTERS[M.holder] && res.won && !res.quit && !(offer && offer.cashIn) && ['official', 'title', 'event', 'free'].includes(kind) && (c.d.day >= M.until - 1 || Math.random() < .5))) return null;
-    const h = res.match && res.match.human, left = h ? h.hp / h.maxHp : .5, ch = CHARACTERS[M.holder];
-    return { opp: M.holder, oppName: ch.name, mode: 'single', arena: (res.match && res.match.cfg.arena) || (offer && offer.arena) || 'hall', reward: 80000, fame: 20, kind: 'title', title: 1, cashIn: M.holder, hpLeft: left, difficulty: c.d.season >= 2 ? 'hard' : 'normal', bossPhases: 0 };
+  canScheduleCashIn(kind, offer, cfg) {
+    return this.c.d.flags.champion && this.canInterruptMatch(kind, offer, cfg);
   }
-  // the cash-in match: you are still in the ring; only the holder walks out, short, and the bell goes
-  cashInConfig(ci) { const cfg = this.matchConfig('title', ci); cfg.entrances = { short: 1, only: [ci.opp] }; cfg.preTalk = null; cfg.introTime = 1.4; cfg.title = '머니 인 더 뱅크 캐시인!'; cfg.cashInRun = 1; return cfg; }
+  canInterruptMatch(kind, offer, cfg) {
+    return !this.c.storyMatchPending && ['official', 'title'].includes(kind) && !!offer &&
+      !['rival', 'fogChallenge'].includes(offer.kind) && !offer.cashIn &&
+      ['single', 'pin'].includes(cfg.mode) && cfg.entrants.length === 2 && !cfg.special && !cfg.rules?.downs && !cfg.falls && !cfg.iron && !cfg.bossPhases &&
+      !cfg.events?.some(e => e.kind === 'oceanQuake' || e.kind === 'rivalRunIn');
+  }
   // Face to face in the ring before the bell: the opponent's line, the player's answer, a small effect.
   preTalk(id, o) {
     const c = this.c, line = PRE[id] ? PRE[id].ring : CHARACTERS[id] ? CHARACTERS[id].lines.intro : null;
@@ -17902,6 +18589,7 @@ class WorldScene {
     if (this.dialog) { this.dialog.update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.c.d.synNews && this.c.d.synNews.length && !fading) { const k = this.c.d.synNews.shift(), S = SYNERGY[k], d1 = this.c.d; if (S && S.kind === 'syn' && !d1.flags.synTutor && !d1.flags.synTutorDue) { d1.flags.synTutorDue = k; this.c.save(); this.synTutorCome(); } if (S) this.toast(`시너지가 추가되었습니다: ${needMoves(S).map(synName).join(' + ')} → ${S.name} (${S.kind === 'syn' ? '백 관장' : '파식대 학원'})`, '#ffd65a'); }
     if (this.c.d.flags.seasonEnd && !fading) { this.c.d.flags.seasonEnd = false; this.open(new Menus.SeasonEndMenu(this)); return; }
+    if (!fading && this.loc === 'lobby' && !this.oceanBusy && !this.endBusy && this.offerFogFight(true)) return;
     if (!fading && !this.escaping && this.loc === 'ship10' && oceanState(this.c.d) === 'ESCAPE_SEQUENCE' && p.x >= ESCAPE_X - 50) { this.escaping = true; this.playCine(escapeCine(this), { onEnd: () => { this.escaping = false; } }); return; }
     let mx = (inp.down('right') ? 1 : 0) - (inp.down('left') ? 1 : 0);
     if (fading) mx = 0;
@@ -17945,7 +18633,7 @@ class WorldScene {
     if (ct && ct.title) { const V = this.c.titleVenue; return { text: `${V.name}에서 타이틀 매치 (~${ct.day}일)`, loc: V.loc, x: V.x }; }
     if (ct) return { text: `경기장 대기실에서 계약 경기 — ${ct.oppName} (~${ct.day}일)`, loc: 'arena', x: 600, contract: 1 };
     if (d.injury >= B.injuryWarn) return { text: '부상 주의: 항구의원에 들러 치료하기', loc: 'clinic', x: 400, col: '#ffb347' };
-    if (d.quest && !d.quest.done && d.day <= d.quest.until) { const q = d.quest; return { text: '부탁: ' + questText(q), loc: q.kind === 'spar' ? 'basement' : q.kind === 'teach' ? 'gym' : q.kind === 'item' && (d.items[q.item] || 0) === 0 ? 'shop' : 'lobby', x: q.kind === 'spar' ? 470 : q.kind === 'teach' ? 860 : q.kind === 'item' && (d.items[q.item] || 0) === 0 ? 200 : 900, col: '#ff8fc4' }; }
+    if (questActive(d)) { const q = d.quest; return { text: questText(q) + ` · ${questDeadline(d, q)}`, loc: q.kind === 'spar' ? 'basement' : q.kind === 'teach' ? 'gym' : q.kind === 'item' && (d.items[q.item] || 0) === 0 ? 'shop' : 'lobby', x: q.kind === 'spar' ? 470 : q.kind === 'teach' ? 860 : q.kind === 'item' && (d.items[q.item] || 0) === 0 ? 200 : 900, col: '#ff8fc4' }; }
     if (worldReady(d) && d.harbor.called) return { text: '부두 끝에서 세계로 가는 배에 오르기', loc: 'street', x: HARBOR.end - 10, col: '#49d6ff' };
     return { text: '사장실에서 다음 경기 제안 받기', loc: 'office', x: 400 };
   }
@@ -17982,8 +18670,9 @@ class WorldScene {
     a.x += a.vx * dt; a.y += a.vy * dt;
     if (a.y >= a.y0) { if (!a.ground && a.vy > 200) this.game.audio.sfx('land', { p: .4 }); a.y = a.y0; a.vy = 0; a.ground = true; }
     // the broken pier past the dome is closed off until it is rebuilt
-    const hi = a === this.player && L.street && !harborRepaired(this.c.d) ? HARBOR.x : L.w - 18;
-    if (a === this.player && a.x > hi && mx > 0 && this.t - (this.bumpT || -9) > 3) { this.bumpT = this.t; this.toast(this.c.d.harbor ? '무너진 부두다. 표지판을 읽어 보자.' : '낡은 여객 부두 — 붕괴 위험, 출입 금지.', '#c9d4ff'); }
+    const pierBlocked = a === this.player && this.loc === 'street' && !harborRepaired(this.c.d);
+    const hi = pierBlocked ? HARBOR.x : L.w - 18;
+    if (pierBlocked && a.x > hi && mx > 0 && this.t - (this.bumpT || -9) > 3) { this.bumpT = this.t; this.toast(this.c.d.harbor ? '무너진 부두다. 표지판을 읽어 보자.' : '낡은 여객 부두 — 붕괴 위험, 출입 금지.', '#c9d4ff'); }
     a.x = clamp(a.x, 18, hi);
     if (a.ground && Math.abs(a.vx) > 30) { a.stepT = (a.stepT || 0) + dt; if (a.stepT > (Math.abs(a.vx) > 150 ? .2 : .3)) { a.stepT = 0; this.game.audio.sfx('step'); } }
     if (a.dust > 0) a.dust -= dt;
@@ -18015,10 +18704,15 @@ class WorldScene {
     const A = this.game.audio, c = this.c, d = c.d;
     if (pr.kind === 'npc') {
       const a = pr.a; a.face = sgn(this.player.x - a.x) || a.face; this.player.face = -a.face; a.talkT = 1.5; A.sfx('ui');
+      const deal = this.loc === 'lobby' && discountVisitor(d);
+      if (deal?.npc === a.id) {
+        this.open(deal.shop === 'shop' ? new Menus.ShopMenu(this, deal) : new Menus.MerchantMenu(this, deal));
+        return;
+      }
       const R = d.revenge;
       if (R && a.id === R.opp && this.loc === 'basement') { this.say(this.revengeReady()); return; }
       if (R && a.id === R.opp && this.loc === 'lobby' && !R.invited) { this.approachers = this.approachers.filter(ap => ap.a !== a); a.scripted = false; this.say(this.revengeInvite()); return; }
-      { const Q = d.quest; if (Q && !Q.done && Q.id === a.id && d.day <= Q.until) { this.say(this.questTalk(a.id)); return; } }
+      if (questActive(d) && d.quest.id === a.id) { this.say(this.questTalk(a.id)); return; }
       if ((a.id === 'galchi' || a.id === 'myeolchi') && !a.leaving && this.approachers.some(ap => ap.a.id === 'galchi')) { this.approachers = this.approachers.filter(ap => ap.a.id !== 'galchi' && ap.a.id !== 'myeolchi'); for (const n of this.npcs) if (n.id === 'galchi' || n.id === 'myeolchi') n.scripted = false; this.say(this.gangLines()); return; }
       const lines = talk(a.id, c, this), fish = (d.items.fish || 0) + (d.items.bigFish || 0);
       if (NPCS[a.id] && NPCS[a.id].wrestler && fish > 0) lines.push({ choice: [{ label: `생선 선물하기 (${fish}마리)`, act: () => this.giveFish(a.id) }, { label: '그만두기', go: [] }] });
@@ -18080,7 +18774,7 @@ class WorldScene {
   }
   finishQuest(kind, extra = 0) {
     const c = this.c, d = c.d, q = d.quest;
-    if (!q || q.done) return;
+    if (!questActive(d, q) || q.kind !== kind) return;
     q.done = 1;
     this.likeUp(q.id, QUEST.gain[kind] + extra, '부탁을 들어줬다');
   }
@@ -18121,7 +18815,17 @@ class WorldScene {
       { choice: [{ label: '시너지 수업 받기', act: () => this.open(new Menus.SynergyMenu(this, 'trainer')) }, { label: '시너지 사전 보기', act: () => this.openInfo(4) }, { label: '그만두기', go: [] }] },
     ]);
   }
-  synLesson(id, o = {}) { const S = SYNERGY[id]; this.say([{ who: 'trainer', text: `좋아, ${S.name}. ${S.how}. 더미한테 한 번 제대로 이어 봐라.` }, { act: () => this.startMatch('synLesson', { syn: id, kind: 'synLesson', tutor: !!o.tutor }) }]); }
+  synergyKeys(text) {
+    const actions = { J: 'atk', K: 'grab', Space: 'fin' };
+    return text.replace(/\b(?:J|K|Space)\b/g, key => this.game.input.label(actions[key]));
+  }
+  synLesson(id, o = {}) {
+    const S = SYNERGY[id];
+    const steps = [{ who: 'trainer', text: `좋아, ${S.name}. ${this.synergyKeys(S.how)}. 더미한테 한 번 제대로 이어 봐라.` }];
+    if (MOVES[S.a]?.pos !== 'dash') steps.push({ who: 'trainer', text: `먼저 ${this.game.input.label('atk')}로 더미를 쓰러뜨리고 ${this.game.input.label('grab')}로 잡아라. 잡기 창에서 첫 기술의 키를 확인할 수 있다.` });
+    steps.push({ act: () => this.startMatch('synLesson', { syn: id, kind: 'synLesson', tutor: !!o.tutor }) });
+    this.say(steps);
+  }
   // the first 시너지 you could use: 백 관장 walks over (or is already there in the gym), explains, and teaches it free
   synTutorCome() {
     const d = this.c.d, k = d.flags.synTutorDue;
@@ -18815,7 +19519,7 @@ __m["net/Net.js"] = (function () {
 // cloud server only introduces the two browsers; the match data goes directly between them. A room code is five
 // characters; the host's peer id is PREFIX + code.
 const PREFIX = 'nhs-slam-v1-', ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const NET_V = 1;
+const NET_V = 3;
 function newCode() { let s = ''; for (let i = 0; i < 5; i++) s += ALPHA[Math.floor(Math.random() * ALPHA.length)]; return s; }
 function cleanCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); }
 

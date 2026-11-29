@@ -118,7 +118,7 @@ function keyAt(g, px, py) {
   rect(g, '#06070e', px - 13, py - 7, 26, 12); rect(g, '#ffd65a', px - 12, py - 6, 10, 10); rect(g, '#06070e', px - 9, py - 3, 4, 4);
   rect(g, '#ffd65a', px - 2, py - 2, 14, 3); rect(g, '#ffd65a', px + 6, py + 1, 2, 4); rect(g, '#ffd65a', px + 10, py + 1, 2, 3); rect(g, '#fff3b0', px - 11, py - 5, 3, 1);
 }
-function caseAt(g, px, py) {
+export function caseAt(g, px, py) {
   rect(g, '#06070e', px - 12, py - 9, 24, 17); rect(g, '#6a4422', px - 11, py - 8, 22, 15); rect(g, '#8a5a2e', px - 11, py - 8, 22, 2); rect(g, '#4a2e16', px - 11, py + 5, 22, 2);
   rect(g, '#ffd65a', px - 3, py - 3, 6, 4); rect(g, '#06070e', px - 1, py - 2, 2, 2);
   rect(g, '#06070e', px - 5, py - 12, 10, 4); rect(g, '#2a1a0c', px - 4, py - 11, 8, 2);
