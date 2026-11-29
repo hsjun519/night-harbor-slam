@@ -51,6 +51,8 @@ export const harborScarred = d => stateAtLeast(d, 'FIRST_INVASION') && !stateAtL
 export const bossMissing = d => ['SECOND_INVASION', 'MANAGER_MISSING'].includes(oceanState(d));
 export const officeWrecked = d => bossMissing(d);
 // the lobby's front door, smashed in by the final wave (김 반장 has it back on its hinges once the ship is gone)
+// the lighthouse dome: smashed when the LEVIATHAN first comes in, rebuilt once she is at the bottom of the sea
+export const domeWrecked = d => stateAtLeast(d, 'FIRST_INVASION') && !stateAtLeast(d, 'SHIP_SUNK');
 export const afterSinking = d => stateAtLeast(d, 'SHIP_SUNK') && !(d.ow && d.ow.legacy);
 export const lobbyBroken = d => stateAtLeast(d, 'FINAL_INVASION') && !stateAtLeast(d, 'SHIP_SUNK');
 

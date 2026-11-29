@@ -38,10 +38,12 @@ export const BALANCE = {
   // 역류 (REVERSE TIDE, 역조's reversal): energy it costs, seconds it strips the blessing (the captain and his vice
   // captain shrug it off sooner), and the share of the stun gauge it drains (officers, the two at the top, anybody else)
   oceanHp: .85, oceanStun: .8, tideCost: 30, tideOff: 10, tideOffBoss: 5, tideStun: .35, tideStunBoss: .18, tideStunPlain: .2,
+  evolvedPower: 2,
+  ladderSideReach: 70,   // pulling a climber down: anywhere beside the ladder, either side
   ladderH: 118, ladderSpread: 32, ladderPrizeY: 166, ladderClimb: 2.5, ladderSet: 1.4, ladderFoldCd: 4, ladderFoldCost: 25,
   // blows up there slip you a step down (a punch, a kick, a strike from the floor); you come off near the bottom, or after
   // ladderSlipsMax blows within ladderSlipWindow seconds
-  ladderPunchSlip: .09, ladderKickSlip: .14, ladderFloorSlip: .18, ladderSlipOff: .1, ladderSlipsMax: 4, ladderSlipWindow: 1.8,
+  ladderPunchSlip: .05, ladderKickSlip: .07, ladderFloorSlip: .12, ladderSlipOff: .06, ladderSlipsMax: 5, ladderSlipWindow: 2.6,
   // the case: a round timing dial. hits needed (the count stays with the case), needle turns per second and what each hit adds,
   // the green arc (share of a turn), its shrink per hit, its floor, pause after a miss, hanging time
   ladderHits: 10, caseSpeed: .62, caseSpeedUp: .035, caseZone: .26, caseZoneStep: .022, caseZoneMin: .07, caseFumble: .7, caseHang: 2.6,
@@ -77,8 +79,8 @@ export const BALANCE = {
   // pin
   // mashing (combat/Mash.js): J only, each press worth mashHuman for a person (it used to take J K L at once);
   // strength from mashShiftFrom up makes the key jump to K or L every mashShiftSlow..mashShiftFast s; a wrong key costs mashWrong
-  mashHuman: 2.2, mashWrong: .5, mashFirst: 1.1, mashShiftFrom: .3, mashShiftSlow: 1.7, mashShiftFast: .5, mashBoss: .35, mashBig: .3, mashCarry: .62, mashHard: .55,
-  pinStep: .92, pinBase: 34, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5,
+  mashHuman: 2.8, mashWrong: .3, mashFirst: 1.4, mashShiftFrom: .34, mashShiftSlow: 2.6, mashShiftFast: 1.15, mashBoss: .3, mashBig: .22, mashCarry: .42, mashHard: .4,   // (2026-11-30: easier, the key changes less often)
+  pinStep: .92, pinBase: 26, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5, pinTotal: 70, pinRecent: 150, pinRecentCap: .45, pinBig: 48, pinBigWindow: 6, pinFollowK: .25,
   // tag
   tagHeal: 3.2, tagStun: 14, tagRange: 46, tagMaxHeal: .5,
   // rumble

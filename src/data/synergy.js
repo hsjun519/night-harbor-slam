@@ -44,8 +44,11 @@ export function needMoves(S) { return synMoves(S).filter(id => !comboOnly(id)); 
 export const synReady = (known, S) => needMoves(S).every(id => known.includes(id));
 export const synName = id => (MOVES[id] ? MOVES[id].name : COMBO_MOVES[id] ? COMBO_MOVES[id].name : id);
 // the 시너지 that a chain from `from` into `to` would be, if any (the computer's follow-ups are left alone)
+// an evolved move counts as the one it grew out of (2026-11-30: evolving no longer loses the chains)
+const BASE_OF = { runningBulldog: 'bulldog', f5: 'suplex', powerSlam: 'bodySlam', dragonSuplex: 'german' };
+const same = (x, y) => x === y || BASE_OF[x] === y;
 export function synergyOf(from, to, run) {
-  for (const id in SYNERGY) { const S = SYNERGY[id]; if (S.a === from && S.b === to && (!run || S.run === run || (run === 'follow' && S.run === 'seq'))) return id; }
+  for (const id in SYNERGY) { const S = SYNERGY[id]; if (same(from, S.a) && same(to, S.b) && (!run || S.run === run || (run === 'follow' && S.run === 'seq'))) return id; }
   return null;
 }
 // whether fighter f may chain from → to (f.syn: the career's learned list; none: every chain)

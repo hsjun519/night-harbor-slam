@@ -66,12 +66,12 @@ run('ladder: folded from below while working the case: left hanging from it, a b
   [...setUp, ...climbUp, { t: 3, fn: timing, until: m => P0(m).hits >= 1 }, { t: .05, fn: (m, h, v, i) => { if (i === 0) { v.x = m.special.ladder.x + 40; v.set('IDLE', { force: true }); v.fin = 100; m.special.ladderGrab(v); } } }, { t: .4 }],
   (m, h, v, ev) => (h.st === 'CASE_HANG' && (ev.caseHang || []).length === 1 && m.special.ladder.state !== 'open') || `h=${h.st} hang=${(ev.caseHang || []).length} L=${m.special.ladder.state}`);
 const both = (ph, pv) => (m, h, v) => { v.ai = null; v.ctrl = 'human'; const L = m.special.ladder; L.state = 'open'; L.k = 1; h.x = L.x - 30; v.x = L.x + 30; m.special.ladderClimb(h); m.special.ladderClimb(v); h.climb.p = ph; v.climb.p = pv; };
-run('ladder: a punch level with you slips them a step down and they wobble — still on it', { special: 'ladder' }, both(.6, .62),
+run('ladder: a punch level with you slips them a step down, no freeze — still on it', { special: 'ladder' }, both(.6, .62),
   [{ t: .05, press: ['atk'] }, { t: .2 }],
-  (m, h, v, ev) => ((ev.climbHit || []).length === 1 && v.st === 'LADDER' && v.climb.p < .62 - B0.ladderPunchSlip + .01 && v.climb.p > .3 && v.climb.rock > 0) || `hits=${(ev.climbHit || []).length} v=${v.st} p=${v.climb && v.climb.p}`);
-run('ladder: blow after blow they slip down step by step; the fourth in a row knocks them off', { special: 'ladder' }, both(.6, .62),
-  [{ t: .05, press: ['atk'] }, { t: .3 }, { t: .05, press: ['atk'] }, { t: .3 }, { t: .05, press: ['atk'] }, { t: .3, fn: (m, h, v) => { h.p3 = v.climb ? v.climb.p : -1; } }, { t: .05, press: ['atk'] }, { t: .6 }],
-  (m, h, v, ev) => ((ev.climbHit || []).length >= 4 && h.p3 > 0 && h.p3 < .45 && v.st === 'DOWN' && (ev.climbFall || []).length === 1 && h.st === 'LADDER') || `hits=${(ev.climbHit || []).length} p3=${h.p3} v=${v.st} falls=${(ev.climbFall || []).length}`);
+  (m, h, v, ev) => ((ev.climbHit || []).length === 1 && v.st === 'LADDER' && v.climb.p < .62 - B0.ladderPunchSlip + .01 && v.climb.p > .3 && !(v.climb.rock > 0)) || `hits=${(ev.climbHit || []).length} v=${v.st} p=${v.climb && v.climb.p}`);
+run('ladder: blow after blow they slip down a little; the fifth in a row knocks them off', { special: 'ladder' }, both(.6, .62),
+  [{ t: .05, press: ['atk'] }, { t: .3 }, { t: .05, press: ['atk'] }, { t: .3 }, { t: .05, press: ['atk'] }, { t: .3 }, { t: .05, press: ['atk'] }, { t: .3, fn: (m, h, v) => { h.p3 = v.climb ? v.climb.p : -1; } }, { t: .05, press: ['atk'] }, { t: .6 }],
+  (m, h, v, ev) => ((ev.climbHit || []).length >= 5 && h.p3 > 0 && h.p3 < .6 && v.st === 'DOWN' && (ev.climbFall || []).length === 1 && h.st === 'LADDER') || `hits=${(ev.climbHit || []).length} p3=${h.p3} v=${v.st} falls=${(ev.climbFall || []).length}`);
 run('ladder: a strike from the floor slips a climber high up a step; low on it, it takes them off', { special: 'ladder' }, both(.22, .7),
   [{ t: .05, fn: (m, h, v, i) => { if (i === 0) { m.special.struck(v, h, { lv: 2 }, 1); h.pv = v.climb && v.climb.p; m.special.struck(h, v, { lv: 2 }, -1); } } }, { t: .3 }],
   (m, h, v) => (v.st === 'LADDER' && Math.abs(h.pv - (.7 - B0.ladderFloorSlip)) < .02 && h.st === 'DOWN') || `v=${v.st} pv=${h.pv} h=${h.st}`);

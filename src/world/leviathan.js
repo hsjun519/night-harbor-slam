@@ -43,7 +43,7 @@ export const SHIP_MATCH = {
   heugik: { floor: 6, opp: 'heugik', title: '최강 갑판장 흑익 — 3판 2선승', mode: 'single', falls: 2, reward: 220000, fame: 18, lv: ['expert', 'expert'], watcher: 'mask', rule: '먼저 두 번 이기는 쪽이 승리 (KO·핀폴)' },
   baegan: { floor: 7, opp: 'baegan', title: '제1항해사 백안', reward: 300000, fame: 25, lv: ['expert', 'expert'], watcher: 'mask', steps: [
     { special: 'ladder', prize: 'key', title: '백안 1경기 — 래더 매치', rule: '사다리를 펼쳐 올라 케이지 열쇠를 먼저 떼어 내면 승리' },
-    { mode: 'single', downs: 3, rules: { ringOut: 'none' }, title: '백안 2경기 — 3다운 매치', rule: '상대를 먼저 세 번 다운시키면 승리 (KO도 승리)' },
+    { mode: 'single', downs: 2, rules: { ringOut: 'none' }, title: '백안 2경기 — 2다운 매치', rule: '상대를 먼저 두 번 다운시키면 승리 (KO도 승리)' },
   ] },
   mukhae: { floor: 8, opp: 'mukhae', title: '제2항해사 묵해 — 심해 극장', mode: 'single', rules: { ringOut: 'none' }, reward: 260000, fame: 20, lv: ['expert', 'expert'], blackout: 1, rule: 'KO 승리 · 링 밖 카운트 없음 · 극장의 불이 꺼질 때가 있다' },
   simyeonEx: { floor: 8, opp: 'simyeon', title: '부선장 심연 — 시범 경기', mode: 'single', rules: { ringOut: 'none' }, exhibition: { stopAt: .58, max: 95 }, reward: 0, fame: 0, lv: ['expert', 'expert'], rule: '짧은 시범 경기 · 결과는 기록에 남지 않는다' },
@@ -230,6 +230,7 @@ const PAINTERS = {
     neon(g, '만선관', 300, 52, '#ffcf8a', { scale: 2, align: 'c' }); drawText(g, '갑판 식당', 300, 86, { size: 11, align: 'c', color: T.trim });
     rect(g, '#05060f', 160, 232, 150, 70); rect(g, '#6a3a22', 162, 234, 146, 66); rect(g, '#8a5030', 162, 234, 146, 4); for (let i = 0; i < 5; i++) rect(g, ['#e6e9f2', '#ffd65a', '#c2333f'][i % 3], 172 + i * 26, 222, 14, 12);
     for (const x of [340, 420]) { rect(g, '#05060f', x - 1, 262, 60, 6); rect(g, '#e9ecf2', x, 262, 58, 4); rect(g, '#3a2418', x + 26, 266, 6, 34); }
+    for (const sx of [330, 400, 452]) { rect(g, '#05060f', sx - 12, 280, 24, 5); rect(g, '#8a5030', sx - 11, 281, 22, 3); rect(g, '#3a2418', sx - 9, 285, 3, 15); rect(g, '#3a2418', sx + 6, 285, 3, 15); }   // stools for the crew at the tables
     portholes(g, [380, 452], 120, T);
     // the old photo of the six boatswains: one of them half in shadow, a humpback on his shirt
     rect(g, '#05060f', 520, 112, 76, 56); rect(g, T.trim, 521, 113, 74, 54); rect(g, '#b8ae98', 524, 116, 68, 48);
@@ -239,7 +240,7 @@ const PAINTERS = {
     // the arcade: card suits, a marquee, four cabinets
     neon(g, '갑판 오락실', 830, 50, '#ff5fa2', { scale: 2, align: 'c' });
     for (const [x, k] of [[700, 'spade'], [780, 'heart'], [880, 'diamond'], [960, 'club']]) suit(g, k, x, 104, k === 'heart' || k === 'diamond' ? '#ff5f7a' : '#e6e9f2');
-    for (const [i, x] of [680, 760, 840, 920].entries()) { const c = ['#2d63b8', '#c2333f', '#35a07a', '#7c5ab8'][i]; rect(g, '#05060f', x - 18, 196, 36, 104); rect(g, c, x - 17, 197, 34, 102); rect(g, shade(c, -.4), x - 13, 206, 26, 22); rect(g, '#0a0a14', x - 11, 208, 22, 18); rect(g, shade(c, .3), x - 17, 197, 34, 4); rect(g, '#ffd65a', x - 6, 244, 4, 4); rect(g, '#ff5f7a', x + 2, 244, 4, 4); drawText(g, ['리듬', '타이밍', '기억', '점수'][i], x, 262, { size: 11, align: 'c', color: '#ffffff', outline: '#05060f' }); }
+    for (const [i, x] of [680, 760, 840, 920].entries()) { const c = ['#2d63b8', '#c2333f', '#35a07a', '#7c5ab8'][i]; rect(g, '#05060f', x - 18, 196, 36, 104); rect(g, c, x - 17, 197, 34, 102); rect(g, shade(c, -.4), x - 13, 206, 26, 22); rect(g, '#0a0a14', x - 11, 208, 22, 18); rect(g, shade(c, .3), x - 17, 197, 34, 4); rect(g, '#ffd65a', x - 6, 244, 4, 4); rect(g, '#ff5f7a', x + 2, 244, 4, 4); drawText(g, ['리듬', '타이밍', '슬롯', '하이로우'][i], x, 262, { size: 11, align: 'c', color: '#ffffff', outline: '#05060f' }); }
     // the prop shop
     neon(g, '닻과 의자', 1150, 52, '#ffb347', { scale: 1, align: 'c' }); drawText(g, '경기용 소품 상점', 1150, 72, { size: 11, align: 'c', color: T.trim });
     for (let i = 0; i < 3; i++) { const x = 1074 + i * 34; rect(g, '#2a1e14', x, 150, 2, 60); rect(g, '#b9c2dc', x - 8, 160 + i * 4, 18, 22); }
@@ -375,7 +376,7 @@ export function cage(g, x, y, t, W) { drawCage(g, x, y, t, !(W && W.cageOpen)); 
 // ---- register the floors as places --------------------------------------------------------------------------------
 const OBJ = {
   1: [{ x: 235, w: 120, act: 'shipDesk', label: '승선 안내 데스크' }, { x: 470, w: 110, act: 'shipCrest', label: '선항 레슬링 문장' }, { x: 742, w: 100, act: 'shipRules', label: '선항 경기 규칙판' }, { x: 1045, w: 70, act: 'shipNotice', label: '정비 안내문' }],
-  2: [{ x: 234, w: 140, act: 'shipDiner', label: '만선관 — 갑판 식당' }, { x: 558, w: 74, act: 'crewPhoto', label: '오래된 단체 사진' }, { x: 680, w: 34, act: 'arcade', game: 'arcRhythm', label: '오락기: 파도 리듬' }, { x: 760, w: 34, act: 'arcade', game: 'arcTiming', label: '오락기: 고래 잡기' }, { x: 840, w: 34, act: 'arcade', game: 'arcMemory', label: '오락기: 깃발 신호' }, { x: 920, w: 34, act: 'arcade', game: 'arcScore', label: '오락기: 갑판 뱀' }, { x: 1160, w: 140, act: 'propShop', label: '닻과 의자 — 소품 상점' }],
+  2: [{ x: 234, w: 140, act: 'shipDiner', label: '만선관 — 갑판 식당' }, { x: 558, w: 74, act: 'crewPhoto', label: '오래된 단체 사진' }, { x: 680, w: 34, act: 'arcade', game: 'arcRhythm', label: '오락기: 파도 리듬' }, { x: 760, w: 34, act: 'arcade', game: 'arcTiming', label: '오락기: 고래 잡기' }, { x: 840, w: 34, act: 'casino', game: 'slot', label: '슬롯머신: 고래 잭팟' }, { x: 920, w: 34, act: 'casino', game: 'highlow', label: '카드 게임: 하이로우' }, { x: 1160, w: 140, act: 'propShop', label: '닻과 의자 — 소품 상점' }],
   3: [{ x: 265, w: 190, act: 'jellyTank', label: '해파리 수조' }],
   4: [{ x: 280, w: 280, act: 'cageRack', label: '철창 시설' }],
   5: [{ x: 385, w: 110, act: 'shipTrain', label: '고급 훈련장' }],

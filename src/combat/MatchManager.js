@@ -59,6 +59,8 @@ export class MatchManager extends Emitter {
     this.practice = cfg.practice || null;
     this.log = []; this.faults = 0; this.stats = { finishers: 0, reversals: 0, counters: 0, moves: 0 };
     this.on('fault', () => this.faults++);
+    this.on('finisherHit', e => { if (e.v) e.v.bigAt = this.time; });
+    this.on('synergy', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('overRope', e => this.onOverRope(e.f));
     // a downs match: the first to knock the other down N times wins (KO still ends it)
     if (this.rules.downs) this.on('down', e => { if (this.phase !== 'fight' || !e.f || e.f.eliminated) return; const w = e.a && e.a.isFoe(e.f) ? e.a : this.fighters.find(o => o.isFoe(e.f) && o.alive); if (e.f.downs >= this.rules.downs && w) this.end({ winner: w, loser: e.f, how: 'downs', team: w.team }); });
@@ -212,8 +214,13 @@ export class MatchManager extends Emitter {
     v.set('PINNED', { force: true });
     a.face = sgn(v.x - a.x) || a.face; a.x = v.x - a.face * 34; a.vx = 0;
     v.pinTries = (v.pinTries || 0) + 1;
-    const need = (B.pinBase + B.pinPerHp * (1 - v.hp / v.maxHp) + B.pinPerTry * (v.pinTries - 1)) * (o.bonus || 1);
-    this.pin = { a, v, t: 0, count: 0, next: o.quick ? .4 : .55, kick: 0, need, struggle: 0, bonus: o.bonus || 1 };
+    // how hard it is to kick out: the damage of the last five seconds, all the damage taken so far, and a finisher or a
+    // chain landed just before (a roll-up or a small package on a fresh foe is a gamble, not a sure thing)
+    const now = this.time, log = v.dmgLog || [];
+    let recent = 0; for (let i = 0; i < log.length; i += 2) if (now - log[i] <= 5) recent += log[i + 1];
+    const total = Math.min(1, v.dmgTaken / Math.max(1, v.maxHp)), big = v.bigAt != null && now - v.bigAt <= B.pinBigWindow;
+    const need = (B.pinBase + B.pinTotal * total + B.pinRecent * Math.min(B.pinRecentCap, recent / Math.max(1, v.maxHp)) + (big ? B.pinBig : 0) + B.pinPerTry * (v.pinTries - 1)) * (1 + ((o.bonus || 1) - 1) * B.pinFollowK);
+    this.pin = { a, v, t: 0, count: 0, next: o.quick ? .4 : .55, kick: 0, need, struggle: 0, bonus: o.bonus || 1, pressure: clamp((need - 30) / 150, 0, 1), big };
     a.pin = v.pin = this.pin;
     this.ref.act = 'count'; this.ref.target = v;
     if (v.ai) v.ai.onPinned(this.pin);

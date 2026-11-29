@@ -24,7 +24,7 @@ export function streetLive(g, c, cam, W) {
     rect(g, '#0a0a12', x + 18, y + 30, 6, 4);
   }
   if (cfx.flyer) { const x = 306 + ox, y = 202; rect(g, '#05060f', x - 1, y - 1, 18, 24); rect(g, '#f2efe4', x, y, 16, 22); rect(g, '#c2333f', x + 2, y + 2, 12, 3); for (let i = 0; i < 4; i++) rect(g, '#5a5a6a', x + 2, y + 8 + i * 3, 12, 1); }
-  drawScars(g, c, cam);   // what the first invasion left on the street
+  drawScars(g, c, cam, W);   // what the first invasion left on the street
   if (PIER.x0 + ox < 680) pier(g, d, ox, cam, W);
   drawShipFront(g, c, cam, W);   // the LEVIATHAN's gangway and its lights on the water
 }

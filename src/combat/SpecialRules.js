@@ -151,10 +151,10 @@ export class SpecialRules {
     f.vx = f.vy = 0; f.ground = true; f.side = 'in';
   }
   // W next to the open ladder: up the free side nearest to you
-  ladderClimb(f) {
+  ladderClimb(f, I) {
     const L = this.ladder;
     if (!L || L.state !== 'open' || f.side !== 'in' || this.m.phase !== 'fight' || Math.abs(f.x - L.x) > B.ladderSpread + 22) return false;
-    let side = sgn(f.x - L.x) || -f.face;
+    let side = (I && I.mx) || sgn(f.x - L.x) || -f.face;   // holding A/D: that side of the A-frame
     const taken = s => this.m.fighters.some(o => o !== f && o.st === 'LADDER' && o.climb && o.climb.side === s);
     if (taken(side)) { if (taken(-side)) return false; side = -side; }
     f.climb = { kind: 'ladder', p: 0, side, aim: 0, rock: 0, meter: null };
@@ -248,7 +248,7 @@ export class SpecialRules {
     if (c.over != null) c.over = null;
     if (top && c.meter) c.meter.fumble = Math.max(c.meter.fumble, B.caseFumble);   // knocked off the case for a moment
     if (c.p <= B.ladderSlipOff || c.slips >= B.ladderSlipsMax) { this.knockOff(v, a, dir); return; }
-    c.rock = B.climbRock; v.flash = .1; v.hitShake = .2;
+    v.flash = .1; v.hitShake = .2;   // no freeze: you keep climbing, but enough blows in a row and you come off
     this.place(v);
     this.m.emit('climbSlip', { v, a, p: c.p, slips: c.slips });
   }
@@ -311,7 +311,7 @@ export class SpecialRules {
   pullDown(f) {
     const m = this.m;
     for (const o of m.fighters) {
-      if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.p > B.climbPullMax || Math.abs(o.x - f.x) > 46) continue;
+      if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.p > B.climbPullMax || (o.st === 'LADDER' && this.ladder ? Math.abs(this.ladder.x - f.x) > B.ladderSideReach : Math.abs(o.x - f.x) > 46)) continue;
       f.face = sgn(o.x - f.x) || f.face; f.landT = .35;
       this.knockOff(o, f, o.st === 'CAGE_CLIMB' ? -o.climb.side : sgn(o.x - f.x) || f.face);
       m.emit('pullDown', { a: f, v: o });

@@ -116,7 +116,7 @@ const res = (won, o = {}) => ({ human: { dmgTaken: 10, finishersTaken: 0, ko: fa
   check(gang && gang.when({ ow: { state: 'FIRST_INVASION' } }) && !gang.when({ ow: { state: 'FIRST_RETREAT' } }) && !gang.when({ ow: { state: 'SHIP_SUNK' } }), 'the gangway is there only while the ship is');
   for (const k in SHIP_MATCH) { const M = matchStep(k, 0), C = CHARACTERS[M.opp]; check(C && FINISHERS[C.finisher] && FLOORS[M.floor] && ARENAS['ship' + M.floor] && M.rule, `${k}: ${C ? C.name : '?'} on the ${M.floor}층, rule shown: ${M.rule}`); }
   check(ARENAS.ship10.width > ARENAS.ship1.width && ARENAS.ship10.ropeR - ARENAS.ship10.ropeL > ARENAS.ship1.ropeR - ARENAS.ship1.ropeL, 'the higher the floor, the bigger the ring');
-  check(matchStep('baegan', 0).special === 'ladder' && matchStep('baegan', 1).downs === 3 && matchStep('simyeon', 0).special === 'cage', '백안: the ladder then the downs; 심연: the cage first');
+  check(matchStep('baegan', 0).special === 'ladder' && matchStep('baegan', 1).downs === 2 && matchStep('simyeon', 0).special === 'cage', '백안: the ladder then the downs; 심연: the cage first');
   const ppl = shipPeople('ship3', { d: { day: 3, ow: { state: 'FIRST_INVASION', cleared: {} } } });
   check(ppl.some(p => p.id === 'haemu'), '해무 waits on the 3rd floor');
 }

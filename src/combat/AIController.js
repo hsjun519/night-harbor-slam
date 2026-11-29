@@ -167,7 +167,7 @@ export class AIController {
       if (this.revPlanned > 0 && L.t >= this.revPlanned) { this.tap('dodge'); this.revPlanned = null; }
     } else this.revPlanned = null;
   }
-  onPinned(p) { this.kickAt = this.rng.chance(this.D.pinKick * (p.v.hp / p.v.maxHp * .5 + .62) / Math.pow(p.bonus || 1, 1.3)) ? .6 + this.rng.next() * 1.6 : 99; }
+  onPinned(p) { this.kickAt = this.rng.chance(this.D.pinKick * (1.2 - (p.pressure != null ? p.pressure : .4) * .95)) ? .6 + this.rng.next() * 1.6 : 99; }   // the harder the pin (recent and total damage, a finisher just before), the less they kick out
   pinMash(p, dt) { if (p.t > (this.kickAt || 99)) return this.rng.chance(dt * this.D.mash * 1.4) ? 1 : 0; return this.rng.chance(dt * this.D.mash * .25) ? 1 : 0; }
   wantsHang() { const f = this.f; return this.rng.chance(this.D.hang * .5 * (.55 + f.hp / f.maxHp * .7)); }
   // ---- goals ----

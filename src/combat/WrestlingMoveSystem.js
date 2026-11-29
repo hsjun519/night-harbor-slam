@@ -37,6 +37,7 @@ export class WrestlingMoveSystem {
       power: a.stats.grp * stale * (o.power || 1) * (o.fin ? 1 : Math.pow(B.moveChainScale, v.moveChain || 0)), stunAlive: v.stun > 0, released: false, x0: a.x, shift: 0, rev: { tried: false, done: false }, swept: new Set(), front: false, mirror: o.mirror, follow: !!o.follow,
     };
     L.crit = !o.noCrit && m.combat.rollCrit(a);   // one roll for the whole move
+    if (a.evolved && a.evolved.has(mv.id)) L.power *= B.evolvedPower;   // a move grown out of mastery hits twice as hard
     if (dazed && o.fin) { L.dazed = true; L.dazeLeft = dazeLeft; }
     L.whipCatch = !!o.whipCatch;
     a.link = v.link = L;
@@ -231,7 +232,7 @@ export class WrestlingMoveSystem {
     const m = this.m, { a, move } = L, v = L.v || L.relV;
     if (o.d && v) {
       // slammed onto a chair lying on the mat: the chair breaks and the rest of the move hits twice as hard
-      if (k === 'impact' && !L.chairK) { const ch = m.props.under(v); if (ch) { L.chairK = L.fin ? B.chairSlamFin : B.chairSlam; m.emit('chairSlam', { a, v, x: ch.x, y: ch.y, k: L.chairK }); m.props.breakProp(ch, 'slam'); } }
+      if (k === 'impact' && !L.chairK) { const ch = m.props.under(v); if (ch) { L.chairK = L.fin ? B.chairSlamFin : B.chairSlam; m.emit('chairSlam', { a, v, x: ch.x, y: ch.y, k: L.chairK }); if (!ch.owned) m.props.breakProp(ch, 'slam'); } }
       // career mastery: a little more damage per level; each landed move (a finisher once) counts as one use
       const key = L.fin ? 'fin:' + L.fin.id : move.id, tag = L.fin ? 'fin' : L.part;
       // slammed onto the mat in the ring: a bonus that grows with how big the foe is next to you

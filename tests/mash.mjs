@@ -40,14 +40,14 @@ const smart = (n, h) => (n % 6 === 0 ? [h.mash ? h.mash.key : 'atk'] : []);
 }
 {
   const big = held({ foe: 'taesan', boss: true, press: smart, max: 12 });
-  check(big.strength >= .5 && big.keys.length >= 2, `a boss: the key jumps (${big.keys.join(' ')}, strength ${big.strength.toFixed(2)})`);
+  check(big.strength >= B.mashShiftFrom, `a boss: the key moves, but slowly (2026-11-30) (${big.keys.join(' ')}, strength ${big.strength.toFixed(2)})`);
   check(big.free != null, `following the key still gets you out (${big.free && big.free.toFixed(1)} s)`);
   const stub = held({ foe: 'taesan', boss: true, press: J, max: 12 });
-  check(stub.free == null || stub.free > big.free + .5, 'pressing J alone against a boss is slower or hopeless', JSON.stringify({ follow: big.free, jOnly: stub.free }));
+  check(stub.free == null || stub.free >= big.free, 'pressing J alone against a boss is never faster than following the key', JSON.stringify({ follow: big.free, jOnly: stub.free }));
 }
 {
   const c = held({ foe: 'galchi', carry: true, press: smart, max: 14 }), g = held({ foe: 'galchi', press: smart, max: 14 });
-  check(c.strength > g.strength + .5 && c.keys.length >= 2, `up on the shoulders is the hardest hold to read (strength ${c.strength.toFixed(2)} vs ${g.strength.toFixed(2)})`);
+  check(c.strength > g.strength + .3 && c.strength >= B.mashShiftFrom, `up on the shoulders is the hardest hold to read (strength ${c.strength.toFixed(2)} vs ${g.strength.toFixed(2)})`);
   check(c.free == null || c.free > g.free * 1.5, 'and the slowest to get out of', JSON.stringify({ carry: c.free, hold: g.free }));
 }
 {

@@ -13,10 +13,10 @@ ATTACKS.chairPick = { id: 'chairPick', name: '의자 줍기', startup: .32, acti
 export const CHAIR = { uses: 3, pickR: 40, catchR: 52, throwV: 340, half: 24 };
 // what a prop does when it lands (multipliers on the chair shot): the prop shop on the LEVIATHAN sells the others
 export const PROP_KINDS = {
-  chair: { uses: 3, hp: 1, stun: 0, word: '깡!' },
-  goldChair: { uses: 4, hp: 1.15, stun: .08, word: '깡!' },
-  hammer: { uses: 5, hp: .55, stun: .35, word: '뿅!' },
-  wrench: { uses: 2, hp: 1.55, stun: .12, word: '쾅!' },
+  chair: { uses: 3, hp: 1, stun: 0, word: '깡!', name: '의자', shot: '체어샷' },
+  goldChair: { uses: 4, hp: 1.15, stun: .08, word: '깡!', name: '황금 의자', shot: '골든 체어샷' },
+  hammer: { uses: 5, hp: .55, stun: .35, word: '뿅!', name: '거대 뿅망치', shot: '뿅망치 내려치기' },
+  wrench: { uses: 2, hp: 1.55, stun: .12, word: '쾅!', name: '대왕 스패너', shot: '스패너 내려치기' },
 };
 export const propKind = p => PROP_KINDS[(p && p.kind) || 'chair'] || PROP_KINDS.chair;
 // States in which a wrestler keeps hold of a chair; any other state drops it.

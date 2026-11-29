@@ -224,7 +224,7 @@ export class MatchScene {
     m.on('chairParry', e => { fx.word('의자를 쳐냈다!', e.v.x, e.v.y - 104, '#9fd6ff', 2); cheer(1); });
     m.on('chairSlam', e => { fx.word(e.k >= 2 ? '의자 위로! 피해 2배' : `의자 위로! 피해 ×${e.k}`, e.x, e.y - 70, '#ffd65a', 3); this.game.screen.shake(1); this.game.screen.flash(1, .85, .5, .25); A.sfx('slam', { p: 2 }); cheer(1.6); hud.push('의자 위로 내리꽂았다!', { col: '#ffd65a', sub: '의자가 부서지며 기술 피해 ' + (e.k >= 2 ? '2배' : '×' + e.k), y: 90, life: 1.6 }); });
     m.on('chairBreak', e => { A.sfx('punch3'); if (e.why !== 'slam') fx.word('의자가 부서졌다!', e.x, e.y - 26, '#ffb347', 2); fx.dust(e.x, e.y, .8); fx.spark(e.x, e.y, 1.2, '#9aa4c0'); cheer(.8); });
-    m.on('propPick', e => { A.sfx('grip'); if (isH(e.f)) hud.toast(`의자를 들었다! [${K('atk')}] 체어샷 · [${K('grab')}] 던지기`, '#ffd65a'); else { fx.word('의자!', e.f.x, e.f.y - 100, '#ffb347', 1); if (this.human) hud.toast('상대가 의자를 들었다! 막거나, 피하거나, 뺏어라', '#ff8a8a'); } });
+    m.on('propPick', e => { A.sfx('grip'); const PK = propKind(e.f.prop || e.p); if (isH(e.f)) hud.toast(`${PK.name}을(를) 들었다! [${K('atk')}] ${PK.shot} · [${K('grab')}] 던지기`, '#ffd65a'); else { fx.word('의자!', e.f.x, e.f.y - 100, '#ffb347', 1); if (this.human) hud.toast('상대가 의자를 들었다! 막거나, 피하거나, 뺏어라', '#ff8a8a'); } });
     m.on('propCatch', e => { A.sfx('grip'); fx.word('받았다!', e.f.x, e.f.y - 104, '#6be38a', 2); cheer(1.1); });
     m.on('propSteal', e => { A.sfx('slap'); fx.word('뺏었다!', e.f.x, e.f.y - 104, '#ff8fc4', 2); cheer(.8); });
     m.on('propSnatch', e => { A.sfx('counter'); fx.word('받아쳤다!', e.f.x, e.f.y - 108, '#ff5fa2', 3); m.slowmo(.5, .25); cheer(1.2); });
@@ -321,6 +321,11 @@ export class MatchScene {
   }
   onMatchEnd(r) {
     this.endT = 0;
+    if (r.interrupted || r.exhibition) {   // no winner, no loser: not a draw either
+      this.hud.push(r.interrupted ? '경기 중단!' : '시범 경기 종료', { col: r.interrupted ? '#ff8a8a' : '#c9d4e6', sub: r.interrupted ? '선항 레슬링 난입 — 기록에 남지 않는다' : '기록에 남지 않는다', y: 120, life: 3, scale: 3 });
+      this.ar.setScreen(r.interrupted ? '경기 중단' : '시범 경기', r.interrupted ? 'OCEAN WRESTLING' : '', '#ff8a8a', true);
+      return;
+    }
     const h = this.human, win = h && r.winner && r.team === h.team;
     const A = this.game.audio;
     setTimeout(() => A.jingle(r.draw ? 'lose' : !h ? 'win' : win ? 'win' : 'lose'), 900);

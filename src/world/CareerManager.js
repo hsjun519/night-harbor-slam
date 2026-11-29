@@ -10,7 +10,7 @@ import { BALANCE as B } from '../data/balance.js';
 import { MOVES, FINISHERS } from '../data/moves.js';
 import { MASTERY, EVOLVE, MAX_LV, masteryLv, lvText } from '../data/mastery.js';
 import { harborBegin, harborAdd, harborBroken, leagueShare, morningGifts } from './harbor.js';
-import { OCEAN, oceanBegin, oceanBeltLost, oceanMigrate, oceanDue } from './ocean.js';
+import { OCEAN, oceanBegin, oceanBeltLost, oceanMigrate, oceanDue, domeWrecked } from './ocean.js';
 
 export const SLOT_NAMES = ['오전', '오후', '저녁'];
 export const SEASON_DAYS = 28;
@@ -257,7 +257,8 @@ export class Career {
   }
   // Fighter options for a match.
   entrant(ctrl = 'human') {
-    return Object.assign(this.entrant0(ctrl), this.d.flags.reverseTide ? { reverseTide: true } : {});
+    const M = this.d.mastery || {}, evolved = Object.keys(EVOLVE).filter(b => masteryLv(M[b]) >= MAX_LV).map(b => EVOLVE[b]);
+    return Object.assign(this.entrant0(ctrl), this.d.flags.reverseTide ? { reverseTide: true } : {}, evolved.length ? { evolved } : {});
   }
   entrant0(ctrl = 'human') {
     const S = this.styleDef, bf = this.d.buffs || {}, st = Object.assign({}, this.stats), fat = this.d.fatigue, mv = this.d.moves;
@@ -504,7 +505,7 @@ export class Career {
     return null;
   }
   // where the belt is fought: the lighthouse dome, or the basement once 선항 레슬링 wrecked the dome
-  get titleVenue() { return { arena: 'dome', loc: 'dome', name: '등대 돔', x: 480 }; }
+  get titleVenue() { return domeWrecked(this.d) ? { arena: 'basement', loc: 'basement', name: '지하 격투장', x: 540 } : { arena: 'dome', loc: 'dome', name: '등대 돔', x: 480 }; }
   // which beat of the story is due when you walk into a place (not on the way back from a match)
   owDue(loc) { return oceanDue(this.d, loc); }
   owBegin() { return oceanBegin(this.d); }

@@ -1,5 +1,6 @@
 // Match HUD: portraits, HP / STUN / finisher gauges, timer, rule, downs, grab marks, grapple menu, prompts, banners.
 import { clamp, clamp01, fmtTime, sgn } from '../core/util.js';
+import { propKind } from '../combat/Props.js';
 import { UI, mixHex, shade } from './palette.js';
 import { drawText, textWidth } from './pixelfont.js';
 import { drawPortrait } from './head.js';
@@ -212,7 +213,7 @@ export class HUD {
         const foeOn = m.fighters.find(o => f.isFoe(o) && o.st === 'LADDER');
         if (L.state === 'folded') P.push([[inp.label('grab')], '사다리 펼치기']);
         else if (L.state === 'open') {
-          if (foeOn && foeOn.climb && foeOn.climb.p <= B.climbPullMax && Math.abs(foeOn.x - f.x) < 46) P.push([[inp.label('grab')], '끌어내리기!']);
+          if (foeOn && foeOn.climb && foeOn.climb.p <= B.climbPullMax && Math.abs((SP.ladder ? SP.ladder.x : foeOn.x) - f.x) < (SP.ladder ? B.ladderSideReach : 46)) P.push([[inp.label('grab')], '끌어내리기!']);
           else if (L.foldCd <= 0) P.push([[inp.label('grab')], f.fin >= B.ladderFoldCost ? `${foeOn ? '사다리 접기!' : '사다리 접기'} (에너지 ${B.ladderFoldCost})` : `사다리 접기: 에너지 ${B.ladderFoldCost} 필요`]);
           P.push([[inp.label('up')], '사다리 오르기']);
         }
@@ -225,7 +226,7 @@ export class HUD {
     const swinger = !f.prop && f.nearestFoe(64, o => o.prop && o.side === f.side && o.st === 'ATTACK' && o.atk && o.atk.def.chair && o.atk.t < o.atk.def.startup + o.atk.def.active);
     if (swinger) P.push([[inp.label('grab')], '받아쳐서 뺏기!'], [[inp.label('dodge')], '타이밍 반격']);
     else if (PR.threat(f)) P.push([[inp.label('dodge')], '피하기'], [[inp.label('down')], '막기'], [[inp.label('grab')], '받기!']);
-    else if (f.prop) P.push([[inp.label('atk')], `체어샷 (남은 ${Math.max(0, f.prop.uses)}회)`], [[inp.label('grab')], g2 ? '의자 놓고 잡기' : '의자 던지기']);
+    else if (f.prop) { const PK = propKind(f.prop); P.push([[inp.label('atk')], `${PK.shot} (남은 ${Math.max(0, f.prop.uses)}회)`], [[inp.label('grab')], g2 ? `${PK.name} 놓고 잡기` : `${PK.name} 던지기`]); }
     if (g2 && !f.prop) P.push([[inp.label('grab')], '잡기']);
     else if (!f.prop && PR.loose(f)) P.push([[inp.label('grab')], '의자 줍기']);
     else if (!f.prop && f.nearestFoe(52, o => o.prop && o.side === f.side)) P.push([[inp.label('grab')], '의자 뺏기']);

@@ -39,10 +39,12 @@ import { Cutscene } from './Cutscene.js';
 import { ceremonyCine, warningCine, invasionCine, specialTalk, afterSpecialCine, boardCine, haemuGate, haemuTalk, haemuDownCine, departureCine } from './wave1.js';
 import { proposalCine, secondWaveCine, letterSteps, cageCine, GATE_LINES, SWAEPA_TALK, BAEGAN_TALK, AFTER_LINES, vipTalkCine, heugikStory, BAEGAN_BREAK, rescueCine, retreatTwoCine, welcomeCine } from './wave2.js';
 import { cabinCine, pastCine, finalWaveCine, MUKHAE_GATE, MUKHAE_TALK, SIMYEON_EX_TALK, simyeonLeaves, SIMYEON_TALK, SIMYEON_GATE, simyeonDownCine, godongTalk, GODONG_TALK, godongDownCine, escapeCine, sinkingCine, fatesCine } from './wave3.js';
+import { domeWrecked } from './ocean.js';
 import { OCEAN, FLOOR_PLAN, oceanState, waveOf, stateAtLeast, oceanDue, oceanStep, oceanSpecial, oceanWin, oceanOf, floorOpen, floorDone, maxFloor, nextNeed, hasTicket, canBoard, ticketPrice, giveTicket, chainOf, chainWin, chainReset, cleared, bossMissing } from './ocean.js';
 import { FLOORS, SHIP_MATCH, matchStep, shipLoc, floorOfLoc, ESCAPE_X, SHIP_FREE, SHIP_DINER, SHIP_VIP, SHIP_PROPS, PROP_NAMES, tauntDue, tauntMark, shipFloorName } from './leviathan.js';
 import { SHIP_GANGWAY } from './shipView.js';
 import { LOOKS } from '../data/looks.js';
+import { Casino } from './casino.js';
 import { hasThrow, isThrow } from '../combat/MatchManager.js';
 import { beggarState, beggarTalk, thanksSteps, lessonReady } from './beggar.js';
 import { Dialogue } from './Dialogue.js';
@@ -92,11 +94,11 @@ export class WorldScene {
   }
   goDoor(d) {
     const A = this.game.audio;
-    const d0 = this.c.d; if (d.lock && !this.unlocked(d.lock)) { A.sfx('deny'); this.toast(this.shipLockText(d.lock) || { rivalgym: '문이 잠겨 있다. "명성 40 이상만 도장 깨기 접수"', dome: '"챔피언십 관계자 외 출입 금지"', basement: '"관계자 외 출입 금지" …문 아래에서 함성이 새어 나온다.', gymOpen: '로비 난투로 훈련장 문짝이 떨어져 나갔다. 김 반장에게 정리를 부탁하자.', hideout: '어둡고 좁은 골목. 쓰레기 더미 너머가 보이지 않는다. 골목 앞 영감이 여기 산다던데…' }[d.lock] || '잠겨 있다', '#ff8a8a'); return; }
+    const d0 = this.c.d; if (d.lock && !this.unlocked(d.lock)) { A.sfx('deny'); this.toast(this.shipLockText(d.lock) || { rivalgym: '문이 잠겨 있다. "명성 40 이상만 도장 깨기 접수"', dome: domeWrecked(d0) ? '등대 돔은 리바이어던이 일으킨 파도에 부서졌다. 타이틀전은 지하 격투장에서 열린다.' : '"챔피언십 관계자 외 출입 금지"', basement: '"관계자 외 출입 금지" …문 아래에서 함성이 새어 나온다.', gymOpen: '로비 난투로 훈련장 문짝이 떨어져 나갔다. 김 반장에게 정리를 부탁하자.', hideout: '어둡고 좁은 골목. 쓰레기 더미 너머가 보이지 않는다. 골목 앞 영감이 여기 산다던데…' }[d.lock] || '잠겨 있다', '#ff8a8a'); return; }
     A.sfx('door');
     this.fadeT = this.fadeDur = .45; this.fadeTo = () => { this.enter(d.to, d.at); };
   }
-  unlocked(k) { const d = this.c.d; if (k === 'board') return canBoard(d); if (k === 'shipOff' || k === 'shipDown') return oceanState(d) !== 'ESCAPE_SEQUENCE'; if (/^ship\d+$/.test(k)) return floorOpen(d, +k.slice(4)) && oceanState(d) !== 'ESCAPE_SEQUENCE'; if (k === 'rivalgym') return d.fame >= 40 || d.flags.champion; if (k === 'dome') return (d.contract && d.contract.title) || d.flags.champion; if (k === 'basement') return !!(d.revenge && d.revenge.invited) || !!d.flags.basementKnown; if (k === 'hideout') return !!d.flags.hideout; if (k === 'gymOpen') return !(d.br && d.br.lobby === 'damaged'); return true; }
+  unlocked(k) { const d = this.c.d; if (k === 'board') return canBoard(d); if (k === 'shipOff' || k === 'shipDown') return oceanState(d) !== 'ESCAPE_SEQUENCE'; if (/^ship\d+$/.test(k)) return floorOpen(d, +k.slice(4)) && oceanState(d) !== 'ESCAPE_SEQUENCE'; if (k === 'rivalgym') return d.fame >= 40 || d.flags.champion; if (k === 'dome') return !domeWrecked(d) && ((d.contract && d.contract.title) || d.flags.champion); if (k === 'basement') return !!(d.revenge && d.revenge.invited) || !!d.flags.basementKnown || domeWrecked(d); if (k === 'hideout') return !!d.flags.hideout; if (k === 'gymOpen') return !(d.br && d.br.lobby === 'damaged'); return true; }
   // A choice can open the next conversation (시너지, 훈련기구, 커리어 마무리…): the one that asked closes right after,
   // so it only clears the slot while it is still its own, and a conversation over before it starts never takes it.
   say(steps, o = {}) {
@@ -995,6 +997,7 @@ export class WorldScene {
       case 'vipBar': this.openShipShop('vip'); return true;
       case 'propShop': this.openShipShop('props'); return true;
       case 'arcade': this.open(new Training(this, o.game, 2000)); return true;
+      case 'casino': this.open(new Casino(this, o.game)); return true;
       case 'shipTrain': this.shipTraining(); return true;
       case 'crewPhoto': this.say([N('오래된 단체 사진', '"육대 갑판장". 선항 레슬링의 여섯 갑판장이 갑판 위에서 팔짱을 끼고 있다.'), N('오래된 단체 사진', '맨 끝 한 사람은 그늘에 가려 얼굴이 잘 보이지 않는다. 셔츠에 혹등고래 무늬… 어디선가 본 듯한 어깨다.')]); return true;
       case 'jellyTank': this.say([N('해파리 수조', '푸르게 빛나는 해파리들이 천천히 떠다닌다. 안개 기계가 바닥을 따라 연기를 뿜는다. 해무의 무대 장치다.')]); return true;

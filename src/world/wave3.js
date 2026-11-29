@@ -228,7 +228,7 @@ export function fatesCine(W) {
     { caption: '고동 — 선장의 자리에서 물러나, 자신의 지난 항해를 돌아보기로 했다.', dur: 3.4 },
     { say: [{ who: 'beggar', text: '자네, 우리 도장에 언제든 오게. 이제는 제대로 가르칠 수 있을 것 같으니.' }] },
     { act: () => { oceanStep(d, 'rebuild'); harborBegin(d); c.save(); } },
-    { caption: '그날 오후, 무너진 옛 부두 앞에 표지판 하나가 세워졌다.', dur: 3.2 },
+    { caption: '그날 오후, 무너진 옛 부두 앞에 표지판 하나가 세워졌다. 등대 돔에도 새 지붕이 올라갔다.', dur: 3.2 },
     { act: () => W.toast('부두 표지판 — 항구 재건 (등대 돔 오른쪽 끝) · 선항 선수들과 친선 경기도 할 수 있다', '#49d6ff') },
     { cam: null }, { music: 'street' }, { bars: 0 },
   ];

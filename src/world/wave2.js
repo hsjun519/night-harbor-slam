@@ -116,7 +116,7 @@ export function heugikStory(W) {
   ];
 }
 // between 백안's two matches: a breath, the bandages if you have them, and the downs match
-export const BAEGAN_BREAK = () => [{ who: 'baegan', text: '열쇠는 네 손에 있군. 하지만 아직 절반이다.' }, { who: 'baegan', text: '숨을 골라라. 다음은 다운 매치다. 먼저 세 번 눕히는 쪽이 이긴다.' }];
+export const BAEGAN_BREAK = () => [{ who: 'baegan', text: '열쇠는 네 손에 있군. 하지만 아직 절반이다.' }, { who: 'baegan', text: '숨을 골라라. 다음은 다운 매치다. 먼저 두 번 눕히는 쪽이 이긴다.' }];
 // 백안 beaten twice: the cage is opened with the key you took; then the ship heaves, alarms, a cartoon blast — on the
 // pier, the boss beside you, the LEVIATHAN limps away: SECOND INVASION CLEARED
 export function rescueCine(W) {

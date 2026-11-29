@@ -6,7 +6,7 @@ import { rect, bands, ellipse, poly, line, glow } from '../render/painter.js';
 import { shade } from '../render/palette.js';
 import { drawText } from '../render/pixelfont.js';
 import { drawEmblem } from '../render/shipArt.js';
-import { shipDocked, shipLook, oceanState, harborScarred, stateAtLeast } from './ocean.js';
+import { shipDocked, shipLook, oceanState, harborScarred, stateAtLeast, domeWrecked } from './ocean.js';
 
 export const SHIP_GANGWAY = 2316;   // where the gangway comes down onto the old pier (the street's walkable end is 2330)
 export const SHIP_X0 = 1880;   // the stern, behind the loading dock; the bow is somewhere past the end of the world
@@ -86,8 +86,21 @@ function silhouette(g, cam, t, k) {
   g.globalAlpha = 1;
 }
 // what the first invasion left on the street: broken crates, a bent lamp, torn awnings, planks on the dock
-export function drawScars(g, c, cam) {
-  const d = c.d; if (!harborScarred(d)) return;
+export function drawScars(g, c, cam, W) {
+  const d = c.d, fx = (W && W.cineFx) || {};
+  // the lighthouse dome: its roof caved in, the sign hanging by one corner, the door taped off
+  if (domeWrecked(d) || fx.scars) {
+    const x = 2060 - Math.round(cam);
+    if (x > -260 && x < 700) {
+      poly(g, '#05060f', [[x, 80], [x + 220, 80], [x + 220, 118], [x + 150, 98], [x + 110, 132], [x + 60, 96], [x, 120]]);
+      for (const [dx, dy] of [[40, 104], [130, 112], [180, 100]]) { rect(g, '#2a2246', x + dx, dy, 14, 6); rect(g, '#3b2d5a', x + dx + 2, dy - 4, 8, 4); }
+      rect(g, '#05060f', x + 46, 90, 4, 14); line(g, '#ffd65a', x + 50, 104, x + 132, 124, 3);
+      for (let i = 0; i < 3; i++) { rect(g, '#ffd65a', x + 76, 214 + i * 26, 70, 4); for (let k = 0; k < 70; k += 10) rect(g, '#1a1a1a', x + 76 + k, 214 + i * 26, 5, 4); }
+      rect(g, '#120c1e', x + 72, 168, 78, 16); rect(g, '#c2333f', x + 73, 169, 76, 14); drawText(g, '붕괴 — 출입 금지', x + 111, 170, { size: 11, align: 'c', color: '#ffffff' });
+      for (const [dx, w, h] of [[-20, 22, 9], [10, 12, 6], [190, 26, 10], [226, 14, 6]]) { rect(g, '#120c1e', x + dx - 1, 300 - h - 1, w + 2, h + 1); rect(g, '#6a6a7a', x + dx, 300 - h, w, h); }
+    }
+  }
+  if (!harborScarred(d) && !fx.scars) return;
   const ox = -Math.round(cam), late = stateAtLeast(d, 'SHIP_SUNK');
   for (const [x, y, w, h, col] of [[1750, 286, 26, 14, '#6a4a2a'], [1786, 292, 18, 8, '#8a6a4a'], [1862, 288, 30, 12, '#5a3a22']]) { rect(g, '#05060f', x + ox - 1, y - 1, w + 2, h + 2); rect(g, col, x + ox, y, w, h); line(g, '#2a1a10', x + ox + 2, y + 1, x + ox + w - 3, y + h - 2); }
   for (const [x, w] of [[262, 60], [470, 44]]) { poly(g, '#a8323f', [[x + ox, 196], [x + w + ox, 196], [x + w - 8 + ox, 214], [x + w - 18 + ox, 204], [x + w - 30 + ox, 218], [x + 10 + ox, 206]]); }

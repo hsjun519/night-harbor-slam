@@ -144,6 +144,7 @@ export class CombatSystem {
       if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else { m.props.release(P, -dir * 90, -180); P.x = hx; P.y = hy - 10; } }
       return 'block';
     }
+    if (P && P.owned && v.st !== 'DOWN') P.uses--;
     const K = propKind(P), crit = this.rollCrit(a), hp = d.hp * K.hp * a.stats.atk * (v.st === 'DOWN' ? .7 : 1) * (crit ? B.critMul : 1);
     a.hitsLanded++;
     this.damage(v, hp, (crit ? v.maxStun * B.critStunFlat : 0) + v.maxStun * K.stun, a, { def: d });
@@ -222,6 +223,7 @@ export class CombatSystem {
     if (v.char && v.char.ow && !(v.oceanOff > 0)) { hp *= B.oceanHp; stun *= B.oceanStun; }   // 대양의 가호
     const real = Math.min(v.hp, hp);
     v.hp = Math.max(0, v.hp - hp); v.dmgTaken += real;
+    if (real > 0) { const L = v.dmgLog || (v.dmgLog = []), t = this.m.time; L.push(t, real); while (L.length && t - L[0] > 6) L.splice(0, 2); }
     if (a) { a.dmgDealt += real; v.lastHitBy = a; }
     if (stun > 0) v.stun -= stun;
     if (stun > 0 || real > 0) v.regenDelay = Math.max(v.regenDelay || 0, B.stunRegenDelay);   // any damage stops the gauge from coming back for a while

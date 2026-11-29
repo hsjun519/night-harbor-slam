@@ -6,6 +6,9 @@ import { SYNERGY, synAllowed, synergyOf } from '../data/synergy.js';
 import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { MOVES } from '../data/moves.js';
 import { FOLLOW, UPGRADE, COUNTERS, SPECIALS, SIGNATURES, COMBO } from '../data/combos.js';
+import { EVOLVE } from '../data/mastery.js';
+// an evolved move keeps the follow-ups and upgrades of the move it grew out of (its own come first)
+for (const b in EVOLVE) { const e = EVOLVE[b]; if (FOLLOW[b]) FOLLOW[e] = (FOLLOW[e] || []).concat(FOLLOW[b].filter(x => !(FOLLOW[e] || []).some(y => y.id === x.id))); if (UPGRADE[b] && !UPGRADE[e]) UPGRADE[e] = UPGRADE[b]; }
 import { J } from '../anim/skeleton.js';
 
 const KEYBUF = { atk: 'atk', grab: 'grab', fin: 'fin', down: 'downEdge' };

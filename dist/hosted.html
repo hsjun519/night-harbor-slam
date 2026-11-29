@@ -3075,10 +3075,12 @@ const BALANCE = {
   // 역류 (REVERSE TIDE, 역조's reversal): energy it costs, seconds it strips the blessing (the captain and his vice
   // captain shrug it off sooner), and the share of the stun gauge it drains (officers, the two at the top, anybody else)
   oceanHp: .85, oceanStun: .8, tideCost: 30, tideOff: 10, tideOffBoss: 5, tideStun: .35, tideStunBoss: .18, tideStunPlain: .2,
+  evolvedPower: 2,
+  ladderSideReach: 70,   // pulling a climber down: anywhere beside the ladder, either side
   ladderH: 118, ladderSpread: 32, ladderPrizeY: 166, ladderClimb: 2.5, ladderSet: 1.4, ladderFoldCd: 4, ladderFoldCost: 25,
   // blows up there slip you a step down (a punch, a kick, a strike from the floor); you come off near the bottom, or after
   // ladderSlipsMax blows within ladderSlipWindow seconds
-  ladderPunchSlip: .09, ladderKickSlip: .14, ladderFloorSlip: .18, ladderSlipOff: .1, ladderSlipsMax: 4, ladderSlipWindow: 1.8,
+  ladderPunchSlip: .05, ladderKickSlip: .07, ladderFloorSlip: .12, ladderSlipOff: .06, ladderSlipsMax: 5, ladderSlipWindow: 2.6,
   // the case: a round timing dial. hits needed (the count stays with the case), needle turns per second and what each hit adds,
   // the green arc (share of a turn), its shrink per hit, its floor, pause after a miss, hanging time
   ladderHits: 10, caseSpeed: .62, caseSpeedUp: .035, caseZone: .26, caseZoneStep: .022, caseZoneMin: .07, caseFumble: .7, caseHang: 2.6,
@@ -3114,8 +3116,8 @@ const BALANCE = {
   // pin
   // mashing (combat/Mash.js): J only, each press worth mashHuman for a person (it used to take J K L at once);
   // strength from mashShiftFrom up makes the key jump to K or L every mashShiftSlow..mashShiftFast s; a wrong key costs mashWrong
-  mashHuman: 2.2, mashWrong: .5, mashFirst: 1.1, mashShiftFrom: .3, mashShiftSlow: 1.7, mashShiftFast: .5, mashBoss: .35, mashBig: .3, mashCarry: .62, mashHard: .55,
-  pinStep: .92, pinBase: 34, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5,
+  mashHuman: 2.8, mashWrong: .3, mashFirst: 1.4, mashShiftFrom: .34, mashShiftSlow: 2.6, mashShiftFast: 1.15, mashBoss: .3, mashBig: .22, mashCarry: .42, mashHard: .4,   // (2026-11-30: easier, the key changes less often)
+  pinStep: .92, pinBase: 26, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5, pinTotal: 70, pinRecent: 150, pinRecentCap: .45, pinBig: 48, pinBigWindow: 6, pinFollowK: .25,
   // tag
   tagHeal: 3.2, tagStun: 14, tagRange: 46, tagMaxHeal: .5,
   // rumble
@@ -4280,10 +4282,10 @@ ATTACKS.chairPick = { id: 'chairPick', name: '의자 줍기', startup: .32, acti
 const CHAIR = { uses: 3, pickR: 40, catchR: 52, throwV: 340, half: 24 };
 // what a prop does when it lands (multipliers on the chair shot): the prop shop on the LEVIATHAN sells the others
 const PROP_KINDS = {
-  chair: { uses: 3, hp: 1, stun: 0, word: '깡!' },
-  goldChair: { uses: 4, hp: 1.15, stun: .08, word: '깡!' },
-  hammer: { uses: 5, hp: .55, stun: .35, word: '뿅!' },
-  wrench: { uses: 2, hp: 1.55, stun: .12, word: '쾅!' },
+  chair: { uses: 3, hp: 1, stun: 0, word: '깡!', name: '의자', shot: '체어샷' },
+  goldChair: { uses: 4, hp: 1.15, stun: .08, word: '깡!', name: '황금 의자', shot: '골든 체어샷' },
+  hammer: { uses: 5, hp: .55, stun: .35, word: '뿅!', name: '거대 뿅망치', shot: '뿅망치 내려치기' },
+  wrench: { uses: 2, hp: 1.55, stun: .12, word: '쾅!', name: '대왕 스패너', shot: '스패너 내려치기' },
 };
 const propKind = p => PROP_KINDS[(p && p.kind) || 'chair'] || PROP_KINDS.chair;
 // States in which a wrestler keeps hold of a chair; any other state drops it.
@@ -4781,8 +4783,11 @@ function needMoves(S) { return synMoves(S).filter(id => !comboOnly(id)); }
 const synReady = (known, S) => needMoves(S).every(id => known.includes(id));
 const synName = id => (MOVES[id] ? MOVES[id].name : COMBO_MOVES[id] ? COMBO_MOVES[id].name : id);
 // the 시너지 that a chain from `from` into `to` would be, if any (the computer's follow-ups are left alone)
+// an evolved move counts as the one it grew out of (2026-11-30: evolving no longer loses the chains)
+const BASE_OF = { runningBulldog: 'bulldog', f5: 'suplex', powerSlam: 'bodySlam', dragonSuplex: 'german' };
+const same = (x, y) => x === y || BASE_OF[x] === y;
 function synergyOf(from, to, run) {
-  for (const id in SYNERGY) { const S = SYNERGY[id]; if (S.a === from && S.b === to && (!run || S.run === run || (run === 'follow' && S.run === 'seq'))) return id; }
+  for (const id in SYNERGY) { const S = SYNERGY[id]; if (same(from, S.a) && same(to, S.b) && (!run || S.run === run || (run === 'follow' && S.run === 'seq'))) return id; }
   return null;
 }
 // whether fighter f may chain from → to (f.syn: the career's learned list; none: every chain)
@@ -4794,6 +4799,31 @@ function synAllowed(f, from, to, run) {
 
 return { synMoves, needMoves, synergyOf, synAllowed, SYNERGY, SYN_KIND, fromTrainer, comboOnly, synReady, synName };
 })();
+// ---- data/mastery.js
+__m["data/mastery.js"] = (function () {
+// Move mastery. Every landed use of a grapple move or the finisher in a career match gives that move experience.
+// Each level adds a little damage; a few moves grow into a bigger version when the bar is full (MAX).
+const MASTERY = {
+  levels: [0, 20, 50, 90, 140, 200],   // experience where Lv1..Lv5 start (Lv5 = MAX)
+  bonus: .03,                           // damage per level: +15% at MAX
+  use: 10,                              // experience per landed use
+  cap: 4,                               // uses counted per move per match
+  practice: .5,                         // sparring counts half
+};
+const MAX_LV = MASTERY.levels.length - 1;
+// at MAX the move evolves: it is learned and takes the old one's place in every slot (the old one stays learned)
+const EVOLVE = { bulldog: 'runningBulldog', suplex: 'f5', bodySlam: 'powerSlam', german: 'dragonSuplex' };
+const EVOLVED_FROM = Object.fromEntries(Object.entries(EVOLVE).map(([a, b]) => [b, a]));
+const finKey = id => 'fin:' + id;
+function masteryLv(xp = 0) { const L = MASTERY.levels; let lv = 0; while (lv < MAX_LV && xp >= L[lv + 1]) lv++; return lv; }
+function masteryInfo(xp = 0) {
+  const L = MASTERY.levels, lv = masteryLv(xp), max = lv >= MAX_LV;
+  return { lv, max, xp, from: L[lv], to: max ? L[lv] : L[lv + 1], k: max ? 1 : (xp - L[lv]) / (L[lv + 1] - L[lv]), bonus: lv * MASTERY.bonus };
+}
+const lvText = lv => (lv >= MAX_LV ? 'MAX' : 'Lv' + lv);
+
+return { masteryLv, masteryInfo, MASTERY, MAX_LV, EVOLVE, EVOLVED_FROM, finKey, lvText };
+})();
 // ---- combat/ComboSystem.js
 __m["combat/ComboSystem.js"] = (function () {
 // Follow-ups (연계) after a move lets go, upgrades pressed early in a move (연속 저먼, 슈퍼 파워밤), the Space specials
@@ -4804,6 +4834,9 @@ const { SYNERGY, synAllowed, synergyOf } = __m["data/synergy.js"];
 const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
 const { MOVES } = __m["data/moves.js"];
 const { FOLLOW, UPGRADE, COUNTERS, SPECIALS, SIGNATURES, COMBO } = __m["data/combos.js"];
+const { EVOLVE } = __m["data/mastery.js"];
+// an evolved move keeps the follow-ups and upgrades of the move it grew out of (its own come first)
+for (const b in EVOLVE) { const e = EVOLVE[b]; if (FOLLOW[b]) FOLLOW[e] = (FOLLOW[e] || []).concat(FOLLOW[b].filter(x => !(FOLLOW[e] || []).some(y => y.id === x.id))); if (UPGRADE[b] && !UPGRADE[e]) UPGRADE[e] = UPGRADE[b]; }
 const { J } = __m["anim/skeleton.js"];
 const KEYBUF = { atk: 'atk', grab: 'grab', fin: 'fin', down: 'downEdge' };
 const KEYNAME = { atk: 'atk', grab: 'grab', fin: 'fin', down: 'down' };
@@ -5126,7 +5159,7 @@ class Fighter {
     this.inv = 0; this.grabImm = 0; this.dodgeCd = 0; this.counterCd = 0; this.burstCd = 0; this.regenDelay = 0; this.flash = 0; this.hitShake = 0; this.landT = 0; this.boost = 0; this.staleList = []; this.moveStale = {};
     this.combo = { n: 0, t: 0, dmg: 0 }; this.chainN = 0; this.chainT = 0; this.holdT = 0; this.running = false; this.lastTap = { dir: 0, t: -9 }; this.prevMx = 0; this.guardT = 0; this.whip = null; this.expr = 'neutral'; this.exprT = 0; this.mash = 0; this.escape = 0; this.protect = 0;
     this.outCount = 0; this.eliminated = false; this.tagged = true; this.partner = null; this.legal = true; this.ai = null; this.tails = null; this.sweat = 0; this.touchRope = null; this.gettingUp = null; this.pinTries = 0; this.tagRecover = 0; this.kills = 0; this.perfects = 0;
-    this.cpuTime = 0; this.prop = null; this.dash = false; this.sigCd = 0; this.boss = !!o.boss; this.climb = null; this.aiBoost = o.aiBoost || 0; this.waitTurn = o.waitTurn || 0;
+    this.cpuTime = 0; this.prop = null; this.dash = false; this.sigCd = 0; this.boss = !!o.boss; this.climb = null; this.aiBoost = o.aiBoost || 0; this.waitTurn = o.waitTurn || 0; this.evolved = o.evolved ? new Set(o.evolved) : null;
   }
   get st() { return this.fsm.cur; }
   get t() { return this.fsm.t; }
@@ -5233,7 +5266,7 @@ function chooseAttack(f, I) {
   // a chair in the hands: every J is a chair shot (on a standing or a downed foe)
   if (f.prop) {
     if (dirHeld) f.face = sgn(I.mx); else { const n = f.nearestFoe(90, o => o.side === f.side); if (n && Math.abs(n.x - f.x) > 4) f.face = sgn(n.x - f.x); }
-    if (startAttack(f, ATTACKS.chairShot)) { f.vx = dirHeld ? f.face * 70 : f.vx * .3; if (f.prop) { f.prop.uses--; f.prop.swung = true; } }   // every swing wears the chair: three and it is gone
+    if (startAttack(f, ATTACKS.chairShot)) { f.vx = dirHeld ? f.face * 70 : f.vx * .3; if (f.prop) { if (!f.prop.owned) f.prop.uses--; f.prop.swung = true; } }   // every swing wears the chair: three and it is gone
     return;
   }
   // a downed foe in reach and nobody standing closer: ground attack
@@ -5253,7 +5286,7 @@ function chooseAttack(f, I) {
 }
 function startJump(f, I) {
   const ar = f.arena, m = f.match;
-  if (m.special && (m.special.ladderClimb(f) || m.special.cageClimbStart(f, I))) return;   // up the ladder, up the cage wall
+  if (m.special && (m.special.ladderClimb(f, I) || m.special.cageClimbStart(f, I))) return;   // up the ladder, up the cage wall
   // contextual W: climb the corner, enter the ring
   if (ar.hasRing && f.side === 'in') {
     const nr = ar.nearRope(f.x);
@@ -5855,6 +5888,7 @@ class CombatSystem {
       if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else { m.props.release(P, -dir * 90, -180); P.x = hx; P.y = hy - 10; } }
       return 'block';
     }
+    if (P && P.owned && v.st !== 'DOWN') P.uses--;
     const K = propKind(P), crit = this.rollCrit(a), hp = d.hp * K.hp * a.stats.atk * (v.st === 'DOWN' ? .7 : 1) * (crit ? B.critMul : 1);
     a.hitsLanded++;
     this.damage(v, hp, (crit ? v.maxStun * B.critStunFlat : 0) + v.maxStun * K.stun, a, { def: d });
@@ -5933,6 +5967,7 @@ class CombatSystem {
     if (v.char && v.char.ow && !(v.oceanOff > 0)) { hp *= B.oceanHp; stun *= B.oceanStun; }   // 대양의 가호
     const real = Math.min(v.hp, hp);
     v.hp = Math.max(0, v.hp - hp); v.dmgTaken += real;
+    if (real > 0) { const L = v.dmgLog || (v.dmgLog = []), t = this.m.time; L.push(t, real); while (L.length && t - L[0] > 6) L.splice(0, 2); }
     if (a) { a.dmgDealt += real; v.lastHitBy = a; }
     if (stun > 0) v.stun -= stun;
     if (stun > 0 || real > 0) v.regenDelay = Math.max(v.regenDelay || 0, B.stunRegenDelay);   // any damage stops the gauge from coming back for a while
@@ -6363,6 +6398,7 @@ class WrestlingMoveSystem {
       power: a.stats.grp * stale * (o.power || 1) * (o.fin ? 1 : Math.pow(B.moveChainScale, v.moveChain || 0)), stunAlive: v.stun > 0, released: false, x0: a.x, shift: 0, rev: { tried: false, done: false }, swept: new Set(), front: false, mirror: o.mirror, follow: !!o.follow,
     };
     L.crit = !o.noCrit && m.combat.rollCrit(a);   // one roll for the whole move
+    if (a.evolved && a.evolved.has(mv.id)) L.power *= B.evolvedPower;   // a move grown out of mastery hits twice as hard
     if (dazed && o.fin) { L.dazed = true; L.dazeLeft = dazeLeft; }
     L.whipCatch = !!o.whipCatch;
     a.link = v.link = L;
@@ -6557,7 +6593,7 @@ class WrestlingMoveSystem {
     const m = this.m, { a, move } = L, v = L.v || L.relV;
     if (o.d && v) {
       // slammed onto a chair lying on the mat: the chair breaks and the rest of the move hits twice as hard
-      if (k === 'impact' && !L.chairK) { const ch = m.props.under(v); if (ch) { L.chairK = L.fin ? B.chairSlamFin : B.chairSlam; m.emit('chairSlam', { a, v, x: ch.x, y: ch.y, k: L.chairK }); m.props.breakProp(ch, 'slam'); } }
+      if (k === 'impact' && !L.chairK) { const ch = m.props.under(v); if (ch) { L.chairK = L.fin ? B.chairSlamFin : B.chairSlam; m.emit('chairSlam', { a, v, x: ch.x, y: ch.y, k: L.chairK }); if (!ch.owned) m.props.breakProp(ch, 'slam'); } }
       // career mastery: a little more damage per level; each landed move (a finisher once) counts as one use
       const key = L.fin ? 'fin:' + L.fin.id : move.id, tag = L.fin ? 'fin' : L.part;
       // slammed onto the mat in the ring: a bonus that grows with how big the foe is next to you
@@ -7198,7 +7234,7 @@ class AIController {
       if (this.revPlanned > 0 && L.t >= this.revPlanned) { this.tap('dodge'); this.revPlanned = null; }
     } else this.revPlanned = null;
   }
-  onPinned(p) { this.kickAt = this.rng.chance(this.D.pinKick * (p.v.hp / p.v.maxHp * .5 + .62) / Math.pow(p.bonus || 1, 1.3)) ? .6 + this.rng.next() * 1.6 : 99; }
+  onPinned(p) { this.kickAt = this.rng.chance(this.D.pinKick * (1.2 - (p.pressure != null ? p.pressure : .4) * .95)) ? .6 + this.rng.next() * 1.6 : 99; }   // the harder the pin (recent and total damage, a finisher just before), the less they kick out
   pinMash(p, dt) { if (p.t > (this.kickAt || 99)) return this.rng.chance(dt * this.D.mash * 1.4) ? 1 : 0; return this.rng.chance(dt * this.D.mash * .25) ? 1 : 0; }
   wantsHang() { const f = this.f; return this.rng.chance(this.D.hang * .5 * (.55 + f.hp / f.maxHp * .7)); }
   // ---- goals ----
@@ -7813,10 +7849,10 @@ class SpecialRules {
     f.vx = f.vy = 0; f.ground = true; f.side = 'in';
   }
   // W next to the open ladder: up the free side nearest to you
-  ladderClimb(f) {
+  ladderClimb(f, I) {
     const L = this.ladder;
     if (!L || L.state !== 'open' || f.side !== 'in' || this.m.phase !== 'fight' || Math.abs(f.x - L.x) > B.ladderSpread + 22) return false;
-    let side = sgn(f.x - L.x) || -f.face;
+    let side = (I && I.mx) || sgn(f.x - L.x) || -f.face;   // holding A/D: that side of the A-frame
     const taken = s => this.m.fighters.some(o => o !== f && o.st === 'LADDER' && o.climb && o.climb.side === s);
     if (taken(side)) { if (taken(-side)) return false; side = -side; }
     f.climb = { kind: 'ladder', p: 0, side, aim: 0, rock: 0, meter: null };
@@ -7910,7 +7946,7 @@ class SpecialRules {
     if (c.over != null) c.over = null;
     if (top && c.meter) c.meter.fumble = Math.max(c.meter.fumble, B.caseFumble);   // knocked off the case for a moment
     if (c.p <= B.ladderSlipOff || c.slips >= B.ladderSlipsMax) { this.knockOff(v, a, dir); return; }
-    c.rock = B.climbRock; v.flash = .1; v.hitShake = .2;
+    v.flash = .1; v.hitShake = .2;   // no freeze: you keep climbing, but enough blows in a row and you come off
     this.place(v);
     this.m.emit('climbSlip', { v, a, p: c.p, slips: c.slips });
   }
@@ -7973,7 +8009,7 @@ class SpecialRules {
   pullDown(f) {
     const m = this.m;
     for (const o of m.fighters) {
-      if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.p > B.climbPullMax || Math.abs(o.x - f.x) > 46) continue;
+      if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.p > B.climbPullMax || (o.st === 'LADDER' && this.ladder ? Math.abs(this.ladder.x - f.x) > B.ladderSideReach : Math.abs(o.x - f.x) > 46)) continue;
       f.face = sgn(o.x - f.x) || f.face; f.landT = .35;
       this.knockOff(o, f, o.st === 'CAGE_CLIMB' ? -o.climb.side : sgn(o.x - f.x) || f.face);
       m.emit('pullDown', { a: f, v: o });
@@ -8281,6 +8317,8 @@ class MatchManager extends Emitter {
     this.practice = cfg.practice || null;
     this.log = []; this.faults = 0; this.stats = { finishers: 0, reversals: 0, counters: 0, moves: 0 };
     this.on('fault', () => this.faults++);
+    this.on('finisherHit', e => { if (e.v) e.v.bigAt = this.time; });
+    this.on('synergy', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('overRope', e => this.onOverRope(e.f));
     // a downs match: the first to knock the other down N times wins (KO still ends it)
     if (this.rules.downs) this.on('down', e => { if (this.phase !== 'fight' || !e.f || e.f.eliminated) return; const w = e.a && e.a.isFoe(e.f) ? e.a : this.fighters.find(o => o.isFoe(e.f) && o.alive); if (e.f.downs >= this.rules.downs && w) this.end({ winner: w, loser: e.f, how: 'downs', team: w.team }); });
@@ -8434,8 +8472,13 @@ class MatchManager extends Emitter {
     v.set('PINNED', { force: true });
     a.face = sgn(v.x - a.x) || a.face; a.x = v.x - a.face * 34; a.vx = 0;
     v.pinTries = (v.pinTries || 0) + 1;
-    const need = (B.pinBase + B.pinPerHp * (1 - v.hp / v.maxHp) + B.pinPerTry * (v.pinTries - 1)) * (o.bonus || 1);
-    this.pin = { a, v, t: 0, count: 0, next: o.quick ? .4 : .55, kick: 0, need, struggle: 0, bonus: o.bonus || 1 };
+    // how hard it is to kick out: the damage of the last five seconds, all the damage taken so far, and a finisher or a
+    // chain landed just before (a roll-up or a small package on a fresh foe is a gamble, not a sure thing)
+    const now = this.time, log = v.dmgLog || [];
+    let recent = 0; for (let i = 0; i < log.length; i += 2) if (now - log[i] <= 5) recent += log[i + 1];
+    const total = Math.min(1, v.dmgTaken / Math.max(1, v.maxHp)), big = v.bigAt != null && now - v.bigAt <= B.pinBigWindow;
+    const need = (B.pinBase + B.pinTotal * total + B.pinRecent * Math.min(B.pinRecentCap, recent / Math.max(1, v.maxHp)) + (big ? B.pinBig : 0) + B.pinPerTry * (v.pinTries - 1)) * (1 + ((o.bonus || 1) - 1) * B.pinFollowK);
+    this.pin = { a, v, t: 0, count: 0, next: o.quick ? .4 : .55, kick: 0, need, struggle: 0, bonus: o.bonus || 1, pressure: clamp((need - 30) / 150, 0, 1), big };
     a.pin = v.pin = this.pin;
     this.ref.act = 'count'; this.ref.target = v;
     if (v.ai) v.ai.onPinned(this.pin);
@@ -9722,6 +9765,7 @@ return { Fx };
 __m["render/HUD.js"] = (function () {
 // Match HUD: portraits, HP / STUN / finisher gauges, timer, rule, downs, grab marks, grapple menu, prompts, banners.
 const { clamp, clamp01, fmtTime, sgn } = __m["core/util.js"];
+const { propKind } = __m["combat/Props.js"];
 const { UI, mixHex, shade } = __m["render/palette.js"];
 const { drawText, textWidth } = __m["render/pixelfont.js"];
 const { drawPortrait } = __m["render/head.js"];
@@ -9933,7 +9977,7 @@ class HUD {
         const foeOn = m.fighters.find(o => f.isFoe(o) && o.st === 'LADDER');
         if (L.state === 'folded') P.push([[inp.label('grab')], '사다리 펼치기']);
         else if (L.state === 'open') {
-          if (foeOn && foeOn.climb && foeOn.climb.p <= B.climbPullMax && Math.abs(foeOn.x - f.x) < 46) P.push([[inp.label('grab')], '끌어내리기!']);
+          if (foeOn && foeOn.climb && foeOn.climb.p <= B.climbPullMax && Math.abs((SP.ladder ? SP.ladder.x : foeOn.x) - f.x) < (SP.ladder ? B.ladderSideReach : 46)) P.push([[inp.label('grab')], '끌어내리기!']);
           else if (L.foldCd <= 0) P.push([[inp.label('grab')], f.fin >= B.ladderFoldCost ? `${foeOn ? '사다리 접기!' : '사다리 접기'} (에너지 ${B.ladderFoldCost})` : `사다리 접기: 에너지 ${B.ladderFoldCost} 필요`]);
           P.push([[inp.label('up')], '사다리 오르기']);
         }
@@ -9946,7 +9990,7 @@ class HUD {
     const swinger = !f.prop && f.nearestFoe(64, o => o.prop && o.side === f.side && o.st === 'ATTACK' && o.atk && o.atk.def.chair && o.atk.t < o.atk.def.startup + o.atk.def.active);
     if (swinger) P.push([[inp.label('grab')], '받아쳐서 뺏기!'], [[inp.label('dodge')], '타이밍 반격']);
     else if (PR.threat(f)) P.push([[inp.label('dodge')], '피하기'], [[inp.label('down')], '막기'], [[inp.label('grab')], '받기!']);
-    else if (f.prop) P.push([[inp.label('atk')], `체어샷 (남은 ${Math.max(0, f.prop.uses)}회)`], [[inp.label('grab')], g2 ? '의자 놓고 잡기' : '의자 던지기']);
+    else if (f.prop) { const PK = propKind(f.prop); P.push([[inp.label('atk')], `${PK.shot} (남은 ${Math.max(0, f.prop.uses)}회)`], [[inp.label('grab')], g2 ? `${PK.name} 놓고 잡기` : `${PK.name} 던지기`]); }
     if (g2 && !f.prop) P.push([[inp.label('grab')], '잡기']);
     else if (!f.prop && PR.loose(f)) P.push([[inp.label('grab')], '의자 줍기']);
     else if (!f.prop && f.nearestFoe(52, o => o.prop && o.side === f.side)) P.push([[inp.label('grab')], '의자 뺏기']);
@@ -10433,6 +10477,8 @@ const harborScarred = d => stateAtLeast(d, 'FIRST_INVASION') && !stateAtLeast(d,
 const bossMissing = d => ['SECOND_INVASION', 'MANAGER_MISSING'].includes(oceanState(d));
 const officeWrecked = d => bossMissing(d);
 // the lobby's front door, smashed in by the final wave (김 반장 has it back on its hinges once the ship is gone)
+// the lighthouse dome: smashed when the LEVIATHAN first comes in, rebuilt once she is at the bottom of the sea
+const domeWrecked = d => stateAtLeast(d, 'FIRST_INVASION') && !stateAtLeast(d, 'SHIP_SUNK');
 const afterSinking = d => stateAtLeast(d, 'SHIP_SUNK') && !(d.ow && d.ow.legacy);
 const lobbyBroken = d => stateAtLeast(d, 'FINAL_INVASION') && !stateAtLeast(d, 'SHIP_SUNK');
 
@@ -10564,7 +10610,7 @@ function oceanLog(d) {
   return { w1: o.w1 || null, haemu: C.haemu || null, baegan: C.baegan || null, rescued: o.rescued || null, simyeon: C.simyeon || null, godong: C.godong || null, sunk: o.sunk || null, ironTries: (o.iron && o.iron.tries) || 0, legacy: o.legacy || null };
 }
 
-return { floorOpen, topFloor, nextNeed, markCleared, giveTicket, oceanTick, oceanDue, pastReady, oceanBegin, oceanBeltLost, oceanSpecial, oceanWin, oceanStep, chainWin, chainReset, oceanMigrate, oceanLog, OCEAN, OCEAN_STATES, FLOOR_PLAN, MAX_FLOOR, oceanOf, oceanState, stateAtLeast, waveOf, oceanPre, shipDocked, shipLook, shipGone, harborScarred, bossMissing, officeWrecked, afterSinking, lobbyBroken, cleared, floorDone, maxFloor, ticketPrice, hasTicket, canBoard, chainOf };
+return { floorOpen, topFloor, nextNeed, markCleared, giveTicket, oceanTick, oceanDue, pastReady, oceanBegin, oceanBeltLost, oceanSpecial, oceanWin, oceanStep, chainWin, chainReset, oceanMigrate, oceanLog, OCEAN, OCEAN_STATES, FLOOR_PLAN, MAX_FLOOR, oceanOf, oceanState, stateAtLeast, waveOf, oceanPre, shipDocked, shipLook, shipGone, harborScarred, bossMissing, officeWrecked, domeWrecked, afterSinking, lobbyBroken, cleared, floorDone, maxFloor, ticketPrice, hasTicket, canBoard, chainOf };
 })();
 // ---- world/shipView.js
 __m["world/shipView.js"] = (function () {
@@ -10576,7 +10622,7 @@ const { rect, bands, ellipse, poly, line, glow } = __m["render/painter.js"];
 const { shade } = __m["render/palette.js"];
 const { drawText } = __m["render/pixelfont.js"];
 const { drawEmblem } = __m["render/shipArt.js"];
-const { shipDocked, shipLook, oceanState, harborScarred, stateAtLeast } = __m["world/ocean.js"];
+const { shipDocked, shipLook, oceanState, harborScarred, stateAtLeast, domeWrecked } = __m["world/ocean.js"];
 const SHIP_GANGWAY = 2316;   // where the gangway comes down onto the old pier (the street's walkable end is 2330)
 const SHIP_X0 = 1880;   // the stern, behind the loading dock; the bow is somewhere past the end of the world
 const HULL_TOP = 150, WATER = 330, DECK = 26;
@@ -10655,8 +10701,21 @@ function silhouette(g, cam, t, k) {
   g.globalAlpha = 1;
 }
 // what the first invasion left on the street: broken crates, a bent lamp, torn awnings, planks on the dock
-function drawScars(g, c, cam) {
-  const d = c.d; if (!harborScarred(d)) return;
+function drawScars(g, c, cam, W) {
+  const d = c.d, fx = (W && W.cineFx) || {};
+  // the lighthouse dome: its roof caved in, the sign hanging by one corner, the door taped off
+  if (domeWrecked(d) || fx.scars) {
+    const x = 2060 - Math.round(cam);
+    if (x > -260 && x < 700) {
+      poly(g, '#05060f', [[x, 80], [x + 220, 80], [x + 220, 118], [x + 150, 98], [x + 110, 132], [x + 60, 96], [x, 120]]);
+      for (const [dx, dy] of [[40, 104], [130, 112], [180, 100]]) { rect(g, '#2a2246', x + dx, dy, 14, 6); rect(g, '#3b2d5a', x + dx + 2, dy - 4, 8, 4); }
+      rect(g, '#05060f', x + 46, 90, 4, 14); line(g, '#ffd65a', x + 50, 104, x + 132, 124, 3);
+      for (let i = 0; i < 3; i++) { rect(g, '#ffd65a', x + 76, 214 + i * 26, 70, 4); for (let k = 0; k < 70; k += 10) rect(g, '#1a1a1a', x + 76 + k, 214 + i * 26, 5, 4); }
+      rect(g, '#120c1e', x + 72, 168, 78, 16); rect(g, '#c2333f', x + 73, 169, 76, 14); drawText(g, '붕괴 — 출입 금지', x + 111, 170, { size: 11, align: 'c', color: '#ffffff' });
+      for (const [dx, w, h] of [[-20, 22, 9], [10, 12, 6], [190, 26, 10], [226, 14, 6]]) { rect(g, '#120c1e', x + dx - 1, 300 - h - 1, w + 2, h + 1); rect(g, '#6a6a7a', x + dx, 300 - h, w, h); }
+    }
+  }
+  if (!harborScarred(d) && !fx.scars) return;
   const ox = -Math.round(cam), late = stateAtLeast(d, 'SHIP_SUNK');
   for (const [x, y, w, h, col] of [[1750, 286, 26, 14, '#6a4a2a'], [1786, 292, 18, 8, '#8a6a4a'], [1862, 288, 30, 12, '#5a3a22']]) { rect(g, '#05060f', x + ox - 1, y - 1, w + 2, h + 2); rect(g, col, x + ox, y, w, h); line(g, '#2a1a10', x + ox + 2, y + 1, x + ox + w - 3, y + h - 2); }
   for (const [x, w] of [[262, 60], [470, 44]]) { poly(g, '#a8323f', [[x + ox, 196], [x + w + ox, 196], [x + w - 8 + ox, 214], [x + w - 18 + ox, 204], [x + w - 30 + ox, 218], [x + 10 + ox, 206]]); }
@@ -10780,7 +10839,7 @@ function streetLive(g, c, cam, W) {
     rect(g, '#0a0a12', x + 18, y + 30, 6, 4);
   }
   if (cfx.flyer) { const x = 306 + ox, y = 202; rect(g, '#05060f', x - 1, y - 1, 18, 24); rect(g, '#f2efe4', x, y, 16, 22); rect(g, '#c2333f', x + 2, y + 2, 12, 3); for (let i = 0; i < 4; i++) rect(g, '#5a5a6a', x + 2, y + 8 + i * 3, 12, 1); }
-  drawScars(g, c, cam);   // what the first invasion left on the street
+  drawScars(g, c, cam, W);   // what the first invasion left on the street
   if (PIER.x0 + ox < 680) pier(g, d, ox, cam, W);
   drawShipFront(g, c, cam, W);   // the LEVIATHAN's gangway and its lights on the water
 }
@@ -11633,31 +11692,6 @@ function brOffer(c, mk) {
 
 return { brRival, brMeetDue, brMeet, brJoinLeague, brActivate, brAfterMatch, brAfterLine, brMods, brRaidDue, brRaidLineup, brRaidResult, brLobbyFix, brRunInDue, brRunInMark, brOffer, BR, isBR, brState };
 })();
-// ---- data/mastery.js
-__m["data/mastery.js"] = (function () {
-// Move mastery. Every landed use of a grapple move or the finisher in a career match gives that move experience.
-// Each level adds a little damage; a few moves grow into a bigger version when the bar is full (MAX).
-const MASTERY = {
-  levels: [0, 20, 50, 90, 140, 200],   // experience where Lv1..Lv5 start (Lv5 = MAX)
-  bonus: .03,                           // damage per level: +15% at MAX
-  use: 10,                              // experience per landed use
-  cap: 4,                               // uses counted per move per match
-  practice: .5,                         // sparring counts half
-};
-const MAX_LV = MASTERY.levels.length - 1;
-// at MAX the move evolves: it is learned and takes the old one's place in every slot (the old one stays learned)
-const EVOLVE = { bulldog: 'runningBulldog', suplex: 'f5', bodySlam: 'powerSlam', german: 'dragonSuplex' };
-const EVOLVED_FROM = Object.fromEntries(Object.entries(EVOLVE).map(([a, b]) => [b, a]));
-const finKey = id => 'fin:' + id;
-function masteryLv(xp = 0) { const L = MASTERY.levels; let lv = 0; while (lv < MAX_LV && xp >= L[lv + 1]) lv++; return lv; }
-function masteryInfo(xp = 0) {
-  const L = MASTERY.levels, lv = masteryLv(xp), max = lv >= MAX_LV;
-  return { lv, max, xp, from: L[lv], to: max ? L[lv] : L[lv + 1], k: max ? 1 : (xp - L[lv]) / (L[lv + 1] - L[lv]), bonus: lv * MASTERY.bonus };
-}
-const lvText = lv => (lv >= MAX_LV ? 'MAX' : 'Lv' + lv);
-
-return { masteryLv, masteryInfo, MASTERY, MAX_LV, EVOLVE, EVOLVED_FROM, finKey, lvText };
-})();
 // ---- world/CareerManager.js
 __m["world/CareerManager.js"] = (function () {
 // Career state and rules: stats, money, fame, ranking, season calendar, contracts, injuries, saving.
@@ -11672,7 +11706,7 @@ const { BALANCE: B } = __m["data/balance.js"];
 const { MOVES, FINISHERS } = __m["data/moves.js"];
 const { MASTERY, EVOLVE, MAX_LV, masteryLv, lvText } = __m["data/mastery.js"];
 const { harborBegin, harborAdd, harborBroken, leagueShare, morningGifts } = __m["world/harbor.js"];
-const { OCEAN, oceanBegin, oceanBeltLost, oceanMigrate, oceanDue } = __m["world/ocean.js"];
+const { OCEAN, oceanBegin, oceanBeltLost, oceanMigrate, oceanDue, domeWrecked } = __m["world/ocean.js"];
 const SLOT_NAMES = ['오전', '오후', '저녁'];
 const SEASON_DAYS = 28;
 // Growth per trained level (levels go 0..20).
@@ -11918,7 +11952,8 @@ class Career {
   }
   // Fighter options for a match.
   entrant(ctrl = 'human') {
-    return Object.assign(this.entrant0(ctrl), this.d.flags.reverseTide ? { reverseTide: true } : {});
+    const M = this.d.mastery || {}, evolved = Object.keys(EVOLVE).filter(b => masteryLv(M[b]) >= MAX_LV).map(b => EVOLVE[b]);
+    return Object.assign(this.entrant0(ctrl), this.d.flags.reverseTide ? { reverseTide: true } : {}, evolved.length ? { evolved } : {});
   }
   entrant0(ctrl = 'human') {
     const S = this.styleDef, bf = this.d.buffs || {}, st = Object.assign({}, this.stats), fat = this.d.fatigue, mv = this.d.moves;
@@ -12165,7 +12200,7 @@ class Career {
     return null;
   }
   // where the belt is fought: the lighthouse dome, or the basement once 선항 레슬링 wrecked the dome
-  get titleVenue() { return { arena: 'dome', loc: 'dome', name: '등대 돔', x: 480 }; }
+  get titleVenue() { return domeWrecked(this.d) ? { arena: 'basement', loc: 'basement', name: '지하 격투장', x: 540 } : { arena: 'dome', loc: 'dome', name: '등대 돔', x: 480 }; }
   // which beat of the story is due when you walk into a place (not on the way back from a match)
   owDue(loc) { return oceanDue(this.d, loc); }
   owBegin() { return oceanBegin(this.d); }
@@ -12567,7 +12602,7 @@ const SHIP_MATCH = {
   heugik: { floor: 6, opp: 'heugik', title: '최강 갑판장 흑익 — 3판 2선승', mode: 'single', falls: 2, reward: 220000, fame: 18, lv: ['expert', 'expert'], watcher: 'mask', rule: '먼저 두 번 이기는 쪽이 승리 (KO·핀폴)' },
   baegan: { floor: 7, opp: 'baegan', title: '제1항해사 백안', reward: 300000, fame: 25, lv: ['expert', 'expert'], watcher: 'mask', steps: [
     { special: 'ladder', prize: 'key', title: '백안 1경기 — 래더 매치', rule: '사다리를 펼쳐 올라 케이지 열쇠를 먼저 떼어 내면 승리' },
-    { mode: 'single', downs: 3, rules: { ringOut: 'none' }, title: '백안 2경기 — 3다운 매치', rule: '상대를 먼저 세 번 다운시키면 승리 (KO도 승리)' },
+    { mode: 'single', downs: 2, rules: { ringOut: 'none' }, title: '백안 2경기 — 2다운 매치', rule: '상대를 먼저 두 번 다운시키면 승리 (KO도 승리)' },
   ] },
   mukhae: { floor: 8, opp: 'mukhae', title: '제2항해사 묵해 — 심해 극장', mode: 'single', rules: { ringOut: 'none' }, reward: 260000, fame: 20, lv: ['expert', 'expert'], blackout: 1, rule: 'KO 승리 · 링 밖 카운트 없음 · 극장의 불이 꺼질 때가 있다' },
   simyeonEx: { floor: 8, opp: 'simyeon', title: '부선장 심연 — 시범 경기', mode: 'single', rules: { ringOut: 'none' }, exhibition: { stopAt: .58, max: 95 }, reward: 0, fame: 0, lv: ['expert', 'expert'], rule: '짧은 시범 경기 · 결과는 기록에 남지 않는다' },
@@ -12754,6 +12789,7 @@ const PAINTERS = {
     neon(g, '만선관', 300, 52, '#ffcf8a', { scale: 2, align: 'c' }); drawText(g, '갑판 식당', 300, 86, { size: 11, align: 'c', color: T.trim });
     rect(g, '#05060f', 160, 232, 150, 70); rect(g, '#6a3a22', 162, 234, 146, 66); rect(g, '#8a5030', 162, 234, 146, 4); for (let i = 0; i < 5; i++) rect(g, ['#e6e9f2', '#ffd65a', '#c2333f'][i % 3], 172 + i * 26, 222, 14, 12);
     for (const x of [340, 420]) { rect(g, '#05060f', x - 1, 262, 60, 6); rect(g, '#e9ecf2', x, 262, 58, 4); rect(g, '#3a2418', x + 26, 266, 6, 34); }
+    for (const sx of [330, 400, 452]) { rect(g, '#05060f', sx - 12, 280, 24, 5); rect(g, '#8a5030', sx - 11, 281, 22, 3); rect(g, '#3a2418', sx - 9, 285, 3, 15); rect(g, '#3a2418', sx + 6, 285, 3, 15); }   // stools for the crew at the tables
     portholes(g, [380, 452], 120, T);
     // the old photo of the six boatswains: one of them half in shadow, a humpback on his shirt
     rect(g, '#05060f', 520, 112, 76, 56); rect(g, T.trim, 521, 113, 74, 54); rect(g, '#b8ae98', 524, 116, 68, 48);
@@ -12763,7 +12799,7 @@ const PAINTERS = {
     // the arcade: card suits, a marquee, four cabinets
     neon(g, '갑판 오락실', 830, 50, '#ff5fa2', { scale: 2, align: 'c' });
     for (const [x, k] of [[700, 'spade'], [780, 'heart'], [880, 'diamond'], [960, 'club']]) suit(g, k, x, 104, k === 'heart' || k === 'diamond' ? '#ff5f7a' : '#e6e9f2');
-    for (const [i, x] of [680, 760, 840, 920].entries()) { const c = ['#2d63b8', '#c2333f', '#35a07a', '#7c5ab8'][i]; rect(g, '#05060f', x - 18, 196, 36, 104); rect(g, c, x - 17, 197, 34, 102); rect(g, shade(c, -.4), x - 13, 206, 26, 22); rect(g, '#0a0a14', x - 11, 208, 22, 18); rect(g, shade(c, .3), x - 17, 197, 34, 4); rect(g, '#ffd65a', x - 6, 244, 4, 4); rect(g, '#ff5f7a', x + 2, 244, 4, 4); drawText(g, ['리듬', '타이밍', '기억', '점수'][i], x, 262, { size: 11, align: 'c', color: '#ffffff', outline: '#05060f' }); }
+    for (const [i, x] of [680, 760, 840, 920].entries()) { const c = ['#2d63b8', '#c2333f', '#35a07a', '#7c5ab8'][i]; rect(g, '#05060f', x - 18, 196, 36, 104); rect(g, c, x - 17, 197, 34, 102); rect(g, shade(c, -.4), x - 13, 206, 26, 22); rect(g, '#0a0a14', x - 11, 208, 22, 18); rect(g, shade(c, .3), x - 17, 197, 34, 4); rect(g, '#ffd65a', x - 6, 244, 4, 4); rect(g, '#ff5f7a', x + 2, 244, 4, 4); drawText(g, ['리듬', '타이밍', '슬롯', '하이로우'][i], x, 262, { size: 11, align: 'c', color: '#ffffff', outline: '#05060f' }); }
     // the prop shop
     neon(g, '닻과 의자', 1150, 52, '#ffb347', { scale: 1, align: 'c' }); drawText(g, '경기용 소품 상점', 1150, 72, { size: 11, align: 'c', color: T.trim });
     for (let i = 0; i < 3; i++) { const x = 1074 + i * 34; rect(g, '#2a1e14', x, 150, 2, 60); rect(g, '#b9c2dc', x - 8, 160 + i * 4, 18, 22); }
@@ -12899,7 +12935,7 @@ function cage(g, x, y, t, W) { drawCage(g, x, y, t, !(W && W.cageOpen)); }
 // ---- register the floors as places --------------------------------------------------------------------------------
 const OBJ = {
   1: [{ x: 235, w: 120, act: 'shipDesk', label: '승선 안내 데스크' }, { x: 470, w: 110, act: 'shipCrest', label: '선항 레슬링 문장' }, { x: 742, w: 100, act: 'shipRules', label: '선항 경기 규칙판' }, { x: 1045, w: 70, act: 'shipNotice', label: '정비 안내문' }],
-  2: [{ x: 234, w: 140, act: 'shipDiner', label: '만선관 — 갑판 식당' }, { x: 558, w: 74, act: 'crewPhoto', label: '오래된 단체 사진' }, { x: 680, w: 34, act: 'arcade', game: 'arcRhythm', label: '오락기: 파도 리듬' }, { x: 760, w: 34, act: 'arcade', game: 'arcTiming', label: '오락기: 고래 잡기' }, { x: 840, w: 34, act: 'arcade', game: 'arcMemory', label: '오락기: 깃발 신호' }, { x: 920, w: 34, act: 'arcade', game: 'arcScore', label: '오락기: 갑판 뱀' }, { x: 1160, w: 140, act: 'propShop', label: '닻과 의자 — 소품 상점' }],
+  2: [{ x: 234, w: 140, act: 'shipDiner', label: '만선관 — 갑판 식당' }, { x: 558, w: 74, act: 'crewPhoto', label: '오래된 단체 사진' }, { x: 680, w: 34, act: 'arcade', game: 'arcRhythm', label: '오락기: 파도 리듬' }, { x: 760, w: 34, act: 'arcade', game: 'arcTiming', label: '오락기: 고래 잡기' }, { x: 840, w: 34, act: 'casino', game: 'slot', label: '슬롯머신: 고래 잭팟' }, { x: 920, w: 34, act: 'casino', game: 'highlow', label: '카드 게임: 하이로우' }, { x: 1160, w: 140, act: 'propShop', label: '닻과 의자 — 소품 상점' }],
   3: [{ x: 265, w: 190, act: 'jellyTank', label: '해파리 수조' }],
   4: [{ x: 280, w: 280, act: 'cageRack', label: '철창 시설' }],
   5: [{ x: 385, w: 110, act: 'shipTrain', label: '고급 훈련장' }],
@@ -12955,7 +12991,7 @@ function oceanTalk(id, c, W) {
     case 'shipPurser': return [S(w === 1 ? '리바이어던에 오신 걸 환영합니다. 10층짜리 배지요. 이번 원정에서 손님께 열린 곳은 3층까지입니다.' : w === 2 ? '또 뵙는군요. 이번엔 7층까지 열렸습니다. 사장님은… 위에 계십니다. 제 입으로는 거기까지만.' : '철갑을 둘렀지만, 아래층 배관은 아직 공사 중입니다. 10층까지 열렸습니다. 부디 몸조심하시길.'),
       S('각 층의 필수 경기를 이기면 위층 계단이 열립니다. 지난 원정에서 이긴 층은 다시 이기실 필요 없습니다. 층 안내는 지도(M)를 보시면 됩니다.')];
     case 'shipCook': return [S(pick(['만선관에 어서 와! 바다 위에선 밥이 곧 체력이야. 선원들도 링에 오르기 전엔 다 여기 들르지.', '오늘 수프는 선장님 입맛대로 짜게 끓였어. 싱거운 건 육지에서나 먹으라고.', w >= 2 ? '해무 갑판장님이 요즘 여기서 밥을 드셔. 진 날엔 두 그릇 드시지.' : '네가 그 항구 챔피언이야? 배고프면 아무리 강해도 소용없어.'])), { act: () => W.openShipShop('diner') }];
-    case 'arcadeHost': { const B = (d.ow && d.ow.arcadeBest) || {}; return [S('갑판 오락실이에요. 돈은 걸지 않아요. 점수만큼 정해진 상품이 나가요. 기계마다 하루에 한 번씩.'), S(`최고 기록 — 리듬 ${B.arcRhythm || 0} · 고래 잡기 ${B.arcTiming || 0} · 깃발 신호 ${B.arcMemory || 0} · 갑판 뱀 ${B.arcScore || 0}. 선원들 최고 기록은 다 900 근처예요.`)]; }
+    case 'arcadeHost': { const B = (d.ow && d.ow.arcadeBest) || {}; return [S('갑판 오락실이에요. 왼쪽 둘은 실력 게임, 점수대로 정해진 상품이 기계마다 하루 한 번 나가요.'), S('오른쪽 둘은 판돈을 거는 테이블이에요. 슬롯은 J로 릴을 하나씩 멈추고, 하이로우는 다음 카드가 높을지 낮을지 맞히죠. 길게 하면 집이 조금 이겨요. 적당히!'), S(`실력 게임 최고 기록 — 리듬 ${B.arcRhythm || 0} · 고래 잡기 ${B.arcTiming || 0}.`)]; }
     case 'propDealer': return [S(w === 3 ? '네 얼굴은 이제 이 배에서 모르는 사람이 없지. 특별히 보여 주지. 비싸지만 확실한 놈들이야.' : '닻과 의자에 온 걸 환영해. 소품을 쓰는 경기에서만 꺼내 쓸 수 있어. 다음 그런 경기 때 네 코너에 놓여 있을 거다.'), { act: () => W.openShipShop('props') }];
     case 'cabinBoy': return [S(w === 3 ? '챔피언님! 선장님이랑 붙으신다면서요? 저… 저랑 한 판만 해 주실 수 있어요? 연습 삼아서요!' : '저, 견습 선원 물결이에요. 챔피언 경기 몰래 봤어요. 친선 경기 한 번만 해 주시면 안 돼요?'),
       { choice: [{ label: '친선 경기를 해 준다', act: () => W.shipFriendly('owsailor', '견습 선원과의 친선 경기') }, { label: '다음에', go: [S('넵! 다음에 꼭이요!')] }] }];
@@ -13842,7 +13878,7 @@ class MatchScene {
     m.on('chairParry', e => { fx.word('의자를 쳐냈다!', e.v.x, e.v.y - 104, '#9fd6ff', 2); cheer(1); });
     m.on('chairSlam', e => { fx.word(e.k >= 2 ? '의자 위로! 피해 2배' : `의자 위로! 피해 ×${e.k}`, e.x, e.y - 70, '#ffd65a', 3); this.game.screen.shake(1); this.game.screen.flash(1, .85, .5, .25); A.sfx('slam', { p: 2 }); cheer(1.6); hud.push('의자 위로 내리꽂았다!', { col: '#ffd65a', sub: '의자가 부서지며 기술 피해 ' + (e.k >= 2 ? '2배' : '×' + e.k), y: 90, life: 1.6 }); });
     m.on('chairBreak', e => { A.sfx('punch3'); if (e.why !== 'slam') fx.word('의자가 부서졌다!', e.x, e.y - 26, '#ffb347', 2); fx.dust(e.x, e.y, .8); fx.spark(e.x, e.y, 1.2, '#9aa4c0'); cheer(.8); });
-    m.on('propPick', e => { A.sfx('grip'); if (isH(e.f)) hud.toast(`의자를 들었다! [${K('atk')}] 체어샷 · [${K('grab')}] 던지기`, '#ffd65a'); else { fx.word('의자!', e.f.x, e.f.y - 100, '#ffb347', 1); if (this.human) hud.toast('상대가 의자를 들었다! 막거나, 피하거나, 뺏어라', '#ff8a8a'); } });
+    m.on('propPick', e => { A.sfx('grip'); const PK = propKind(e.f.prop || e.p); if (isH(e.f)) hud.toast(`${PK.name}을(를) 들었다! [${K('atk')}] ${PK.shot} · [${K('grab')}] 던지기`, '#ffd65a'); else { fx.word('의자!', e.f.x, e.f.y - 100, '#ffb347', 1); if (this.human) hud.toast('상대가 의자를 들었다! 막거나, 피하거나, 뺏어라', '#ff8a8a'); } });
     m.on('propCatch', e => { A.sfx('grip'); fx.word('받았다!', e.f.x, e.f.y - 104, '#6be38a', 2); cheer(1.1); });
     m.on('propSteal', e => { A.sfx('slap'); fx.word('뺏었다!', e.f.x, e.f.y - 104, '#ff8fc4', 2); cheer(.8); });
     m.on('propSnatch', e => { A.sfx('counter'); fx.word('받아쳤다!', e.f.x, e.f.y - 108, '#ff5fa2', 3); m.slowmo(.5, .25); cheer(1.2); });
@@ -13939,6 +13975,11 @@ class MatchScene {
   }
   onMatchEnd(r) {
     this.endT = 0;
+    if (r.interrupted || r.exhibition) {   // no winner, no loser: not a draw either
+      this.hud.push(r.interrupted ? '경기 중단!' : '시범 경기 종료', { col: r.interrupted ? '#ff8a8a' : '#c9d4e6', sub: r.interrupted ? '선항 레슬링 난입 — 기록에 남지 않는다' : '기록에 남지 않는다', y: 120, life: 3, scale: 3 });
+      this.ar.setScreen(r.interrupted ? '경기 중단' : '시범 경기', r.interrupted ? 'OCEAN WRESTLING' : '', '#ff8a8a', true);
+      return;
+    }
     const h = this.human, win = h && r.winner && r.team === h.team;
     const A = this.game.audio;
     setTimeout(() => A.jingle(r.draw ? 'lose' : !h ? 'win' : win ? 'win' : 'lose'), 900);
@@ -14941,6 +14982,7 @@ function invasionCine(W, onFight) {
     { fx: { scars: 1 } }, { shake: 1.2 }, { sfx: 'wave', with: 1 }, { flash: [.6, .7, 1, .35], with: 1 },
     { title: 'THE FIRST WAVE', sub: '첫 번째 침공 — 리바이어던', dur: 3.2 },
     { caption: '부두에 닿은 거대한 배가 일으킨 파도가 가게 앞과 부두를 휩쓸었다.', dur: 3.2 },
+    { cam: 1900, dur: 1.2 }, { sfx: 'ko' }, { shake: 1.4, with: 1 }, { caption: '…그리고 등대 돔의 지붕이 무너져 내렸다. 챔피언의 무대가.', dur: 3.4 },
     { caption: '화면 밖까지 이어지는 선체. 열 층 높이의 객실. 흰 고래의 깃발.', dur: 3 },
     { at: 'arena', x: 700 }, { dark: 1 }, { wait: .9 },
     { caption: '…경기장의 불이 꺼졌다.', dur: 2 },
@@ -15034,6 +15076,7 @@ function departureCine(W) {
     { sfx: 'horn' }, { wait: 1 }, { fx: { shipGo: { dur: 7, look: 1 } } }, { sfx: 'horn' }, { sfx: 'wave', with: 1 },
     { wait: 3.4 },
     { title: 'FIRST INVASION CLEARED', sub: '선항 레슬링의 첫 번째 침공을 물리쳤다.', dur: 3.6 },
+    { caption: '등대 돔은 아직 무너진 채다. 타이틀전은 당분간 지하 격투장에서 열린다.', dur: 3.2 },
     { act: () => { oceanStep(d, 'departure1'); d.fame += 10; W.toast('항구를 지켰다! 명성 +10', '#ffd65a'); c.save(); } },
     { fx: { shipGone: 1 } },
     { caption: '체육관은 임시로 손을 봤지만, 부두와 가게 앞의 상처는 아직 그대로다.', dur: 3.4 },
@@ -15165,7 +15208,7 @@ function heugikStory(W) {
   ];
 }
 // between 백안's two matches: a breath, the bandages if you have them, and the downs match
-const BAEGAN_BREAK = () => [{ who: 'baegan', text: '열쇠는 네 손에 있군. 하지만 아직 절반이다.' }, { who: 'baegan', text: '숨을 골라라. 다음은 다운 매치다. 먼저 세 번 눕히는 쪽이 이긴다.' }];
+const BAEGAN_BREAK = () => [{ who: 'baegan', text: '열쇠는 네 손에 있군. 하지만 아직 절반이다.' }, { who: 'baegan', text: '숨을 골라라. 다음은 다운 매치다. 먼저 두 번 눕히는 쪽이 이긴다.' }];
 // 백안 beaten twice: the cage is opened with the key you took; then the ship heaves, alarms, a cartoon blast — on the
 // pier, the boss beside you, the LEVIATHAN limps away: SECOND INVASION CLEARED
 function rescueCine(W) {
@@ -15449,7 +15492,7 @@ function fatesCine(W) {
     { caption: '고동 — 선장의 자리에서 물러나, 자신의 지난 항해를 돌아보기로 했다.', dur: 3.4 },
     { say: [{ who: 'beggar', text: '자네, 우리 도장에 언제든 오게. 이제는 제대로 가르칠 수 있을 것 같으니.' }] },
     { act: () => { oceanStep(d, 'rebuild'); harborBegin(d); c.save(); } },
-    { caption: '그날 오후, 무너진 옛 부두 앞에 표지판 하나가 세워졌다.', dur: 3.2 },
+    { caption: '그날 오후, 무너진 옛 부두 앞에 표지판 하나가 세워졌다. 등대 돔에도 새 지붕이 올라갔다.', dur: 3.2 },
     { act: () => W.toast('부두 표지판 — 항구 재건 (등대 돔 오른쪽 끝) · 선항 선수들과 친선 경기도 할 수 있다', '#49d6ff') },
     { cam: null }, { music: 'street' }, { bars: 0 },
   ];
@@ -15458,6 +15501,139 @@ const CHARS = { haemu: '해무', heungnin: '흑린', jeokgap: '적갑', cheongch
 const w3Ocean = oceanOf;
 
 return { cabinCine, pastCine, finalWaveCine, simyeonLeaves, simyeonDownCine, godongTalk, godongDownCine, escapeCine, sinkingSteps, sinkingCine, fatesCine, MUKHAE_GATE, MUKHAE_TALK, SIMYEON_EX_TALK, SIMYEON_TALK, SIMYEON_GATE, GODONG_TALK, w3Ocean };
+})();
+// ---- world/casino.js
+__m["world/casino.js"] = (function () {
+// 갑판 오락실's two tables: a slot machine (three reels of sea creatures, stopped one by one with J) and high-low (a card,
+// higher or lower, the payout set by the odds, cash out whenever). Both take a stake and lose a little on average.const { fmtMoney, clamp, RNG } = __m["core/util.js"];const { drawText } = __m["render/pixelfont.js"];const { rect, ellipse, poly } = __m["render/painter.js"];const { panel, fade, prompt } = __m["render/ui.js"];const { drawEmblem } = __m["render/shipArt.js"];const { UI } = __m["render/palette.js"];
+const BETS = [1000, 5000, 20000];
+// the reel strip: rarer creatures pay more (three of a kind ×pay, any two ×PAIR)
+const SYMBOLS = [
+  { id: 'crest', name: '선항 문장', pay: 25, col: '#ffd65a', n: 1 },
+  { id: 'whale', name: '흰긴수염고래', pay: 12, col: '#9fd6ff', n: 1 },
+  { id: 'shark', name: '백상아리', pay: 8, col: '#e6e9f2', n: 2 },
+  { id: 'squid', name: '대왕오징어', pay: 5, col: '#ff4a5a', n: 2 },
+  { id: 'jelly', name: '해파리', pay: 4, col: '#c9b6ff', n: 3 },
+  { id: 'crab', name: '왕게', pay: 3, col: '#ff8a5a', n: 3 },
+];
+const PAIR = 1.3;
+const STRIP = SYMBOLS.flatMap((s, i) => Array(s.n).fill(i));
+// what three reels pay for a stake
+function slotPay(r, bet) { const [a, b, c] = r; if (a === b && b === c) return bet * SYMBOLS[a].pay; if (a === b || b === c || a === c) return Math.round(bet * PAIR); return 0; }
+// high-low: the multiplier for a guess (the house keeps 8%); 0 when it cannot win
+function hiloMult(card, up) { const p = up ? (13 - card) / 13 : (card - 1) / 13; return p > 0 ? Math.floor(.92 / p * 10) / 10 : 0; }
+const CARD = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+
+class Casino {
+  constructor(W, kind) {
+    this.W = W; this.game = W.game; this.c = W.c; this.kind = kind; this.t = 0; this.phase = 'bet'; this.bi = 0; this.msg = ''; this.rng = new RNG(Date.now() & 0xffffff);
+    this.reels = [0, 1, 2].map(i => ({ pos: this.rng.next() * STRIP.length, v: 0, stopped: true, sym: STRIP[(i * 4) % STRIP.length] }));
+  }
+  get bet() { return BETS[this.bi]; }
+  close() { this.W.closeTop(); }
+  update(dt) {
+    this.t += dt;
+    const inp = this.game.input, A = this.game.audio, c = this.c;
+    const go = inp.pressed('atk') || inp.menuPressed('confirm');
+    if (this.phase === 'bet') {
+      if (inp.pressed('left')) { this.bi = (this.bi + BETS.length - 1) % BETS.length; A.sfx('ui'); }
+      if (inp.pressed('right')) { this.bi = (this.bi + 1) % BETS.length; A.sfx('ui'); }
+      if (inp.menuPressed('cancel')) { A.sfx('back'); this.close(); return; }
+      if (go) {
+        if (!c.pay(this.bet)) { A.sfx('deny'); this.msg = '돈이 모자란다'; return; }
+        A.sfx('coin'); this.msg = ''; this.stake = this.bet;
+        if (this.kind === 'slot') { this.phase = 'spin'; this.next = 0; for (const R of this.reels) { R.stopped = false; R.v = 14 + this.rng.next() * 3; } }
+        else { this.phase = 'guess'; this.card = 1 + Math.floor(this.rng.next() * 13); this.pot = this.stake; this.round = 0; }
+      }
+      return;
+    }
+    if (this.kind === 'slot') return this.slotTick(dt, go);
+    return this.hiloTick(dt, inp);
+  }
+  slotTick(dt, go) {
+    const A = this.game.audio;
+    for (const R of this.reels) {
+      if (R.stopped) continue;
+      R.pos = (R.pos + R.v * dt) % STRIP.length;
+      if (R.stopAt != null) { R.v = Math.max(3, R.v - dt * 40); const d = (R.stopAt - R.pos + STRIP.length) % STRIP.length; if (d < .15 || R.v <= 3 && d < .5) { R.pos = R.stopAt; R.stopped = true; R.sym = STRIP[Math.round(R.pos) % STRIP.length]; A.sfx('tick'); } }
+    }
+    if (this.phase === 'spin' && go && this.next < 3) {   // stop the next reel: where it is now, give or take a square
+      const R = this.reels[this.next++];
+      R.stopAt = (Math.floor(R.pos) + 1 + Math.floor(this.rng.next() * 2)) % STRIP.length;
+      A.sfx('ui');
+    }
+    if (this.phase === 'spin' && this.reels.every(R => R.stopped)) {
+      const r = this.reels.map(R => R.sym), win = slotPay(r, this.stake);
+      this.phase = 'done'; this.t = 0;
+      if (win) { this.c.earn(win); A.sfx(win >= this.stake * 5 ? 'good' : 'coin'); }
+      else A.sfx('miss');
+      this.msg = win ? (r[0] === r[1] && r[1] === r[2] ? `${SYMBOLS[r[0]].name} 셋! ${fmtMoney(win)}` : `둘이 같다 — ${fmtMoney(win)}`) : '꽝';
+      this.c.save();
+    }
+    if (this.phase === 'done' && this.t > .4 && go) this.phase = 'bet';
+  }
+  hiloTick(dt, inp) {
+    const A = this.game.audio;
+    if (this.phase === 'guess') {
+      const up = inp.pressed('up') ? 1 : inp.pressed('down') ? 0 : -1;
+      if (up >= 0) {
+        const k = hiloMult(this.card, !!up);
+        if (!k) { A.sfx('deny'); return; }
+        const nx = 1 + Math.floor(this.rng.next() * 13), ok = up ? nx > this.card : nx < this.card;
+        this.prev = this.card; this.card = nx;
+        if (ok) { this.pot = Math.round(this.pot * k); this.round++; A.sfx('good'); this.msg = `맞혔다! ×${k}`; if (this.round >= 5) this.cashOut(); }
+        else { A.sfx('miss'); this.msg = `${CARD[nx]} — 틀렸다. 판돈을 잃었다`; this.phase = 'done'; this.t = 0; this.c.save(); }
+      } else if (this.round > 0 && inp.menuPressed('confirm')) this.cashOut();
+      else if (inp.menuPressed('cancel')) { if (this.round > 0) this.cashOut(); else { this.c.earn(this.stake); this.phase = 'bet'; } }
+      return;
+    }
+    if (this.phase === 'done' && this.t > .4 && (inp.pressed('atk') || inp.menuPressed('confirm'))) this.phase = 'bet';
+  }
+  cashOut() { this.c.earn(this.pot); this.msg = `정산 ${fmtMoney(this.pot)}`; this.phase = 'done'; this.t = 0; this.game.audio.sfx('coin'); this.c.save(); }
+  draw(u) {
+    fade(u, .5);
+    const slot = this.kind === 'slot';
+    panel(u, 120, 40, 400, 250, { accent: slot ? '#ffd65a' : '#ff5fa2', alpha: .95 });
+    drawText(u, slot ? '슬롯머신 — 고래 잭팟' : '하이로우 — 갑판 카드', 320, 48, { align: 'c', color: slot ? '#ffd65a' : '#ff8fc4', bold: true });
+    if (slot) this.drawSlot(u); else this.drawHilo(u);
+    if (this.msg) drawText(u, this.msg, 320, 212, { align: 'c', color: this.msg === '꽝' || this.msg.includes('틀렸') || this.msg.includes('모자') ? '#ff8a8a' : '#6be38a', bold: true });
+    drawText(u, `소지금 ${this.c.money()}`, 320, 230, { size: 11, align: 'c', color: UI.money });
+    if (this.phase === 'bet') { drawText(u, `판돈: ◀ ${fmtMoney(this.bet)} ▶`, 320, 248, { align: 'c', color: '#ffffff' }); prompt(u, ['J'], '시작', 280, 268, {}); prompt(u, ['Esc'], '나가기', 360, 268, {}); }
+    else if (this.phase === 'done') prompt(u, ['J'], '한 판 더', 320, 268, { align: 'c' });
+  }
+  drawSlot(u) {
+    drawText(u, `셋이 같으면 배당 · 아무 둘이 같으면 ×${PAIR}`, 320, 64, { size: 11, align: 'c', color: UI.dim });
+    for (let i = 0; i < 3; i++) {
+      const R = this.reels[i], x = 196 + i * 124, y = 82;
+      rect(u, '#05060f', x - 2, y - 2, 104, 104); rect(u, '#f2efe4', x, y, 100, 100);
+      u.save(); u.beginPath(); u.rect(x, y, 100, 100); u.clip();
+      const f = R.pos % 1, base = Math.floor(R.pos);
+      for (let k = -1; k <= 1; k++) { const s = SYMBOLS[STRIP[((base + k) % STRIP.length + STRIP.length) % STRIP.length]], cy = y + 50 + (k - f) * 64; drawEmblem(u, s.id, x + 50, cy, 62, s.col, { dark: '#3a3a52' }); }
+      u.restore();
+      rect(u, '#ff5fa2', x, y + 49, 4, 2); rect(u, '#ff5fa2', x + 96, y + 49, 4, 2);
+      if (this.phase === 'spin' && i === this.next) drawText(u, '▼', x + 50, y - 14, { size: 11, align: 'c', color: '#ffd65a' });
+    }
+    if (this.phase === 'spin') drawText(u, 'J: 다음 릴 멈추기', 320, 212, { align: 'c', color: '#ffd65a', bold: true });
+    drawText(u, SYMBOLS.map(s => `${s.name.slice(0, 3)} ×${s.pay}`).join(' · '), 320, 192, { size: 11, align: 'c', color: UI.faint });
+  }
+  drawHilo(u) {
+    drawText(u, '다음 카드가 높을까, 낮을까? 같으면 진다. 배당은 확률대로.', 320, 64, { size: 11, align: 'c', color: UI.dim });
+    const card = (x, n, dim) => { rect(u, '#05060f', x - 2, 82, 64, 92); rect(u, dim ? '#c8c4b8' : '#f6f2e6', x, 84, 60, 88); drawText(u, CARD[n], x + 30, 112, { scale: 2, align: 'c', color: n % 2 ? '#c2333f' : '#141a36', bold: true }); ellipse(u, n % 2 ? '#c2333f' : '#141a36', x + 30, 154, 5, 5); poly(u, n % 2 ? '#c2333f' : '#141a36', [[x + 24, 156], [x + 36, 156], [x + 30, 164]]); };
+    if (this.phase === 'bet') { drawText(u, '판돈을 고르고 J', 320, 120, { align: 'c', color: '#ffffff' }); return; }
+    if (this.prev) card(200, this.prev, true);
+    card(290, this.card, false);
+    if (this.phase === 'guess') {
+      const hu = hiloMult(this.card, true), hd = hiloMult(this.card, false);
+      drawText(u, hu ? `↑ 높다 ×${hu}` : '↑ (불가)', 410, 100, { color: hu ? '#ffffff' : UI.faint });
+      drawText(u, hd ? `↓ 낮다 ×${hd}` : '↓ (불가)', 410, 124, { color: hd ? '#ffffff' : UI.faint });
+      drawText(u, `현재 ${fmtMoney(this.pot)} · ${this.round}/5`, 410, 150, { size: 11, color: '#ffd65a' });
+      if (this.round > 0) drawText(u, 'Enter: 정산', 410, 166, { size: 11, color: '#6be38a' });
+    }
+  }
+}
+const casinoClamp = clamp;
+
+return { slotPay, hiloMult, Casino, BETS, SYMBOLS, PAIR, STRIP, casinoClamp };
 })();
 // ---- world/Training.js
 __m["world/Training.js"] = (function () {
@@ -17335,10 +17511,12 @@ const { Cutscene } = __m["world/Cutscene.js"];
 const { ceremonyCine, warningCine, invasionCine, specialTalk, afterSpecialCine, boardCine, haemuGate, haemuTalk, haemuDownCine, departureCine } = __m["world/wave1.js"];
 const { proposalCine, secondWaveCine, letterSteps, cageCine, GATE_LINES, SWAEPA_TALK, BAEGAN_TALK, AFTER_LINES, vipTalkCine, heugikStory, BAEGAN_BREAK, rescueCine, retreatTwoCine, welcomeCine } = __m["world/wave2.js"];
 const { cabinCine, pastCine, finalWaveCine, MUKHAE_GATE, MUKHAE_TALK, SIMYEON_EX_TALK, simyeonLeaves, SIMYEON_TALK, SIMYEON_GATE, simyeonDownCine, godongTalk, GODONG_TALK, godongDownCine, escapeCine, sinkingCine, fatesCine } = __m["world/wave3.js"];
+const { domeWrecked } = __m["world/ocean.js"];
 const { OCEAN, FLOOR_PLAN, oceanState, waveOf, stateAtLeast, oceanDue, oceanStep, oceanSpecial, oceanWin, oceanOf, floorOpen, floorDone, maxFloor, nextNeed, hasTicket, canBoard, ticketPrice, giveTicket, chainOf, chainWin, chainReset, cleared, bossMissing } = __m["world/ocean.js"];
 const { FLOORS, SHIP_MATCH, matchStep, shipLoc, floorOfLoc, ESCAPE_X, SHIP_FREE, SHIP_DINER, SHIP_VIP, SHIP_PROPS, PROP_NAMES, tauntDue, tauntMark, shipFloorName } = __m["world/leviathan.js"];
 const { SHIP_GANGWAY } = __m["world/shipView.js"];
 const { LOOKS } = __m["data/looks.js"];
+const { Casino } = __m["world/casino.js"];
 const { hasThrow, isThrow } = __m["combat/MatchManager.js"];
 const { beggarState, beggarTalk, thanksSteps, lessonReady } = __m["world/beggar.js"];
 const { Dialogue } = __m["world/Dialogue.js"];
@@ -17387,11 +17565,11 @@ class WorldScene {
   }
   goDoor(d) {
     const A = this.game.audio;
-    const d0 = this.c.d; if (d.lock && !this.unlocked(d.lock)) { A.sfx('deny'); this.toast(this.shipLockText(d.lock) || { rivalgym: '문이 잠겨 있다. "명성 40 이상만 도장 깨기 접수"', dome: '"챔피언십 관계자 외 출입 금지"', basement: '"관계자 외 출입 금지" …문 아래에서 함성이 새어 나온다.', gymOpen: '로비 난투로 훈련장 문짝이 떨어져 나갔다. 김 반장에게 정리를 부탁하자.', hideout: '어둡고 좁은 골목. 쓰레기 더미 너머가 보이지 않는다. 골목 앞 영감이 여기 산다던데…' }[d.lock] || '잠겨 있다', '#ff8a8a'); return; }
+    const d0 = this.c.d; if (d.lock && !this.unlocked(d.lock)) { A.sfx('deny'); this.toast(this.shipLockText(d.lock) || { rivalgym: '문이 잠겨 있다. "명성 40 이상만 도장 깨기 접수"', dome: domeWrecked(d0) ? '등대 돔은 리바이어던이 일으킨 파도에 부서졌다. 타이틀전은 지하 격투장에서 열린다.' : '"챔피언십 관계자 외 출입 금지"', basement: '"관계자 외 출입 금지" …문 아래에서 함성이 새어 나온다.', gymOpen: '로비 난투로 훈련장 문짝이 떨어져 나갔다. 김 반장에게 정리를 부탁하자.', hideout: '어둡고 좁은 골목. 쓰레기 더미 너머가 보이지 않는다. 골목 앞 영감이 여기 산다던데…' }[d.lock] || '잠겨 있다', '#ff8a8a'); return; }
     A.sfx('door');
     this.fadeT = this.fadeDur = .45; this.fadeTo = () => { this.enter(d.to, d.at); };
   }
-  unlocked(k) { const d = this.c.d; if (k === 'board') return canBoard(d); if (k === 'shipOff' || k === 'shipDown') return oceanState(d) !== 'ESCAPE_SEQUENCE'; if (/^ship\d+$/.test(k)) return floorOpen(d, +k.slice(4)) && oceanState(d) !== 'ESCAPE_SEQUENCE'; if (k === 'rivalgym') return d.fame >= 40 || d.flags.champion; if (k === 'dome') return (d.contract && d.contract.title) || d.flags.champion; if (k === 'basement') return !!(d.revenge && d.revenge.invited) || !!d.flags.basementKnown; if (k === 'hideout') return !!d.flags.hideout; if (k === 'gymOpen') return !(d.br && d.br.lobby === 'damaged'); return true; }
+  unlocked(k) { const d = this.c.d; if (k === 'board') return canBoard(d); if (k === 'shipOff' || k === 'shipDown') return oceanState(d) !== 'ESCAPE_SEQUENCE'; if (/^ship\d+$/.test(k)) return floorOpen(d, +k.slice(4)) && oceanState(d) !== 'ESCAPE_SEQUENCE'; if (k === 'rivalgym') return d.fame >= 40 || d.flags.champion; if (k === 'dome') return !domeWrecked(d) && ((d.contract && d.contract.title) || d.flags.champion); if (k === 'basement') return !!(d.revenge && d.revenge.invited) || !!d.flags.basementKnown || domeWrecked(d); if (k === 'hideout') return !!d.flags.hideout; if (k === 'gymOpen') return !(d.br && d.br.lobby === 'damaged'); return true; }
   // A choice can open the next conversation (시너지, 훈련기구, 커리어 마무리…): the one that asked closes right after,
   // so it only clears the slot while it is still its own, and a conversation over before it starts never takes it.
   say(steps, o = {}) {
@@ -18290,6 +18468,7 @@ class WorldScene {
       case 'vipBar': this.openShipShop('vip'); return true;
       case 'propShop': this.openShipShop('props'); return true;
       case 'arcade': this.open(new Training(this, o.game, 2000)); return true;
+      case 'casino': this.open(new Casino(this, o.game)); return true;
       case 'shipTrain': this.shipTraining(); return true;
       case 'crewPhoto': this.say([N('오래된 단체 사진', '"육대 갑판장". 선항 레슬링의 여섯 갑판장이 갑판 위에서 팔짱을 끼고 있다.'), N('오래된 단체 사진', '맨 끝 한 사람은 그늘에 가려 얼굴이 잘 보이지 않는다. 셔츠에 혹등고래 무늬… 어디선가 본 듯한 어깨다.')]); return true;
       case 'jellyTank': this.say([N('해파리 수조', '푸르게 빛나는 해파리들이 천천히 떠다닌다. 안개 기계가 바닥을 따라 연기를 뿜는다. 해무의 무대 장치다.')]); return true;
