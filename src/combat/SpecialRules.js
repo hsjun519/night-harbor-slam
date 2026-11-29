@@ -33,7 +33,7 @@ export class SpecialRules {
     if (this.type === 'ladder') {
       // folded and lying in the middle of the ring: somebody has to stand it up
       this.ladder = { x: ar.mid, state: 'folded', k: 0, t: 0, by: null, dir: 1, foldCd: 0 };
-      this.prize = { x: ar.mid, y: ar.matY - B.ladderPrizeY, hits: 0, need: B.ladderHits, sway: 0, taken: null };
+      this.prize = { x: ar.mid, y: ar.matY - B.ladderPrizeY, hits: 0, need: B.ladderHits, sway: 0, taken: null, kind: cfg.prize || 'case', name: cfg.prize === 'key' ? '열쇠' : '가방' };
     }
     if (this.type === 'cage') { ar.cageH = B.cageH; m.on('ropeBody', e => this.wallHit(e.f, 3, 8, 'cageHit')); }
     if (this.type === 'cell') m.on('wall', e => this.wallHit(e.f, 4, 10, 'cellHit'));

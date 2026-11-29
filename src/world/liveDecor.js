@@ -2,11 +2,12 @@
 // applied): in the lobby the champion's poster with the belt holder's face, the top of the ranking, the belts and
 // cases you won in the trophy case, and a banner for whatever the gym is talking about today.
 import { CHARACTERS } from '../data/characters.js';
-import { rect, bands, trophy, poly, glow } from '../render/painter.js';
+import { rect, bands, trophy, poly, glow, line } from '../render/painter.js';
 import { drawText } from '../render/pixelfont.js';
 import { drawPortrait } from '../render/head.js';
 import { shade } from '../render/palette.js';
-import { OW } from './CareerManager.js';
+import { officeWrecked, lobbyBroken } from './ocean.js';
+import { drawShipBack, drawShipFront, drawScars } from './shipView.js';
 import { HARBOR, pierStage, harborRatio, worldReady } from './harbor.js';
 
 // the street: once 선항 레슬링 hit the port, the dome door is taped off and its sign hangs broken; past the dome,
@@ -23,16 +24,12 @@ export function streetLive(g, c, cam, W) {
     rect(g, '#0a0a12', x + 18, y + 30, 6, 4);
   }
   if (cfx.flyer) { const x = 306 + ox, y = 202; rect(g, '#05060f', x - 1, y - 1, 18, 24); rect(g, '#f2efe4', x, y, 16, 22); rect(g, '#c2333f', x + 2, y + 2, 12, 3); for (let i = 0; i < 4; i++) rect(g, '#5a5a6a', x + 2, y + 8 + i * 3, 12, 1); }
-  if (d.ow && OW.damaged.includes(d.ow.state)) {
-    const x = 2140 + ox;
-    if (x > -200 && x < 900) {
-      for (let i = 0; i < 3; i++) { rect(g, '#ffd65a', x - 14, 214 + i * 26, 70, 4); for (let k = 0; k < 70; k += 10) rect(g, '#1a1a1a', x - 14 + k, 214 + i * 26, 5, 4); }
-      rect(g, '#120c1e', x - 18, 168, 76, 16); rect(g, '#c2333f', x - 17, 169, 74, 14); drawText(g, d.ow.state === 'REBUILD' ? '재건 공사 중' : '수리 중', x + 20, 170, { size: 11, align: 'c', color: '#ffffff' });
-      for (const [dx, w, h] of [[-60, 18, 8], [-38, 10, 6], [70, 22, 9], [96, 12, 5]]) { rect(g, '#120c1e', x + dx - 1, 300 - h - 1, w + 2, h + 1); rect(g, '#6a6a7a', x + dx, 300 - h, w, h); }
-    }
-  }
+  drawScars(g, c, cam);   // what the first invasion left on the street
   if (PIER.x0 + ox < 680) pier(g, d, ox, cam, W);
+  drawShipFront(g, c, cam, W);   // the LEVIATHAN's gangway and its lights on the water
 }
+// behind the street's buildings: the LEVIATHAN when it is at the pier (or a shape on the sea on the day of the omens)
+export function streetBack(g, c, cam, W) { drawShipBack(g, c, cam, W); }
 // ---- the pier ----
 export const PIER = { x0: 2286, x1: 2780, deck: 300, dh: 22, gap: [2400, 2520], mid: [2520, 2640], far: 2640 };
 // a plank at x: 0 missing, 1 old, 2 new
@@ -153,12 +150,7 @@ function ship(g, ox, go, t) {
   else for (let i = 0; i < 5; i++) { const s = (go * .8 + i * .2) % 1; rect(g, '#c9ccd8', x0 + 226 - Math.round(s * 30), y0 - 148 - Math.round(s * 40), 4 + Math.round(s * 6), 4); }
 }
 // the basement on a title night: a banner over the cage
-export function basementLive(g, c, cam) {
-  const d = c.d, ox = -Math.round(cam);
-  if (!(d.ow && OW.damaged.includes(d.ow.state))) return;
-  const x = 440 + ox;
-  rect(g, '#120c1e', x - 1, 98, 202, 18); rect(g, '#5a1a1a', x, 99, 200, 16); drawText(g, '지하 챔피언십', x + 100, 101, { size: 11, align: 'c', color: '#ffd65a' });
-}
+export function basementLive(g, c, cam) { void g; void c; void cam; }
 function face(g, look, x, y, size, col, expr = 'neutral') {
   rect(g, '#120c1e', x - 1, y - 1, size + 2, size + 2);
   bands(g, x, y, size, size, [shade(col, -.35), shade(col, -.5), shade(col, -.6)]);
@@ -220,6 +212,23 @@ export function lobbyLive(g, c, cam) {
     const gx = 564 + ox;
     for (let i = 0; i < 3; i++) { rect(g, '#ffd65a', gx - 6, 218 + i * 26, 48, 4); for (let k = 0; k < 48; k += 8) rect(g, '#1a1a1a', gx - 6 + k, 218 + i * 26, 4, 4); }
     rect(g, '#120c1e', gx - 8, 182, 52, 14); rect(g, '#c2333f', gx - 7, 183, 50, 12); drawText(g, '보수 중', gx + 18, 183, { size: 11, align: 'c', color: '#ffffff' });
+  }
+  // 선항 레슬링's second wave: the office door off its hinges, a chair in pieces, papers everywhere
+  if (officeWrecked(d)) {
+    const x = 320 + ox;
+    rect(g, '#05060f', x - 2, 194, 40, 108); rect(g, '#0a0810', x, 196, 34, 104);
+    poly(g, '#05060f', [[x + 30, 198], [x + 58, 214], [x + 50, 302], [x + 22, 296]]); poly(g, '#6a3a2a', [[x + 31, 200], [x + 56, 215], [x + 49, 300], [x + 23, 295]]);
+    for (const [dx, dy, w] of [[-30, 296, 10], [-14, 298, 8], [44, 297, 12], [70, 299, 9], [-46, 294, 7]]) { rect(g, '#f2efe4', x + dx, dy, w, 3); rect(g, '#c9c4b0', x + dx + 1, dy + 1, w - 2, 1); }
+    for (const [dx, w, h] of [[-58, 16, 7], [-70, 6, 14], [88, 20, 6]]) { rect(g, '#120c1e', x + dx - 1, 300 - h - 1, w + 2, h + 1); rect(g, '#5a3a2a', x + dx, 300 - h, w, h); }
+    for (let i = 0; i < 2; i++) { const y = 226 + i * 30; poly(g, '#ffd65a', [[x - 6, y], [x + 40, y + 16], [x + 40, y + 20], [x - 6, y + 4]]); }
+  }
+  // the final wave: the front door smashed in, glass on the tiles
+  if (lobbyBroken(d)) {
+    const x = 64 + ox;
+    rect(g, '#05060f', x - 2, 194, 38, 108); rect(g, '#0a0c18', x, 196, 34, 104);
+    poly(g, '#05060f', [[x - 30, 300], [x - 4, 260], [x + 8, 262], [x - 14, 302]]); poly(g, '#3a4a6a', [[x - 28, 299], [x - 4, 262], [x + 6, 263], [x - 15, 300]]);
+    for (let i = 0; i < 9; i++) rect(g, i % 2 ? '#bfefff' : '#9fd6ff', x + 40 + i * 9, 296 + (i % 3), 3 + (i % 2), 2);
+    line(g, '#9fd6ff', x + 6, 204, x + 26, 250); line(g, '#9fd6ff', x + 26, 210, x + 10, 236);
   }
   // an event day: a big banner over the hall (Money in the Bank, the rumble, the tag tournament)
   const E = eventToday(d);

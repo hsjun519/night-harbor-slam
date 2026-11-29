@@ -11,6 +11,8 @@ import { BEGGAR, beggarState } from '../src/world/beggar.js';
 import { ENDING_CINES, newWaveCine, worldCallCine, stayCine } from '../src/world/endingStory.js';
 import { LOCATIONS } from '../src/world/locations.js';
 import { plankAt, PIER } from '../src/world/liveDecor.js';
+import { oceanWin, oceanStep } from '../src/world/ocean.js';
+import { harborBegin } from '../src/world/harbor.js';
 
 let fails = 0;
 const check = (ok, what, extra = '') => { if (ok) console.log('ok  ', what); else { fails++; console.log('FAIL', what, extra); } };
@@ -22,11 +24,12 @@ const res = (won, o = {}) => ({ human: { dmgTaken: 10, finishersTaken: 0, ko: fa
 {
   const c = fresh(1), d = c.d;
   check(!d.harbor && !signReport(d), 'no sign before 선항 레슬링 is beaten');
-  d.flags.champion = true; c.owBegin(); d.ow.state = 'CAPTAIN';
-  c.owAfterMatch('invasion3', false);
+  d.flags.champion = true; c.owBegin(); d.ow = { state: 'GODONG_CHALLENGE', cleared: {} };
   check(!d.harbor, 'losing to 고동 puts up no sign');
-  c.owAfterMatch('invasion3', true);
-  check(harborBroken(d) && d.harbor.fund === 0, 'beating 고동 puts up the sign at the broken pier');
+  oceanWin(d, 'godong'); oceanStep(d, 'escape'); oceanStep(d, 'sunk');
+  check(!d.harbor && d.ow.state === 'SHIP_SUNK', 'the LEVIATHAN sinks; the sign waits for the morning the boats come in');
+  oceanStep(d, 'rebuild'); harborBegin(d);
+  check(harborBroken(d) && d.harbor.fund === 0 && d.ow.state === 'PORT_RECONSTRUCTION', 'what became of them all: the sign at the broken pier');
   const R = signReport(d);
   check(R.order === '명성을 모으고 부두를 고쳐 세계로 진출하라' && R.fund.includes('₩3,000,000') && R.fame.includes('/ 300'), 'the sign: the order, the fund out of ₩3,000,000, fame out of 300', JSON.stringify(R));
   check(LOCATIONS.street.objects.some(o => o.act === 'dockSign' && o.when(d)) && !LOCATIONS.street.objects.find(o => o.act === 'pierEnd').when(d), 'the sign is there to read; the pier end is closed');
@@ -41,13 +44,17 @@ const res = (won, o = {}) => ({ human: { dmgTaken: 10, finishersTaken: 0, ko: fa
   check(d.harbor.fund - before === leagueShare(out.money) && leagueShare(out.money) >= 20000 && d.money === out.money, `the league adds a tenth of the prize (+${d.harbor.fund - before}) and you keep it all (${d.money})`);
   check(out.lines.some(l => l.includes('부두 복구 기금')), 'and the result screen says so');
   // the morning: the harbour's people by fame, the sponsor once at fame 200
+  d.harbor.boss = 1; d.harbor.rival = 1;   // (the boss's and the rival's shares are checked below)
   d.fame = 150; const f0 = d.harbor.fund, m1 = c.sleep();
   check(d.harbor.fund - f0 === 3000 && m1.some(m => m.includes('항구 사람들')), 'every morning the harbour collects fame × 20 (fame 150: ₩3,000)');
   d.fame = 210; const f1 = d.harbor.fund, m2 = c.sleep();
   check(d.harbor.fund - f1 === HARBOR.sponsor + 4000 && d.harbor.sponsor === HARBOR.sponsor && m2.some(m => m.includes('황 대표')), 'at fame 200 the sponsor gives ₩300,000, once');
   const f2 = d.harbor.fund; c.sleep();
   check(d.harbor.fund - f2 === 4000, 'only once');
-  check(d.harbor.mine + d.harbor.league + d.harbor.fans + d.harbor.sponsor === d.harbor.fund, 'every won in the fund is accounted for');
+  d.harbor.boss = 0; d.harbor.rival = 0; const f3 = d.harbor.fund; c.sleep();
+  check(d.harbor.boss === HARBOR.boss && d.harbor.rival === HARBOR.rival && d.harbor.fund - f3 === HARBOR.boss + HARBOR.rival + 4000, '구만석 사장 and 서도현 put in their share (once each)');
+  const f4 = d.harbor.fund; c.sleep(); check(d.harbor.fund - f4 === 4000, 'and only once');
+  check(d.harbor.mine + d.harbor.league + d.harbor.fans + d.harbor.sponsor + d.harbor.boss + d.harbor.rival === d.harbor.fund, 'every won in the fund is accounted for');
   // fill it up
   d.money = 5000000; const left = harborLeft(d);
   check(donate(c, 5000000) === left && harborFull(d) && d.money === 5000000 - left, 'the last gift only takes what the pier still needs');
@@ -56,7 +63,10 @@ const res = (won, o = {}) => ({ human: { dmgTaken: 10, finishersTaken: 0, ko: fa
   const cine = newWaveCine({ c, toast() {}, player: { x: 0 } });
   cine.find(s => s.act).act();
   check(harborRepaired(d) && pierStage(d) === 4 && !harborFull(d), 'A NEW WAVE rebuilds the pier');
-  check(cine.some(s => s.caption === '한때 이 항구는 새로운 적들이 찾아오는 곳이었다.') && cine.some(s => s.caption === '이제는 새로운 가능성이 찾아오는 곳이 되었다.') && cine.some(s => s.title === 'A NEW WAVE' && s.sub === '새로운 파도'), 'A NEW WAVE: the two lines and the title');
+  const said = cine.flatMap(s => s.say || []).map(s => s.text);
+  check(['내 선항이 무너지다니, 이 파도에 내가 부서지는군.', '파도는 자네의 배를 움직이게 해 준 힘이 아닌가.', '한땐 그랬지. 그때의 파도가 그리워.', '그래도 걱정 말게. 파도 뒤엔 항상 새로운 파도가 오고 있으니까.', '무슨 말인가?', '저기 새로운 물결이 안 보이나?', '저 물결이 곧 파도를 일으킬 걸세.'].every(t => said.includes(t)), 'A NEW WAVE: 고동 and 역조, word for word');
+  check(cine.some(s => s.title === 'A NEW WAVE' && s.sub === '새로운 파도') && cine.some(s => s.title === 'WORLD WRESTLING UNLOCKED'), 'A NEW WAVE: the titles, then WORLD WRESTLING UNLOCKED');
+  { const i = cine.findIndex(s => s.say && s.say.some(x => x.text === '저 물결이 곧 파도를 일으킬 걸세.')); check(!cine.slice(i + 1).some(s => s.caption || (s.say && s.say.length)), 'and no narration after 역조\'s last line'); }
   check(LOCATIONS.street.objects.find(o => o.act === 'pierEnd').when(d), 'the pier end opens');
   // fame 300: the ship
   d.fame = 299; check(!worldReady(d), 'fame 299: the world does not take you yet');
@@ -117,11 +127,11 @@ function harborAdd0(d) { const f = d.harbor.fund; morningGifts(d); return d.harb
   d.contract = { opp: 'myeolchi', oppName: '멸치', reward: 10000, fame: 1, kind: 'official', day: d.day };
   c.applyResult('official', res(true), {});
   d.h2h.dohyun = { w: 3, l: 2 }; d.flags.gangBeaten = 2; d.titles.push({ name: '야항 헤비급 챔피언', season: 1, day: 12 }); d.flags.mitbWon = 1;
-  d.ow = { state: 'INTERNATIONAL_ROUTE_OPEN', day1: 15, won1: true, day3: 24, losses3: 1 };
+  d.ow = { state: 'WORLD_WRESTLING_UNLOCKED', w1: { day: 15, won: true }, cleared: { haemu: 16, baegan: 22, simyeon: 27, godong: 28 }, rescued: 22, iron: { tries: 1, won: 28 }, sunk: 28 };
   d.harbor = null; c.d.harbor = { stage: 'BROKEN', fund: 0, mine: 0, league: 0, fans: 0, sponsor: 0 }; d.harbor.fund = HARBOR.need; d.harbor.mine = 2400000; harborRebuild(d);
   d.ending = { id: 'world', season: 3, day: 5 };
   const H2 = highlights(d, 'world'), k2 = H2.map(h => h.k);
-  check(['start', 'first', 'win', 'rival', 'raid', 'champ', 'mitb', 'ow', 'ivory', 'godong', 'harbor', 'end'].every(k => k2.includes(k)), 'a full career: every chapter it lived', k2.join());
+  check(['start', 'first', 'win', 'rival', 'raid', 'champ', 'mitb', 'ow', 'haemu', 'manager', 'godong', 'harbor', 'end'].every(k => k2.includes(k)), 'a full career: every chapter it lived', k2.join());
   check(k2.indexOf('first') < k2.indexOf('win') && k2.indexOf('champ') < k2.indexOf('godong') && k2[k2.length - 1] === 'end', 'in order, the last choice last');
   check(H2.find(h => h.k === 'godong').sub.includes('1번 쓰러진'), '고동: how many times it took');
   check(H2.find(h => h.k === 'end').sub === ENDINGS.world.last, 'the last choice: on the ship with the boss');

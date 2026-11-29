@@ -4,6 +4,7 @@
 import { josa } from '../core/util.js';
 import { HARBOR, harborRebuild } from './harbor.js';
 import { ENDINGS } from './endings.js';
+import { oceanStep } from './ocean.js';
 
 const END_X = HARBOR.end;
 // the friends who come to the pier: whoever this career really knows
@@ -15,27 +16,43 @@ function wellWishers(d) {
   if (d.ow && d.ow.state !== 'LOCKED') out.push({ id: 'oldman', stance: 'elder' });
   return out.slice(0, 5);
 }
-// CUTSCENE 23 — A NEW WAVE: the fund is full, the pier is rebuilt. A sunset, the pier's end, the belt, a new wave,
-// ships under other flags on the horizon; two lines, the title, and the route to the world opens.
+// A NEW WAVE — the episode's last scene (once 고동 is beaten, the LEVIATHAN is gone and the harbour is rebuilt).
+// 1: the rebuilt harbour at sunset, the prologue's walk along the street. 2: 고동, the captain's coat off, sitting on
+// the pier; 역조 comes to sit beside him. 3: 역조 looks to the end of the pier: the champion, the belt in the last of
+// the sun, a new wave coming in. 4: 고동 says nothing; the picture opens out; ships under other flags on the horizon.
+// No narration after 역조's last line: the sunset, the belt, the waves and the music.
 export function newWaveCine(W) {
-  const c = W.c, d = c.d;
+  const c = W.c, d = c.d, tide = !!(d.flags && d.flags.reverseTide), px = END_X - 30;
   return [
     { bars: 1 }, { act: () => { harborRebuild(d); c.save(); } },
-    { at: 'street', x: 2380 }, { remove: 'oldman' }, { sky: 1 }, { music: 'wave' }, { cam: 1180, dur: .01 },
-    { caption: '새 널빤지, 새 조명, 바닷바람에 흔들리는 깃발.', dur: 3.2 }, { cam: 1700, dur: 4.2, with: 1 },
-    { caption: '다시 문을 연 가게들 사이로, 사람들이 천천히 걷는다.', dur: 3 }, { cam: 2140, dur: 4, with: 1 },
-    { walk: 'me', to: END_X - 30, speed: 64 },
-    { face: 'me', dir: 1 }, { sfx: 'gull' },
-    { wait: 1.6 },
-    { fx: { belt: 1 } }, { wait: 2.4 },
-    { fx: { belt: 0, waves: 1 } }, { sfx: 'wave' }, { shake: .15, with: 1 }, { wait: 1.8 },
-    { fx: { ships: 1 } }, { sfx: 'wave' }, { wait: 2.6 },
-    { caption: '한때 이 항구는 새로운 적들이 찾아오는 곳이었다.', dur: 3.6 }, { wait: 1.6 },
-    { caption: '이제는 새로운 가능성이 찾아오는 곳이 되었다.', dur: 3.6 }, { wait: 1.6 },
-    { title: 'A NEW WAVE', sub: '새로운 파도', dur: 3.4 },
-    { dark: .85 }, { title: '세계로 가는 항로 개통', sub: `명성 ${HARBOR.fame}이 되면 구만석 사장과 세계 무대로 떠날 수 있다`, dur: 3.6 },
-    { act: () => { W.toast(d.fame >= HARBOR.fame ? '세계로 가는 배가 들어온다 — 부두 끝으로' : `부두 재건 완료! 명성 ${d.fame} / ${HARBOR.fame}`, '#49d6ff'); c.save(); } },
-    { dark: 0 }, { fx: { waves: 0, ships: 0 } }, { sky: null }, { cam: null }, { bars: 0 },
+    { at: 'street', x: px }, { remove: 'oldman' }, { remove: 'godongOld' }, { remove: 'simyeon' }, { remove: 'heungnin' }, { face: 'me', dir: 1 }, { sky: 1 }, { music: 'wave' }, { cam: 240, dur: .01 },
+    { spawn: 'auntie', x: 1010, face: 1, stance: 'hips' }, { spawn: 'fankid', x: 1330, face: -1, stance: 'cheer', with: 1 }, { spawn: 'busker', x: 1190, face: 1, with: 1 }, { spawn: 'reporter', x: 1560, face: 1, with: 1 },
+    { caption: '저녁노을. 다시 문을 연 가게들에 따뜻한 불이 켜졌다.', dur: 3.6 }, { cam: 1180, dur: 6, with: 1 },
+    { walk: 'reporter', to: 1700, speed: 30, with: 1 },
+    { caption: '사람들이 천천히 거리를 걷는다. 새 부두 끝에는 국제 항로의 정박 시설이 섰다.', dur: 3.6 }, { cam: 2140, dur: 5.4, with: 1 },
+    { spawn: 'godongOld', x: 2560, face: 1, stance: 'sit' }, { spawn: 'beggar', x: 2300, face: 1, stance: 'elder', with: 1 }, { walk: 'beggar', to: 2510, speed: 30 },
+    { face: 'godongOld', dir: 'beggar' },
+    { say: [
+      ...(tide ? [{ who: 'godongOld', text: '…저 녀석, 역류를 쓰더군. 자네 제자였나?' }, { who: 'beggar', text: '조금 가르쳤을 뿐일세. 나머지는 전부 저 친구가 링에서 배운 거야.' }]
+        : [{ who: 'godongOld', text: '…저 녀석은 자네가 가르친 레슬러인가?' }, { who: 'beggar', text: '아닐세. 저 친구는 스스로 저 자리까지 올라온 레슬러야.' }]),
+      { who: 'godongOld', text: '내 선항이 무너지다니, 이 파도에 내가 부서지는군.' },
+      { who: 'beggar', text: '파도는 자네의 배를 움직이게 해 준 힘이 아닌가.' },
+      { who: 'godongOld', text: '한땐 그랬지. 그때의 파도가 그리워.' },
+      { who: 'beggar', text: '그래도 걱정 말게. 파도 뒤엔 항상 새로운 파도가 오고 있으니까.' },
+      { who: 'godongOld', text: '무슨 말인가?' },
+    ] },
+    { face: 'beggar', dir: 1 }, { face: 'godongOld', dir: 1, with: 1 },
+    { act: W2 => W2.game.screen.focus(px - 2140, 236, 1.3) }, { fx: { belt: 1 } }, { sfx: 'gull' }, { wait: 2.4 },
+    { say: [{ who: 'beggar', text: '저기 새로운 물결이 안 보이나?' }] },
+    { wait: 1.8 }, { fx: { waves: 1 } }, { sfx: 'wave' }, { shake: .12, with: 1 }, { wait: 2.4 },
+    { say: [{ who: 'beggar', text: '저 물결이 곧 파도를 일으킬 걸세.' }] },
+    { face: 'godongOld', dir: 'me' }, { wait: 2.2 },
+    { act: W2 => W2.game.screen.unfocus() }, { fx: { ships: 1 } }, { music: 'title' }, { sfx: 'wave', with: 1 }, { wait: 3.4 },
+    { title: 'A NEW WAVE', sub: '새로운 파도', dur: 3.8 },
+    { act: () => { oceanStep(d, 'world'); c.save(); } },
+    { title: 'WORLD WRESTLING UNLOCKED', sub: '세계 레슬링 무대 해금', dur: 3.8 },
+    { act: () => { W.toast(d.fame >= HARBOR.fame ? '세계로 가는 배가 들어온다 — 부두 끝으로' : `국제 항로 개통! 명성 ${d.fame} / ${HARBOR.fame}이 되면 세계 무대로`, '#49d6ff'); c.save(); } },
+    { fx: { waves: 0, ships: 0, belt: 0 } }, { sky: null }, { cam: null }, { bars: 0 },
   ];
 }
 // 구만석 사장 has news: an invitation from across the sea, a ship at the new pier. He is coming too.

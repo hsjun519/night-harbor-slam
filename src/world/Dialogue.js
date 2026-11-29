@@ -58,7 +58,7 @@ export class Dialogue {
     const look = c.who === 'me' ? this.player && this.player.look : npc ? npc.look : this.speakerLook;
     rect(u, '#05060f', x + 8, y + 10, 82, 82); rect(u, '#1b2450', x + 9, y + 11, 80, 80); rect(u, '#26315f', x + 9, y + 71, 80, 20);
     if (look) drawPortrait(u, look, c.expr || (c.choice ? 'neutral' : Math.floor(this.t * 8) % 2 && this.shown < this.total ? 'talk' : 'neutral'), x + 9, y + 11, 80, { px: 3, dy: 10, flip: false });
-    const name = c.who === 'me' ? (this.player ? this.player.name : '나') : npc ? npc.name : c.name || '';
+    const name = c.who === 'me' ? (this.player ? this.player.name : '나') : c.name || (npc ? npc.name : '');   // a line may name its speaker (the masked captain is 고동 to those who know)
     if (name) { const nw = Math.max(70, name.length * 14 + 14); rect(u, '#05060f', x + 98, y - 9, nw + 2, 17); rect(u, npc && npc.wrestler ? '#7a1f4a' : '#1f4a7a', x + 99, y - 8, nw, 15); drawText(u, name, x + 105, y - 7, { size: 11, color: '#ffffff' }); }
     const inp = this.game.input, key = inp.device === 'pad' ? 'A' : inp.label('interact') + '·Enter';
     if (c.choice) {

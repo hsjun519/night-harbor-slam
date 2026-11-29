@@ -387,6 +387,33 @@ export class FoodMenu extends Menu {
   }
 }
 
+// ---- a counter on the LEVIATHAN: the diner, the VIP lounge, the prop shop (o: title, sub, col, items, onBuy, foot)
+export class StockMenu extends Menu {
+  constructor(W, o) { super(W); this.o = o; }
+  update(dt) {
+    super.update(dt); const L = this.o.items, c = this.c, d = c.d, A = this.game.audio;
+    this.nav(L.length + 1);
+    if (this.back()) return;
+    if (!this.ok()) return;
+    if (this.sel === L.length) { this.W.closeTop(); return; }
+    const it = L[this.sel];
+    if (this.o.can && !this.o.can(it)) { A.sfx('deny'); this.W.toast(this.o.why ? this.o.why(it) : '살 수 없다', '#ff8a8a'); return; }
+    if (!c.pay(it.price)) { A.sfx('deny'); this.W.toast('돈이 모자란다', '#ff8a8a'); return; }
+    if (it.now) { if (it.now.fat) d.fatigue = Math.max(0, d.fatigue - it.now.fat); if (it.now.inj) c.healInjury(it.now.inj); }
+    if (it.buff) Object.assign(d.buffs, it.buff);
+    if (this.o.onBuy) this.o.onBuy(it);
+    A.sfx('buy'); this.W.toast(`${it.name}: ${it.desc}`, '#9be36b'); c.save();
+  }
+  draw(u) {
+    const L = this.o.items, col = this.o.col || '#49d6ff';
+    this.frame(u, this.o.title, 80, 40, 480, 70 + L.length * 32 + 52, col);
+    if (this.o.sub) drawText(u, this.o.sub, 320, 60, { size: 11, align: 'c', color: UI.dim });
+    L.forEach((it, i) => { const y = 78 + i * 32, on = i === this.sel, note = this.o.note ? this.o.note(it) : ''; rect(u, on ? '#26315f' : '#141a36', 94, y, 452, 28); if (on) rect(u, col, 94, y, 2, 28); drawText(u, it.name, 104, y + 2, { size: 11, color: on ? '#ffffff' : '#d8e0ff', bold: true }); drawText(u, it.desc + (note ? ' · ' + note : ''), 104, y + 15, { size: 11, color: UI.dim }); drawText(u, fmtMoney(it.price), 536, y + 8, { size: 11, align: 'r', color: UI.money }); });
+    const y = 78 + L.length * 32; rect(u, this.sel === L.length ? '#26315f' : '#141a36', 94, y, 452, 18); drawText(u, '나가기', 320, y + 2, { size: 11, align: 'c', color: this.sel === L.length ? '#ffffff' : UI.dim });
+    drawText(u, '소지금 ' + this.c.money() + (this.o.foot ? ' · ' + this.o.foot : ''), 320, y + 24, { size: 11, align: 'c', color: UI.money });
+  }
+}
+
 // ---- learning moves ----
 export class LearnMenu extends Menu {
   constructor(W, by) { super(W); this.by = by; }
@@ -860,6 +887,7 @@ export class MapMenu extends Menu {
   update(dt) { super.update(dt); const inp = this.game.input; if (inp.pressed('map') || this.back() || this.ok()) { if (inp.pressed('map') || this.ok()) this.W.closeTop(); } }
   draw(u) {
     const W = this.W, here = W.loc;
+    if (W.L.ship) { this.shipMap(u); return; }
     this.frame(u, '지도', 40, 30, 560, 300, '#49d6ff');
     // facility box
     rect(u, '#1b2450', 70, 70, 260, 120); drawText(u, '항구 체육관', 200, 74, { size: 11, align: 'c', color: '#ff8fc4' });
@@ -882,6 +910,19 @@ export class MapMenu extends Menu {
   }
 }
 
+// on board: the ten floors, which are open, which are done, where you are
+MapMenu.prototype.shipMap = function (u) {
+  const W = this.W, d = this.c.d, here = W.L.ship;
+  this.frame(u, '리바이어던 — 층별 안내', 160, 24, 320, 312, '#9fd6ff');
+  for (let n = 10; n >= 1; n--) {
+    const y = 48 + (10 - n) * 24, open = W.unlocked('ship' + n) || n === 1, done = W.shipDone(n), on = n === here;
+    rect(u, '#05060f', 189, y - 1, 262, 21); rect(u, on ? '#ffd65a' : open ? '#1f3a6a' : '#1a1c26', 190, y, 260, 19);
+    drawText(u, `${n}층`, 204, y + 4, { size: 11, color: on ? '#141a36' : open ? '#ffffff' : UI.faint });
+    drawText(u, W.shipFloorName(n), 236, y + 4, { size: 11, color: on ? '#141a36' : open ? '#c9d4ff' : UI.faint });
+    drawText(u, done ? '완료' : open ? '열림' : '잠김', 442, y + 4, { size: 11, align: 'r', color: on ? '#141a36' : done ? '#6be38a' : open ? '#ffd65a' : UI.faint });
+  }
+  this.foot(u, '필수 경기를 이기면 위층 계단이 열린다 · M/Esc 닫기', 312);
+};
 // ---- ranking ----
 export class RankMenu extends Menu {
   update(dt) { super.update(dt); if (this.back() || this.ok()) { if (this.ok()) this.W.closeTop(); } }

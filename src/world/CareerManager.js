@@ -10,6 +10,7 @@ import { BALANCE as B } from '../data/balance.js';
 import { MOVES, FINISHERS } from '../data/moves.js';
 import { MASTERY, EVOLVE, MAX_LV, masteryLv, lvText } from '../data/mastery.js';
 import { harborBegin, harborAdd, harborBroken, leagueShare, morningGifts } from './harbor.js';
+import { OCEAN, oceanBegin, oceanBeltLost, oceanMigrate, oceanDue } from './ocean.js';
 
 export const SLOT_NAMES = ['오전', '오후', '저녁'];
 export const SEASON_DAYS = 28;
@@ -112,13 +113,9 @@ export const GANG = [
   { k: .62, ai: 'easy', who: ['galchi', 'myeolchi', 'kkongchi'], armed: ['galchi'], wait: 5, late: { kkongchi: 60 } },
   { k: .62, ai: 'easy', who: ['galchi', 'myeolchi', 'kkongchi'], armed: ['galchi', 'kkongchi'], wait: 5, late: { kkongchi: 55 } },
 ];
-// 선항 레슬링: a promotion from across the sea. d.ow.state:
-//   LOCKED (no belt yet) → SIGNS (the first belt; the invasion exactly OW.delay days later, a foghorn the day after)
-//   → INVADED (쇄파 at the pier; the dome is wrecked, title matches move to the basement)
-//   → SECOND_WAVE (OW.gap days on: they come back, 서도현 teams up with you) → REGROUP
-//   → CAPTAIN (OW.gap days on: 선장 고동, a boss in three phases; lose and he waits for you the next day)
-//   → REBUILD (they sail away; the dome is rebuilt in OW.rebuild days) → INTERNATIONAL_ROUTE_OPEN (the dome reopens)
-export const OW = { delay: 3, gap: 4, rebuild: 5, damaged: ['INVADED', 'SECOND_WAVE', 'REGROUP', 'CAPTAIN', 'REBUILD'] };
+// 선항 레슬링 — THE THREE WAVES: the story's states and clock live in ocean.js (d.ow); the LEVIATHAN in leviathan.js.
+// (OW is kept for the old names: the dome is never wrecked any more, the belt is always fought under the lighthouse.)
+export const OW = { delay: OCEAN.first, gap: OCEAN.calm1, rebuild: 0, damaged: [] };
 export const SLOTS = 3;
 // careers from before the 시너지: the chains that used to be free stay theirs
 export const OLD_FREE = ['slamElbow', 'busterElbow', 'breakerStretch', 'cutterHammer', 'spearHammer', 'suplex2', 'german2', 'dragon2', 'superBomb'];
@@ -176,7 +173,7 @@ export class Career {
   }
   // old saves: 이동 속도 + 점프력 become 민첩성 (the larger level; the smaller one comes back as points), 크리티컬 starts at 0
   migrate() { if (!this.d.flags.champion && this.d.champ === 'fogking') this.d.champ = null;   // 안개왕 is 야항's king now: the harbour title stands empty
-    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; if (!this.d.ow) { this.d.ow = { state: 'LOCKED' }; if (this.d.titles && this.d.titles.length && this.d.flags.champion) this.owBegin(); } if (this.d.ow.state === 'SIGNS' && !this.d.flags.champion) this.d.ow = { state: 'LOCKED' }; if ((this.d.ow.state === 'REBUILD' || this.d.ow.state === 'INTERNATIONAL_ROUTE_OPEN') && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
+    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
   // rear grabs are gone: the moves from the old rear slots go to Q/E/R + K once those are open (and stay known)
   frontOnly() { const M = this.d.moves; if (!M || !M.front) return; M.career = 1; const R = M.rear || {}; for (const [s, r] of [['q', 'n'], ['e', 'b'], ['r', 'u']]) { if (M.front[s] === undefined) M.front[s] = null; if (!M.front[s] && R[r] && slotOpen(this.d, s) && !Object.values(M.front).includes(R[r])) M.front[s] = R[r]; } if (M.front.fk === undefined) M.front.fk = null; }
   // careers from before the story log: the first match, win and loss from the history if it still holds them all
@@ -204,7 +201,7 @@ export class Career {
   qualifierFoe() { const fin = this.finalist(), L = this.rankList().filter(e => e.id !== 'player' && e.id !== fin && CHARACTERS[e.id] && !CHARACTERS[e.id].thug); return L.length ? L[0].id : null; }
   // Win streaks make the other wrestlers sharper and heavier, losses ease them off (B: dda range and steps).
   // strong foes have their own band: title matches, 선항 레슬링, bosses, the underground revenge
-  static strongKind(kind, o) { return ['title', 'invasion', 'invasion2', 'invasion3', 'revenge'].includes(kind) || !!(o && (o.bossPhases || o.title)) || !!(o && CHARACTERS[o.opp] && CHARACTERS[o.opp].boss); }
+  static strongKind(kind, o) { return ['title', 'revenge', 'oceanSpecial'].includes(kind) || (kind === 'ship' && !!(o && CHARACTERS[o.opp] && /갑판장|항해사|선장/.test(CHARACTERS[o.opp].rank || ''))) || !!(o && (o.bossPhases || o.title)) || !!(o && CHARACTERS[o.opp] && CHARACTERS[o.opp].boss); }
   ddaFor(id, strong) {
     const d = this.d, raw = strong ? (d.ddaBoss || 0) * B.ddaStrongK : d.dda || 0, c = CHARACTERS[id];
     // the band cannot undo your growth: foes below you in the ranking barely move, the ones around you only so far,
@@ -393,6 +390,13 @@ export class Career {
   applyResult(kind, res, info = {}) {
     const d = this.d, h = res.human, won = res.won, draw = res.draw;
     const out = { lines: [], money: 0, fame: 0, xp: 0, injury: 0, ups: [], rankBefore: this.rank, rankAfter: 0 };
+    // cut short by 선항 레슬링 (nothing on the record: not a loss, not a draw; the contract is void) / an exhibition
+    if (res.result && (res.result.interrupted || res.result.exhibition)) {
+      const c0 = d.contract && (kind === 'official' || kind === 'event' || kind === 'title') ? d.contract : null;
+      if (res.result.interrupted && c0) { d.history.push({ won: false, draw: false, nc: 1, opp: c0.oppName, kind, how: 'interrupted', day: d.day, season: d.season }); if (d.history.length > 40) d.history.shift(); d.contract = null; }
+      out.lines.push(res.result.interrupted ? '경기 중단 — 선항 레슬링의 난입. 기록에 남지 않는다 (계약은 무효).' : '시범 경기 — 기록에 남지 않는다.');
+      out.rankAfter = this.rank; this.save(); return out;
+    }
     // injuries: proportional to damage actually taken, never from practice
     if (kind !== 'practice' && h) {
       const maxHp = this.stats.hp;
@@ -401,6 +405,7 @@ export class Career {
       inj = Math.round(inj * 10) / 10;
       d.injury = Math.min(100, d.injury + inj); out.injury = inj;
     }
+    if (kind === 'oceanSpecial' && !won && !draw) { const before = d.injury; d.injury = Math.max(d.injury, OCEAN.special.injury); out.injury = Math.round((d.injury - before) * 10) / 10; out.lines.push(`세 명에게 당했다… 부상 ${Math.round(d.injury)}% (항구의원에 가 보자)`); }
     if (kind !== 'practice') { d.flags.pajeon = 0; d.buffs = d.buffs && d.buffs.train ? { train: d.buffs.train } : {}; }   // one-match buffs are used up
     // move mastery: landed grapple moves and the finisher (sparring counts half)
     out.mastery = this.gainMastery(h && h.uses, kind === 'practice' ? MASTERY.practice : 1);
@@ -432,7 +437,7 @@ export class Career {
         if (c.title && c.final && !won && !draw && !d.flags.champion) { d.champ = c.opp; d.flags.ticket = null; out.lines.push(`${c.oppName}이(가) 항구 헤비급 챔피언이 됐다… 다시 1위에 오르면 벨트에 도전할 수 있다.`); }
         if (c.title && won && !d.flags.champion) { d.flags.champion = true; d.flags.champDay = d.day; d.flags.ticket = null; this.owBegin(); d.titles.push({ name: '항구 헤비급 챔피언', season: d.season, day: d.day }); out.lines.push(c.cashIn === 'player' ? '가방 캐시인 성공! 새 챔피언이 탄생했다!' : '새 챔피언이 탄생했다!'); }
         else if (c.title && won) { out.lines.push(c.cashIn ? '가방 캐시인을 막아 냈다! 벨트는 그대로다.' : '방어 성공! 벨트를 지켰다.'); d.flags.lastDefense = d.day; d.flags.defenses = (d.flags.defenses || 0) + 1; }
-        else if (c.title && !won && !draw && d.flags.champion) { d.flags.champion = false; d.champ = c.opp; if (d.ow && d.ow.state === 'SIGNS') d.ow = { state: 'LOCKED' };   // 선항 레슬링 only sails for the harbour's champion
+        else if (c.title && !won && !draw && d.flags.champion) { d.flags.champion = false; d.champ = c.opp; oceanBeltLost(d);   // 선항 레슬링 only sails for the harbour's champion (once they have come, they keep coming)
           out.lines.push(c.cashIn ? `${c.oppName}이(가) 가방을 써서 벨트를 빼앗아 갔다…` : `벨트를 ${c.oppName}에게 내줬다…`); }
         if (c.cashIn) d.mitb = null;
       }
@@ -497,29 +502,10 @@ export class Career {
     return null;
   }
   // where the belt is fought: the lighthouse dome, or the basement once 선항 레슬링 wrecked the dome
-  get titleVenue() { return this.d.ow && OW.damaged.includes(this.d.ow.state) ? { arena: 'basement', loc: 'basement', name: '지하 격투장', x: 540 } : { arena: 'dome', loc: 'dome', name: '등대 돔', x: 480 }; }
+  get titleVenue() { return { arena: 'dome', loc: 'dome', name: '등대 돔', x: 480 }; }
   // which beat of the story is due when you walk into a place (not on the way back from a match)
-  owDue(loc) {
-    const d = this.d, o = d.ow;
-    if (!o || (loc !== 'lobby' && loc !== 'street')) return null;
-    if (o.state === 'SIGNS' && !d.flags.champion) return null;   // the belt was lost before they came
-    if (o.state === 'SIGNS' && d.day >= o.at) return 'invasion1';
-    if (o.state === 'SIGNS' && !o.heard && d.day > o.champDay && loc === 'street') return 'signal';
-    if (o.state === 'INVADED' && d.day >= o.day1 + OW.gap) return 'invasion2';
-    if (o.state === 'REGROUP' && d.day >= o.day2 + OW.gap) return 'invasion3';
-    if (o.state === 'CAPTAIN' && d.day >= o.retry) return 'invasion3';
-    if (o.state === 'REBUILD' && d.day >= o.rebuildAt) return 'rebuilt';
-    return null;
-  }
-  owAfterMatch(kind, won) {
-    const d = this.d, o = d.ow;
-    if (!o) return;
-    if (kind === 'invasion') { o.state = 'INVADED'; o.day1 = d.day; o.won1 = !!won; }
-    else if (kind === 'invasion2') { o.state = 'REGROUP'; o.day2 = d.day; o.won2 = !!won; }
-    else if (kind === 'invasion3') { if (won) { o.state = 'REBUILD'; o.day3 = d.day; o.rebuildAt = d.day + OW.rebuild; harborBegin(d); } else { o.state = 'CAPTAIN'; o.retry = d.day + 1; o.losses3 = (o.losses3 || 0) + 1; } }
-  }
-  owRebuilt() { const o = this.d.ow; if (o) { o.state = 'INTERNATIONAL_ROUTE_OPEN'; o.opened = this.d.day; } }
-  owBegin() { const d = this.d; if (!d.ow || d.ow.state === 'LOCKED') d.ow = { state: 'SIGNS', champDay: d.day, at: d.day + OW.delay, heard: 0 }; }
+  owDue(loc) { return oceanDue(this.d, loc); }
+  owBegin() { return oceanBegin(this.d); }
   // the entrance plan for a match: your stage of the career, who holds the belt, who you have seen walk out before
   entranceOpt(kind, o, settings) {
     const d = this.d, on = settings && settings.entrance != null ? settings.entrance : 1;

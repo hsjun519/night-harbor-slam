@@ -3,6 +3,7 @@ import { VIEW_W, VIEW_H, RNG, clamp } from '../core/util.js';
 import { rampHex, mixHex, shade } from './palette.js';
 import { drawText } from './pixelfont.js';
 import { canvas, rect, bands, dither, line, ellipse, poly, glow, cone, neon, truss, lamp, poster, brick, planks, windowPane, box, tiles, sofa, plant } from './painter.js';
+import { SHIP_THEME, drawEmblem, chandelier, drawCage } from './shipArt.js';
 
 const W = 900;
 const SKIN = ['#f2c7a4', '#dca27a', '#b97a52', '#8a5a3e', '#5e3b2c'];
@@ -60,15 +61,15 @@ export class ArenaRenderer {
     this.bake();
   }
   bake() {
-    const id = this.def.id;
-    const [far, gf] = canvas(820, VIEW_H), [near, gn] = canvas(W, VIEW_H);
-    this.far = far; this.near = near;
-    if (id === 'pier') this.bakePier(gf, gn); else if (id === 'gym') this.bakeGym(gf, gn); else if (id === 'alley') this.bakeAlley(gf, gn); else if (id === 'lobby') this.bakeLobby(gf, gn); else if (id === 'basement') this.bakeBasement(gf, gn); else this.bakeHall(gf, gn, id === 'dome');
+    const id = this.def.id, AW = this.ar.width || W, FW = Math.ceil(VIEW_W + (AW - VIEW_W) * .6) + 180;
+    const [far, gf] = canvas(Math.max(820, FW), VIEW_H), [near, gn] = canvas(AW, VIEW_H);
+    this.far = far; this.near = near; this.AW = AW; this.farMid = 410 + (AW - W) * .3;
+    if (id === 'pier') this.bakePier(gf, gn); else if (id === 'gym') this.bakeGym(gf, gn); else if (id === 'alley') this.bakeAlley(gf, gn); else if (id === 'lobby') this.bakeLobby(gf, gn); else if (id === 'basement') this.bakeBasement(gf, gn); else if (id === 'ship') this.bakeShip(gf, gn, far.width, AW); else if (id === 'deck') this.bakeDeck(gf, gn, AW); else this.bakeHall(gf, gn, id === 'dome');
     if (this.ar.hasRing) this.bakeRing(gn);
     // crowd seats
-    const r = new RNG(9), crowdK = this.def.crowd != null ? this.def.crowd : 1;
-    const rows = id === 'pier' ? [[188, .78, 34, .5], [204, .86, 30, .62]] : id === 'gym' ? [] : id === 'alley' ? [[210, .9, 70, .25]] : id === 'lobby' ? [[214, .94, 48, .45]] : id === 'basement' ? [[176, .8, 20, .26], [198, .88, 18, .32]] : [[128, .62, 18, .55], [148, .7, 17, .62], [168, .78, 16, .72], [190, .86, 15, .82], [212, .94, 14, .92]];
-    for (const [y, par, step, light] of rows) for (let x = -20; x < W + 40; x += step * (1 + (1 - crowdK) * 2)) {
+    const r = new RNG(9), crowdK = this.def.crowd != null ? this.def.crowd : 1, F = this.def.floor || 0;
+    const rows = id === 'pier' ? [[188, .78, 34, .5], [204, .86, 30, .62]] : id === 'gym' ? [] : id === 'alley' || id === 'deck' ? [[210, .9, 70, .25]] : id === 'lobby' ? [[214, .94, 48, .45]] : id === 'basement' ? [[176, .8, 20, .26], [198, .88, 18, .32]] : id === 'ship' ? [[132, .62, 19, .5], [150, .7, 17, .6], [168, .78, 16, .7], [190, .86, 15, .8], [212, .94, 14, .9]].slice(F >= 6 ? 0 : F >= 3 ? 1 : 2) : [[128, .62, 18, .55], [148, .7, 17, .62], [168, .78, 16, .72], [190, .86, 15, .82], [212, .94, 14, .92]];
+    for (const [y, par, step, light] of rows) for (let x = -20; x < AW + 40; x += step * (1 + (1 - crowdK) * 2)) {
       if (r.next() < .12 * (2 - crowdK)) continue;
       this.rows.push({ x: x + r.next() * step * .6, y, par, light, v: (r.next() * this.atlas.n) | 0, ph: r.next() * 6.28, sp: .8 + r.next() * .6, fan: r.next() });
     }
@@ -173,19 +174,65 @@ export class ArenaRenderer {
     for (let i = 0; i < 16; i++) ellipse(n, 'rgba(70,24,24,.25)', r.next() * W, 240 + r.next() * 110, 10 + r.next() * 24, 2 + r.next() * 3);
     for (const x of [40, 830]) box(n, x, 188, 40, 38, '#4a3a2a');
   }
+  // the rings on the LEVIATHAN: the floor's walls and light, its emblem huge behind the stands, the crew's banners,
+  // chandeliers from the 6th up, tiers of seats that grow with the floor
+  bakeShip(g, n, FW, AW) {
+    const F = this.def.floor || 1, T = SHIP_THEME[F] || SHIP_THEME[1], mid = this.farMid;
+    bands(g, 0, 0, FW, 40, T.ceil);
+    rect(g, T.wall, 0, 36, FW, 100); dither(g, 0, 36, FW, 100, shade(T.wall, -.12), .12, FW + F);
+    for (let x = 6; x < FW; x += 46) { rect(g, T.wall2, x, 44, 38, 80); rect(g, shade(T.wall2, .12), x, 44, 38, 1); }
+    rect(g, '#05060f', 0, 34, FW, 3); rect(g, T.trim, 0, 37, FW, 2); rect(g, T.trim, 0, 126, FW, 2);
+    drawEmblem(g, T.emblem, mid, 84, F >= 8 ? 300 : F >= 5 ? 240 : 190, mixHex(T.wall2, T.acc, F === 7 ? .5 : .22), { belly: mixHex(T.wall2, '#ffffff', .2), dark: shade(T.wall2, -.3) });
+    if (T.emblem2) drawEmblem(g, T.emblem2, mid + 230, 88, 120, mixHex(T.wall2, T.acc, .22));
+    const ban = { 1: ['선항', '#16213e'], 2: ['선항', '#3a1a22'], 3: ['해무', '#3a2a6a'], 4: ['흑린', '#2a4a2a'], 5: ['청창', '#1a3a7a'], 6: ['쇄파', '#3a3a46'], 7: ['백안', '#0e1016'], 8: ['묵해', '#3a0e1a'], 9: ['심연', '#1a2232'], 10: ['고동', '#0e2a5a'] }[F];
+    for (const [i, x] of [40, mid - 300, mid + 300, FW - 70].entries()) { if (x < 0 || x > FW - 30) continue; rect(g, '#05060f', x - 1, 44, 30, 66); bands(g, x, 45, 28, 60, [ban[1], shade(ban[1], .1), shade(ban[1], -.2)]); poly(g, ban[1], [[x, 105], [x + 28, 105], [x + 14, 112]]); drawText(g, i % 2 ? ban[0] : '선항', x + 14, 86, { size: 11, align: 'c', color: T.trim }); rect(g, T.trim, x, 45, 28, 2); }
+    if (F >= 6) for (let x = 90; x < FW; x += 170) chandelier(g, x, 30, F === 10 ? 1.3 : 1, T.trim); else for (let x = 60; x < FW; x += 150) { rect(g, '#1a1d33', x, 0, 2, 26); ellipse(g, T.light, x + 1, 28, 4, 2); }
+    if (F >= 8) for (let i = 0; i < 60; i++) rect(g, i % 3 ? '#4a7aff' : '#7fe8ff', (i * 97) % FW, 40 + ((i * 37) % 80), 1, 1);
+    neon(g, F === 10 ? 'THE KING OF THE OCEAN' : 'OCEAN WRESTLING', mid, 10, F === 10 ? '#ffd65a' : '#9fd6ff', { align: 'c', scale: 1 });
+    bands(g, 0, 118, FW, 116, [shade(T.wall, -.45), shade(T.wall, -.5), shade(T.wall, -.55), shade(T.wall, -.6), shade(T.wall, -.62)]);
+    for (let i = 0; i < 6; i++) rect(g, shade(T.trim, -.55), 0, 140 + i * 21, FW, 2);
+    // near: the floor and the barricade with the ship's boards
+    if (T.deck) planks(n, 0, 226, AW, 134, T.floor, { ph: 7 }); else { rect(n, T.floor, 0, 226, AW, 134); for (let x = 0; x < AW; x += 30) for (let y = 240; y < 360; y += 20) rect(n, shade(T.floor, ((x / 30 + y / 20) % 2) ? .08 : -.08), x + 6, y, 18, 6); }
+    rect(n, '#06070e', 0, 224, AW, 16);
+    const ads = [['LEVIATHAN', '#16213e'], ['선항 레슬링', T.wall2], ['OCEAN WRESTLING', '#0e2a5a'], [`${F}층`, shade(T.trim, -.4)], ['만선관 식당', '#3a2a2a'], ['갑판 오락실', '#3a1a3a']];
+    for (let x = 4, i = 0; x < AW; x += 92, i++) { const [t, c] = ads[i % ads.length]; rect(n, c, x, 226, 88, 12); rect(n, T.trim, x, 226, 88, 1); drawText(n, t, x + 44, 226, { size: 11, align: 'c', color: mixHex(T.trim, '#ffffff', .3) }); }
+    rect(n, T.trim, 0, 224, AW, 1);
+    for (const x of [this.ar.x0 - 6, this.ar.x1 + 2]) { rect(n, '#06070e', x, 240, 6, 90); rect(n, T.trim, x + 1, 244, 4, 2); rect(n, T.trim, x + 1, 270, 4, 2); rect(n, T.trim, x + 1, 296, 4, 2); }
+  }
+  // a fight where you stood: the corridor itself (the place's backdrop, lowered to the ring's floor line)
+  bakeDeck(g, n, AW) {
+    const B = this.def.backdrop;
+    rect(g, '#05060f', 0, 0, g.canvas.width, VIEW_H);
+    if (B && B.img) { n.imageSmoothingEnabled = false; n.drawImage(B.img, B.sx || 0, 0, AW, VIEW_H, 0, 12, AW, VIEW_H); const top = B.top || '#0a0d1c'; rect(n, top, 0, 0, AW, 12); }
+    else { const T = SHIP_THEME[1]; bands(n, 0, 0, AW, 50, T.ceil); rect(n, T.wall, 0, 50, AW, 262); planks(n, 0, 312, AW, 48, '#4a3a2a', { ph: 6 }); }
+  }
+  // the masked captain at the top of the stands (or in his box on the 9th); he gets up and goes once you win
+  drawWatcher(g, camX) {
+    const box = this.def.watcher === 'box', x = Math.round(this.farMid + (box ? 0 : 176) - camX * .6), y = box ? 120 : 126, t = this.t;
+    if (box) { rect(g, '#05060f', x - 30, y - 40, 60, 46); rect(g, '#c9a22e', x - 29, y - 39, 58, 44); rect(g, '#0e1420', x - 26, y - 36, 52, 38); rect(g, '#3a2a1a', x - 26, y - 2, 52, 4); drawText(g, '선장석', x, y + 4, { size: 11, align: 'c', color: '#c9a22e', outline: '#05060f' }); }
+    const k = this.watcherGone ? Math.max(0, 1 - (this.t - this.watcherGone) / 1.6) : 1;
+    if (k <= 0) return;
+    g.globalAlpha = k;
+    const up = this.watcherGone ? Math.min(6, (this.t - this.watcherGone) * 10) : 0;
+    poly(g, '#05060f', [[x - 11, y - 21 - up], [x + 11, y - 21 - up], [x + 15, y + 7], [x - 15, y + 7]]); poly(g, '#0c1426', [[x - 10, y - 20 - up], [x + 10, y - 20 - up], [x + 14, y + 6], [x - 14, y + 6]]);
+    rect(g, '#c9a22e', x - 10, y - 20 - up, 5, 2); rect(g, '#c9a22e', x + 5, y - 20 - up, 5, 2);
+    ellipse(g, '#05060f', x, y - 27 - up, 7, 8); ellipse(g, '#eef0f4', x, y - 27 - up, 6, 7); rect(g, '#1a2c52', x - 5, y - 28 - up, 10, 3);
+    rect(g, '#9fd6ff', x - 4, y - 28 - up, 2, 1); rect(g, '#9fd6ff', x + 2, y - 28 - up, 2, 1); glow(g, x, y - 27 - up, 10, '#9fd6ff', (.22 + Math.sin(t * 2) * .08) * k);
+    g.globalAlpha = 1;
+  }
   bakeRing(g) {
     const a = this.ar, L = a.ropeL, R = a.ropeR, my = a.matY, back = my - 22, front = my + 16;
-    const dome = this.def.id === 'dome', pier = this.def.id === 'pier', gym = this.def.id === 'gym', base = this.def.id === 'basement';
-    const matCol = dome ? '#2a3f8c' : gym ? '#7a2f3a' : pier ? '#2a5f86' : base ? '#4a2626' : '#1f6f7a', M = rampHex(matCol);
+    const dome = this.def.id === 'dome', pier = this.def.id === 'pier', gym = this.def.id === 'gym', base = this.def.id === 'basement', ship = this.def.id === 'ship', ST = ship ? SHIP_THEME[this.def.floor] || SHIP_THEME[1] : null;
+    const matCol = ship ? (this.def.floor === 10 ? '#1f3a7a' : this.def.floor === 7 ? '#2a2e3a' : this.def.floor >= 8 ? '#1a2a5a' : '#1f4a7a') : dome ? '#2a3f8c' : gym ? '#7a2f3a' : pier ? '#2a5f86' : base ? '#4a2626' : '#1f6f7a', M = rampHex(matCol);
     // shadow under the ring
     ellipse(g, 'rgba(0,0,0,.35)', (L + R) / 2, front + 40, (R - L) / 2 + 40, 8);
     // apron face
-    const skirt = dome ? '#14143a' : base ? '#140e0c' : '#0e1224';
+    const skirt = ship ? shade(ST.wall, -.4) : dome ? '#14143a' : base ? '#140e0c' : '#0e1224';
     rect(g, '#06070e', L - a.apron - 1, front, R - L + a.apron * 2 + 2, a.floorY - front + 2);
     bands(g, L - a.apron, front + 1, R - L + a.apron * 2, a.floorY - front - 1, [skirt, shade(skirt, .08), skirt, shade(skirt, -.2)]);
-    rect(g, dome ? '#ffd65a' : '#ff5fa2', L - a.apron, front + 4, R - L + a.apron * 2, 2);
-    rect(g, dome ? '#e0a32e' : '#49d6ff', L - a.apron, a.floorY - 6, R - L + a.apron * 2, 1);
-    const title = dome ? '등대 돔 · 챔피언십' : gym ? '백 관장 체육관' : base ? '야항 레슬링 · 지하 격투장' : '항구 레슬링 연맹';
+    rect(g, ship ? ST.trim : dome ? '#ffd65a' : '#ff5fa2', L - a.apron, front + 4, R - L + a.apron * 2, 2);
+    rect(g, ship ? ST.acc : dome ? '#e0a32e' : '#49d6ff', L - a.apron, a.floorY - 6, R - L + a.apron * 2, 1);
+    const title = ship ? (this.def.floor === 10 ? '선장 고동 · 왕좌의 링' : `선항 레슬링 · 리바이어던 ${this.def.floor}층`) : dome ? '등대 돔 · 챔피언십' : gym ? '백 관장 체육관' : base ? '야항 레슬링 · 지하 격투장' : '항구 레슬링 연맹';
     drawText(g, title, (L + R) / 2, front + 12, { scale: 2, align: 'c', color: dome ? '#ffe9a8' : '#eef2ff', bold: true, outline: '#06070e' });
     for (const x of [L + 30, R - 30]) { ellipse(g, dome ? '#e0a32e' : '#49d6ff', x, front + 21, 7, 7); ellipse(g, skirt, x, front + 21, 4, 4); }
     // mat surface (trapezoid)
@@ -196,11 +243,11 @@ export class ArenaRenderer {
     for (const k of [.33, .66]) { const y = Math.round(back + (front - back) * k); rect(g, M[1], L, y, R - L, 1); }
     const cx = (L + R) / 2, cy = my - 3;
     ellipse(g, M[1], cx, cy, 34, 9); ellipse(g, M[3], cx, cy, 30, 7);
-    drawText(g, dome ? 'CHAMPION' : 'N H W', cx, cy - 6, { size: 11, align: 'c', color: M[1] });
+    drawText(g, ship ? 'OCEAN' : dome ? 'CHAMPION' : 'N H W', cx, cy - 6, { size: 11, align: 'c', color: M[1] });
     // apron edge
     rect(g, M[4], L - a.apron, front - 1, R - L + a.apron * 2, 1);
     // back posts
-    this.post(g, L + 14, back, dome); this.post(g, R - 14, back, dome);
+    this.post(g, L + 14, back, dome || (ship && this.def.floor >= 6)); this.post(g, R - 14, back, dome || (ship && this.def.floor >= 6));
     // steps
     for (const sx of [L - 40, R + 26]) { for (let i = 0; i < 3; i++) { rect(g, '#06070e', sx, a.floorY - 10 - i * 10, 14, 11); rect(g, '#2c3456', sx + 1, a.floorY - 9 - i * 10, 12, 9); rect(g, '#4a557e', sx + 1, a.floorY - 9 - i * 10, 12, 1); } }
   }
@@ -235,10 +282,12 @@ export class ArenaRenderer {
     // darker back rows
     if (this.rows.length) { g.fillStyle = 'rgba(6,8,20,.35)'; g.fillRect(0, 110, VIEW_W, 40); g.fillStyle = 'rgba(6,8,20,.18)'; g.fillRect(0, 150, VIEW_W, 30); }
     for (const f of this.flashes) { const sx = f.x - camX * .8; rect(g, '#ffffff', sx, f.y, 2, 2); glow(g, sx + 1, f.y + 1, 9, '#ffffff', .5); }
+    if (this.def.watcher) this.drawWatcher(g, camX);
     g.drawImage(this.near, Math.round(-camX), 0);
+    if (this.def.bossCage) drawCage(g, Math.round(a.mid - camX), 44, this.t, !this.cageOpen);
     if (a.hasRing) { this.backRopes(g, camX); this.sideRopes(g, camX, false); }
   }
-  ropeColors() { if (this.def.id === 'basement') return ['#c9a25a', '#8a8494', '#c9a25a']; return this.def.id === 'dome' ? ['#ffd65a', '#f6f1e6', '#e0a32e'] : this.def.id === 'gym' ? ['#e6e9f2', '#c2333f', '#e6e9f2'] : ['#ff5fa2', '#f6f1e6', '#49d6ff']; }
+  ropeColors() { if (this.def.id === 'basement') return ['#c9a25a', '#8a8494', '#c9a25a']; if (this.def.id === 'ship') { const T = SHIP_THEME[this.def.floor] || SHIP_THEME[1]; return this.def.floor === 7 ? ['#f4f6fa', '#05060c', '#f4f6fa'] : [T.trim, '#f2f6ff', T.acc]; } return this.def.id === 'dome' ? ['#ffd65a', '#f6f1e6', '#e0a32e'] : this.def.id === 'gym' ? ['#e6e9f2', '#c2333f', '#e6e9f2'] : ['#ff5fa2', '#f6f1e6', '#49d6ff']; }
   backRopes(g, camX) {
     const a = this.ar, L = a.ropeL + 14 - camX, R = a.ropeR - 14 - camX, back = a.matY - 22, cols = this.ropeColors();
     const wob = a.shake * 2;
@@ -268,8 +317,8 @@ export class ArenaRenderer {
   }
   drawFront(g, camX) { if (this.ar.hasRing) this.sideRopes(g, camX, true); }
   drawScreen(g, camX) {
-    if (this.def.id === 'gym' || this.def.id === 'alley' || this.def.id === 'pier' || this.def.id === 'lobby' || this.def.id === 'basement') return;
-    const x = Math.round(410 - camX * .6) - 78, y = 58, w = 156, h = 40;
+    if (this.def.id === 'gym' || this.def.id === 'alley' || this.def.id === 'pier' || this.def.id === 'lobby' || this.def.id === 'basement' || this.def.id === 'deck') return;
+    const x = Math.round((this.farMid || 410) - camX * .6) - 78, y = 58, w = 156, h = 40;
     rect(g, '#1a1d33', x + 30, 0, 2, y); rect(g, '#1a1d33', x + w - 32, 0, 2, y);
     rect(g, '#06070e', x - 3, y - 3, w + 6, h + 6); rect(g, '#2a3150', x - 2, y - 2, w + 4, h + 4); rect(g, '#05060c', x, y, w, h);
     const s = this.screen;
@@ -299,6 +348,11 @@ export class ArenaRenderer {
     } else if (id === 'basement') {
       for (const x of [80, 300, 520, 740]) glow(g, x - camX * .6, 34, 46, '#ffb347', .28);
       g.fillStyle = 'rgba(4,3,8,.22)'; g.fillRect(0, 0, VIEW_W, 40); g.fillRect(0, VIEW_H - 30, VIEW_W, 30);
+    } else if (id === 'ship') {
+      const T = SHIP_THEME[this.def.floor] || SHIP_THEME[1], cx = (this.ar.ropeL + this.ar.ropeR) / 2 - camX;
+      cone(g, cx - 150, 30, 18, 170, 250, T.light, this.def.floor >= 8 ? .05 : .08); cone(g, cx + 150, 30, 18, 170, 250, T.light, this.def.floor >= 8 ? .05 : .08);
+      if (focus != null) cone(g, focus - camX, 20, 14, 120, 260, '#ffffff', .05 + this.cheer * .05);
+      if (this.def.floor >= 8) { g.fillStyle = 'rgba(2,4,14,.2)'; g.fillRect(0, 0, VIEW_W, 40); }
     } else if (id === 'alley') {
       glow(g, 180 - camX * .6, 116, 50, '#ff5fa2', .22); glow(g, 540 - camX * .6, 102, 50, '#49d6ff', .2);
     } else glow(g, 410 - camX * .6, 20, 120, '#ffe0b0', .12);

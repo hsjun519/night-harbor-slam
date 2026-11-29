@@ -53,7 +53,7 @@ export class Cutscene {
       this.cast[s.spawn] = a;
     } else if (s.spawn) {
       const N = NPCS[s.spawn], C = CHARACTERS[s.spawn], look = s.look || (N && N.look) || (C && C.look);
-      const a = new Actor(look, { x: s.x, face: s.face || 1, stance: s.stance || (N && N.stance) || 'calm', id: s.spawn });
+      const a = new Actor(look, { x: s.x, face: s.face || 1, stance: s.stance || (N && N.stance) || 'calm', id: s.spawn, y: s.y || 0 });
       a.idx = W.npcs.length + 1; a.cine = !s.keep; a.scripted = true;
       W.npcs.push(a); this.cast[s.spawn] = a;
     }

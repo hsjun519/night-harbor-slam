@@ -4,12 +4,12 @@ import { Career } from './CareerManager.js';
 import { yahangSteps, yahangOf, fogClearsCine } from './yahang.js';
 // the 선항 board in the halls, by the stage of the story (no quest, just the wall)
 function oceanAd(d) {
-  const st = d.ow && d.ow.state;
-  if (st === 'REBUILD' || st === 'INTERNATIONAL_ROUTE_OPEN') return 'WORLD WRESTLING — NEW SEASON';
-  if (st === 'CAPTAIN' || st === 'WAVE3') return 'THE KING IS COMING';
-  if (st === 'WAVE2' || st === 'GONE2') return 'THE SEVEN-FLOOR CHALLENGE';
-  if (st && st !== 'LOCKED' && st !== 'SIGNS') return 'THE OCEAN HAS ARRIVED';
-  if (st === 'SIGNS') return 'NEXT DESTINATION';
+  const st = oceanState(d), w = waveOf(d);
+  if (stateAtLeast(d, 'SHIP_SUNK')) return 'WORLD WRESTLING — NEW SEASON';
+  if (w === 3) return 'THE KING IS COMING';
+  if (w === 2) return 'THE SEVEN-FLOOR CHALLENGE';
+  if (stateAtLeast(d, 'FIRST_INVASION')) return 'THE OCEAN HAS ARRIVED';
+  if (st !== 'LOCKED') return 'NEXT DESTINATION';
   if (d.flags && d.flags.champion) return 'A NEW CHAMPION HAS RISEN';
   if ((d.fame || 0) >= 20) return "DISCOVER THE WORLD'S STRONGEST";
   return 'OCEAN WRESTLING — WORLD TOUR';
@@ -36,7 +36,13 @@ import { MOVES, FINISHERS } from '../data/moves.js';
 import { LOCATIONS, bakeLocation, drawWindows, streetFar, FLOOR } from './locations.js';
 import { NPCS, peopleAt, talk, roomBanter, preFightLine, PRE } from './npcs.js';
 import { Cutscene } from './Cutscene.js';
-import { ceremonyCine, signalCine, invasionCine, aftermathCine, secondWaveCine, afterSecondCine, captainCine, retreatCine, captainWinsCine, rebuiltCine } from './owStory.js';
+import { ceremonyCine, warningCine, invasionCine, specialTalk, afterSpecialCine, boardCine, haemuGate, haemuTalk, haemuDownCine, departureCine } from './wave1.js';
+import { proposalCine, secondWaveCine, letterSteps, cageCine, GATE_LINES, SWAEPA_TALK, BAEGAN_TALK, AFTER_LINES, vipTalkCine, heugikStory, BAEGAN_BREAK, rescueCine, retreatTwoCine, welcomeCine } from './wave2.js';
+import { cabinCine, pastCine, finalWaveCine, MUKHAE_GATE, MUKHAE_TALK, SIMYEON_EX_TALK, simyeonLeaves, SIMYEON_TALK, SIMYEON_GATE, simyeonDownCine, godongTalk, GODONG_TALK, godongDownCine, escapeCine, sinkingCine, fatesCine } from './wave3.js';
+import { OCEAN, FLOOR_PLAN, oceanState, waveOf, stateAtLeast, oceanDue, oceanStep, oceanSpecial, oceanWin, oceanOf, floorOpen, floorDone, maxFloor, nextNeed, hasTicket, canBoard, ticketPrice, giveTicket, chainOf, chainWin, chainReset, cleared, bossMissing } from './ocean.js';
+import { FLOORS, SHIP_MATCH, matchStep, shipLoc, floorOfLoc, ESCAPE_X, SHIP_FREE, SHIP_DINER, SHIP_VIP, SHIP_PROPS, PROP_NAMES, tauntDue, tauntMark, shipFloorName } from './leviathan.js';
+import { SHIP_GANGWAY } from './shipView.js';
+import { LOOKS } from '../data/looks.js';
 import { beggarState, beggarTalk, thanksSteps, lessonReady } from './beggar.js';
 import { Dialogue } from './Dialogue.js';
 import { SLOT_NAMES, saleOn, merchantOn, BUFF_NAMES, GANG, LEARNABLE, learnedText, OW } from './CareerManager.js';
@@ -85,11 +91,11 @@ export class WorldScene {
   }
   goDoor(d) {
     const A = this.game.audio;
-    const d0 = this.c.d; if (d.lock && !this.unlocked(d.lock)) { A.sfx('deny'); this.toast({ rivalgym: '문이 잠겨 있다. "명성 40 이상만 도장 깨기 접수"', dome: d0 && d0.ow && OW.damaged.includes(d0.ow.state) ? '등대 돔은 선항 레슬링의 습격으로 부서져 수리 중이다. 출입 금지.' : '"챔피언십 관계자 외 출입 금지"', basement: '"관계자 외 출입 금지" …문 아래에서 함성이 새어 나온다.', gymOpen: '로비 난투로 훈련장 문짝이 떨어져 나갔다. 김 반장에게 정리를 부탁하자.', hideout: '어둡고 좁은 골목. 쓰레기 더미 너머가 보이지 않는다. 골목 앞 영감이 여기 산다던데…' }[d.lock] || '잠겨 있다', '#ff8a8a'); return; }
+    const d0 = this.c.d; if (d.lock && !this.unlocked(d.lock)) { A.sfx('deny'); this.toast(this.shipLockText(d.lock) || { rivalgym: '문이 잠겨 있다. "명성 40 이상만 도장 깨기 접수"', dome: '"챔피언십 관계자 외 출입 금지"', basement: '"관계자 외 출입 금지" …문 아래에서 함성이 새어 나온다.', gymOpen: '로비 난투로 훈련장 문짝이 떨어져 나갔다. 김 반장에게 정리를 부탁하자.', hideout: '어둡고 좁은 골목. 쓰레기 더미 너머가 보이지 않는다. 골목 앞 영감이 여기 산다던데…' }[d.lock] || '잠겨 있다', '#ff8a8a'); return; }
     A.sfx('door');
     this.fadeT = this.fadeDur = .45; this.fadeTo = () => { this.enter(d.to, d.at); };
   }
-  unlocked(k) { const d = this.c.d; if (k === 'rivalgym') return d.fame >= 40 || d.flags.champion; if (k === 'dome') return !(d.ow && OW.damaged.includes(d.ow.state)) && ((d.contract && d.contract.title) || d.flags.champion); if (k === 'basement') return !!(d.revenge && d.revenge.invited) || !!d.flags.basementKnown || !!(d.ow && OW.damaged.includes(d.ow.state)); if (k === 'hideout') return !!d.flags.hideout; if (k === 'gymOpen') return !(d.br && d.br.lobby === 'damaged'); return true; }
+  unlocked(k) { const d = this.c.d; if (k === 'board') return canBoard(d); if (k === 'shipOff' || k === 'shipDown') return oceanState(d) !== 'ESCAPE_SEQUENCE'; if (/^ship\d+$/.test(k)) return floorOpen(d, +k.slice(4)) && oceanState(d) !== 'ESCAPE_SEQUENCE'; if (k === 'rivalgym') return d.fame >= 40 || d.flags.champion; if (k === 'dome') return (d.contract && d.contract.title) || d.flags.champion; if (k === 'basement') return !!(d.revenge && d.revenge.invited) || !!d.flags.basementKnown; if (k === 'hideout') return !!d.flags.hideout; if (k === 'gymOpen') return !(d.br && d.br.lobby === 'damaged'); return true; }
   // A choice can open the next conversation (시너지, 훈련기구, 커리어 마무리…): the one that asked closes right after,
   // so it only clears the slot while it is still its own, and a conversation over before it starts never takes it.
   say(steps, o = {}) {
@@ -127,20 +133,10 @@ export class WorldScene {
     // 골목 영감 walks up once a day on the street until he takes you in; in his gym he comes over when a lesson is due
     if (id === 'street' && !d.flags.hideout && d.day >= 2) { const B = beggarState(d), a = this.npcs.find(n => n.id === 'beggar'); if (a && B.askDay !== d.day && B.day !== d.day) { B.askDay = d.day; this.approach(a, () => this.say(beggarTalk(c, this)), { range: 380, speed: 55, near: 50 }); } }
     if (id === 'hideout' && lessonReady(d)) { const a = this.npcs.find(n => n.id === 'beggar'); if (a) this.approach(a, () => this.say(beggarTalk(c, this)), { range: 600, speed: 60, near: 50 }); }
-    // 선항 레슬링: whatever beat of the story is due (see CareerManager.owDue)
-    const due = !instant && !this.owBusy ? c.owDue(id) : null;
-    if (due) {
-      const s2 = d.season >= 2, foeLv = s2 ? 'expert' : 'hard';
-      if (due === 'signal') this.playCine(signalCine(this));
-      else {
-        this.owBusy = true;
-        if (due === 'invasion1') { const o = { opp: 'whiteivory', oppName: '쇄파', kind: 'invasion', mode: 'single', arena: 'pier', reward: 60000 + d.season * 20000, fame: 14, difficulty: foeLv }; this.playCine(invasionCine(this, () => this.startMatch('invasion', o))); }
-        if (due === 'invasion2') { const o = { opp: 'whiteivory', oppName: '쇄파 · 선항 선원', kind: 'invasion2', mode: 'tag', arena: 'pier', reward: 80000 + d.season * 20000, fame: 16, difficulty: foeLv }; this.playCine(brState(d).stage !== 'NONE' ? allianceCine(this, o, () => this.startMatch('invasion2', o)) : secondWaveCine(this, () => this.startMatch('invasion2', o))); }
-        if (due === 'invasion3') { const o = { opp: 'godong', oppName: '선장 고동', kind: 'invasion3', mode: 'single', arena: 'pier', reward: 150000 + d.season * 40000, fame: 30, difficulty: foeLv }; this.playCine(captainCine(this, () => this.startMatch('invasion3', o), d.ow.state === 'CAPTAIN')); }
-        if (due === 'rebuilt') { this.playCine(rebuiltCine(this)); }
-        return;
-      }
-    }
+    // 선항 레슬링 — THE THREE WAVES: whatever beat of the story is due here (ocean.js), then life on board
+    const due = !instant && !this.oceanBusy ? oceanDue(d, id) : null;
+    if (due) { this.oceanBeat(due); return; }
+    if (!instant && floorOfLoc(id) && this.onBoard(id)) return;
     // the pier: the fund is full (A NEW WAVE), then 구만석 사장 brings the invitation to the world stage
     if ((id === 'street' || id === 'lobby') && !instant && !this.endBusy && !d.ending) {
       if (harborFull(d)) { this.endBusy = true; this.playCine(newWaveCine(this), { onEnd: () => { this.endBusy = false; } }); return; }
@@ -269,6 +265,7 @@ export class WorldScene {
   // Start a match: kind official|free|practice|event|title|spar|dojo
   startMatch(kind, offer) {
     const c = this.c, d = c.d;
+    if (d.ow && d.ow.chain && !(kind === 'ship' && offer && offer.key === d.ow.chain.key)) chainReset(d);   // two in a row means two in a row
     const go = () => {
       const cfg = this.matchConfig(kind, offer);
       cfg.oceanAd = oceanAd(d);
@@ -278,6 +275,10 @@ export class WorldScene {
       this.game.playMatch(cfg, res => {
         const W2 = new WorldScene(this.game, c, {});
         W2.enter(here, px, true);
+        propsAfter(c.d, cfg, res);
+        // 묵해 down: the lights go out and 심연 walks to the ring (the exhibition, in the same ring)
+        const ex = W2.exhibitionFor(kind, offer, res);
+        if (ex) { W2.afterMatch({ kind, offer, res, quiet: true }); this.game.playMatch(W2.matchConfig('shipEx', ex), res2 => { const W3 = new WorldScene(this.game, c, {}); W3.enter(here, px, true); this.game.go(() => { W3.afterMatch({ kind: 'shipEx', offer: ex, res: res2 }); return W3; }); }); return; }
         // the holder of the case cashes in right there: this result is kept, the next match starts in the same ring
         const ci = W2.cashInFor(kind, offer, res);
         if (ci) {
@@ -299,9 +300,7 @@ export class WorldScene {
     const lv = o && o.difficulty || 'normal';
     const foe = id => { const e = Object.assign({ char: id, ctrl: 'ai', difficulty: lv }, kind === 'tutorial' || kind === 'practice' || kind === 'spar' ? {} : this.c.ddaFor(id, Career.strongKind(kind, o))); if (isBR(id) && kind !== 'tutorial') { const M = brMods(c, id, e.stats); e.stats = M.stats; e.moves = M.moves; } return e; };
     if (kind === 'tutorial') return { mode: 'practice', arena: 'gym', entrants: [me, { char: 'dohyun', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, tutorial: true, career: 1, music: 'gym' };
-    if (kind === 'invasion') return { beltHolder: d.flags.champion ? 'player' : null, entrances: c.entranceOpt(kind, o, this.game.settings), mode: 'single', arena: o.arena || 'pier', entrants: [me, Object.assign(foe(o.opp), { boss: true })], career: 1, boss: true, title: '선항 레슬링 침공', music: 'boss', introTime: 4.2, events: [{ kind: 'coachChair', when: 'foeLosing', below: .5, coachName: '선항 선원' }], preTalk: this.preTalk(o.opp, o) };
-    if (kind === 'invasion2') return { mode: 'tag', arena: 'pier', entrants: [me, o.partner === 'brLeader' ? Object.assign(foe('brLeader'), { team: 0 }) : { char: 'dohyun', ctrl: 'ai', difficulty: 'hard' }, foe('whiteivory'), foe('owsailor')], career: 1, title: '선항 레슬링 2차 침공 · 태그', music: 'boss', introTime: 4.2 };
-    if (kind === 'invasion3') return { beltHolder: d.flags.champion ? 'player' : null, entrances: c.entranceOpt(kind, o, this.game.settings), mode: 'single', arena: 'pier', entrants: [me, Object.assign(foe('godong'), { boss: true })], career: 1, boss: true, bossPhases: { by: ['hp'], max: 3 }, title: '선항 레슬링 3차 침공 · 선장 고동', music: 'boss', introTime: 4.8, preTalk: this.preTalk('godong', o) };
+    { const S = this.shipConfig(kind, o, me, foe, lv); if (S) { S.props = this.propsFor(kind, o); return S; } }
     if (kind === 'brRaid') {
       const lu = o.lineup, crew = lu.who.map(id => Object.assign(foe(id), { team: 1, waitTurn: 4.4, difficulty: d.season >= 2 ? 'hard' : 'normal' }));
       if (lu.late) crew.push(Object.assign(foe(lu.late), { team: 1, waitTurn: 4.4, late: 50, armed: 1, difficulty: d.season >= 2 ? 'hard' : 'normal' }));
@@ -309,7 +308,7 @@ export class WorldScene {
     }
     if (kind === 'brawl') {
       const B2 = c.gangMatch();
-      return { mode: 'street', arena: 'lobby', entrants: [Object.assign({}, me, { team: 0 }), ...B2.gang], career: 1, title: B2.gang.length > 2 ? '로비 난투 1 대 3' : '로비 난투', events: [{ kind: 'chairs', xs: [250, 640] }].concat(B2.events), introTime: 3.3, music: 'rumble', preTalk: this.preTalk('galchi', o) };
+      return { props: this.propsFor(kind, o), mode: 'street', arena: 'lobby', entrants: [Object.assign({}, me, { team: 0 }), ...B2.gang], career: 1, title: B2.gang.length > 2 ? '로비 난투 1 대 3' : '로비 난투', events: [{ kind: 'chairs', xs: [250, 640] }].concat(B2.events), introTime: 3.3, music: 'rumble', preTalk: this.preTalk('galchi', o) };
     }
     if (kind === 'revenge') return { mode: 'single', arena: 'basement', special: new RNG(d.day * 3 + 1).chance(.4) ? 'cage' : null, entrants: [me, foe(o.opp)], career: 1, boss: true, title: '지하 리벤지 매치', events: [{ kind: 'chairs', xs: [262, 638] }].concat(new RNG(d.day * 5 + d.season).chance(.5) ? [{ kind: 'coachChair', when: 'foeLosing', below: .6, coachName: `${o.oppName}의 패거리` }] : []), introTime: 3.6, music: 'boss', preTalk: this.preTalk(o.opp, o) };
     // favours: a friendly match in the basement; showing a move on them in the gym ring
@@ -329,7 +328,10 @@ export class WorldScene {
     if (o && o.cashIn && o.cashIn !== 'player') me.hpStart = Math.max(.3, o.hpLeft || .5);   // jumped right after your own match
     const runIn = brRunInDue(c, kind, o); if (runIn) brRunInMark(c, runIn);
     const beltHolder = d.flags.champion ? 'player' : o && o.opp && o.opp === c.champion ? o.opp : null;
-    return { beltHolder, beltVacant: !!(o && o.final), entrances: c.entranceOpt(kind, o, this.game.settings), music: o && isBR(o.opp) ? 'rival' : undefined, special: sp || null, falls: o && o.falls || 0, iron: o && o.iron || 0, bossPhases: o && o.bossPhases ? { by: ['fall', 'kickout', 'hp'], max: 3 } : null, events: this.matchEvents(kind, o).concat(runIn ? [{ kind: 'rivalRunIn', who: runIn, at: 20 + (d.day % 5) * 6, noContest: .35 }] : []).concat(d.buffs && d.buffs.chair ? [{ kind: 'chairs', xs: [270] }] : [], sp === 'cell' ? [{ kind: 'chairs', xs: [80, 820] }] : []), preTalk: o && CHARACTERS[o.opp] ? this.preTalk(o.opp, o) : null, mode: o && o.mode || 'single', arena: o && o.arena || 'hall', entrants: [me, bossF || foe(o ? o.opp : 'dohyun')], career: 1, boss: o && (o.title || o.opp === 'fogking' || o.kind === 'rival'), title: o && o.title ? '챔피언 타이틀 매치' : o && o.kind === 'weekly' ? '주간 파이널' : o && o.kind === 'brmatch' ? `${BR.name} · ${o.oppName}` : o && o.kind === 'dojo' ? '도장 깨기' : o && o.kind === 'rival' ? `라이벌전 ${o.rival}차전` : null, introTime: o && (o.title || o.kind === 'rival') ? 4.2 : 3.2 };
+    const quake = kind === 'official' && oceanState(d) === 'FIRST_INVASION_PENDING' && !!o && (o.arena || 'hall') === 'hall' && (o.mode || 'single') === 'single' && !o.title;   // the day 선항 레슬링 arrives
+    const cfg0 = { beltHolder, beltVacant: !!(o && o.final), entrances: c.entranceOpt(kind, o, this.game.settings), music: o && isBR(o.opp) ? 'rival' : undefined, special: sp || null, falls: o && o.falls || 0, iron: o && o.iron || 0, bossPhases: o && o.bossPhases ? { by: ['fall', 'kickout', 'hp'], max: 3 } : null, events: this.matchEvents(kind, o).concat(runIn ? [{ kind: 'rivalRunIn', who: runIn, at: 20 + (d.day % 5) * 6, noContest: .35 }] : []).concat(d.buffs && d.buffs.chair ? [{ kind: 'chairs', xs: [270] }] : [], sp === 'cell' ? [{ kind: 'chairs', xs: [80, 820] }] : []), preTalk: o && CHARACTERS[o.opp] ? this.preTalk(o.opp, o) : null, mode: o && o.mode || 'single', arena: o && o.arena || 'hall', entrants: [me, bossF || foe(o ? o.opp : 'dohyun')], career: 1, boss: o && (o.title || o.opp === 'fogking' || o.kind === 'rival'), title: o && o.title ? '챔피언 타이틀 매치' : o && o.kind === 'weekly' ? '주간 파이널' : o && o.kind === 'brmatch' ? `${BR.name} · ${o.oppName}` : o && o.kind === 'dojo' ? '도장 깨기' : o && o.kind === 'rival' ? `라이벌전 ${o.rival}차전` : null, introTime: o && (o.title || o.kind === 'rival') ? 4.2 : 3.2 };
+    if (quake) cfg0.events.push({ kind: 'oceanQuake', at: 20 + (d.day % 4) * 3 });
+    return cfg0;
   }
   afterMatch(info) {
     const c = this.c, { kind, offer, res } = info;   // info.quiet: a cash-in follows at once (no result screen yet)
@@ -339,6 +341,8 @@ export class WorldScene {
     if (kind === 'questTeach') { if (res.lesson) this.finishQuest('teach'); else this.toast('아직 기술을 보여 주지 못했다.', '#c9d4ff'); c.save(); return; }
     if (kind === 'synLesson') { const S = SYNERGY[offer.syn]; if (res.lesson) { c.learnSynergy(offer.syn); c.save(); this.game.audio.sfx('good'); this.toast(`시너지 습득: ${S.name}`, '#6be38a'); this.lesson = [{ who: 'trainer', text: `그거다. ${S.name}. 몸이 기억할 때까지 링에서 써 봐라.` }]; } else this.toast('수업을 끝내지 못했다. 다시 오면 수업료 없이 가르쳐 준다.', '#c9d4ff'); return; }
     const sum = c.applyResult(kind === 'spar' ? 'practice' : kind, res, { offer });
+    // the official match cut short: the harbour, the ship, the dark hall, and three sailors in the ring
+    if (res.result && res.result.interrupted) { c.save(); this.oceanBusy = true; const was = offer && CHARACTERS[offer.opp] ? offer.opp : null; this.playCine(invasionCine(this, () => { this.oceanBusy = false; this.startMatch('oceanSpecial', { opp: 'owchief', oppName: '선항 레슬링', kind: 'oceanSpecial', reward: OCEAN.special.money, fame: OCEAN.special.fame, difficulty: c.d.season >= 2 ? 'expert' : 'hard', was }); })); return; }
     if (kind === 'yahang' && res.won) { yahangOf(c.d).wins++; c.save(); }
     if (kind === 'yahangKing' && res.won) this.playCine(fogClearsCine(this));
     if (offer && offer.kind === 'dojo' && res.won) {
@@ -365,17 +369,11 @@ export class WorldScene {
       else if (L && L.fin) this.lesson = [{ who, text: `…내 피니셔까지 보여 줘야 하나. 좋아, '${FINISHERS[L.fin].name}'. 몸으로 기억해라.` }, { act: () => { c.learnFinisher(L.fin); c.save(); this.toast(`새 피니셔 습득: ${FINISHERS[L.fin].name} (Tab → 기술에서 F로 바꾸기)`, '#ffd65a'); this.game.audio.sfx('good'); } }];
       else this.lesson = [{ who, text: '더 가르칠 게 없군. 대신 이거라도 받아 둬.' }, { act: () => { c.earn(20000); this.toast('주간 파이널 특별 상금 +' + fmtMoney(20000), '#9be36b'); } }];
     }
-    // 선항 레슬링: win or lose, the dome is wrecked by the time the match is over
-    if ((kind === 'invasion' || kind === 'invasion2' || kind === 'invasion3') && c.d.ow) {
-      const st0 = c.d.ow.state;
-      c.owAfterMatch(kind, !!res.won); c.save();
-      if (kind === 'invasion') this.playCine(aftermathCine(this, !!res.won));
-      if (kind === 'invasion2') this.playCine(afterSecondCine(this, !!res.won));
-      if (kind === 'invasion3') this.playCine(res.won ? retreatCine(this) : captainWinsCine(this, st0 === 'CAPTAIN'));
-    }
+    // 선항 레슬링: the special match, the ship's gates, the sudden fights, the ticket (see shipAfter)
+    if (/^ship|^oceanSpecial$/.test(kind)) this.shipAfter(kind, offer, res);
     // the first belt: a ceremony
     if (kind === 'title' && res.won && c.d.flags.champion && !c.d.flags.ceremony && c.d.flags.champDay === c.d.day) this.playCine(ceremonyCine(this));
-    if (kind === 'free' || kind === 'dojo' || kind === 'brawl' || kind === 'revenge' || kind === 'weekly' || kind === 'invasion' || kind === 'invasion2' || kind === 'invasion3' || kind === 'brRaid') { const msgs = c.spendSlot(1); msgs.forEach(m => this.toast(m, '#ffb347')); }
+    if (kind === 'free' || kind === 'dojo' || kind === 'brawl' || kind === 'revenge' || kind === 'weekly' || kind === 'brRaid' || /^ship|^oceanSpecial$/.test(kind)) { const msgs = c.spendSlot(1); msgs.forEach(m => this.toast(m, '#ffb347')); }
     if (kind === 'brawl') {
       if (res.won) { c.d.flags.gangBeaten = (c.d.flags.gangBeaten || 0) + 1; this.toast('악동단을 쫓아냈다! 사장님이 로비 지킴이 보너스를 줬다.', '#9be36b'); }
       else if (!res.quit) { const st = Math.min(12000, c.d.money); if (st > 0) { c.pay(st); this.toast(`악동단이 지갑을 털어 갔다… -${fmtMoney(st)}`, '#ff8a8a'); } }
@@ -450,6 +448,7 @@ export class WorldScene {
     if (this.dialog) { this.dialog.update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.c.d.synNews && this.c.d.synNews.length && !fading) { const k = this.c.d.synNews.shift(), S = SYNERGY[k]; if (S) this.toast(`시너지가 추가되었습니다: ${needMoves(S).map(synName).join(' + ')} → ${S.name} (${S.kind === 'syn' ? '백 관장' : '파식대 학원'})`, '#ffd65a'); }
     if (this.c.d.flags.seasonEnd && !fading) { this.c.d.flags.seasonEnd = false; this.open(new Menus.SeasonEndMenu(this)); return; }
+    if (!fading && !this.escaping && this.loc === 'ship10' && oceanState(this.c.d) === 'ESCAPE_SEQUENCE' && p.x >= ESCAPE_X - 50) { this.escaping = true; this.playCine(escapeCine(this), { onEnd: () => { this.escaping = false; } }); return; }
     let mx = (inp.down('right') ? 1 : 0) - (inp.down('left') ? 1 : 0);
     if (fading) mx = 0;
     this.runCheck(p, mx);
@@ -477,7 +476,7 @@ export class WorldScene {
   nothingHere() {
     const p = this.player; let best = null, bd = 1e9;
     for (const a of this.npcs) { const d = Math.abs(a.x - p.x); if (d < bd) { bd = d; best = { x: a.x, name: NPCS[a.id].name }; } }
-    for (const d of this.L.doors) { const dd = Math.abs(d.x - p.x); if (dd < bd) { bd = dd; best = { x: d.x, name: d.label + ' 문' }; } }
+    for (const d of this.L.doors) { if (d.when && !d.when(this.c.d)) continue; const dd = Math.abs(d.x - p.x); if (dd < bd) { bd = dd; best = { x: d.x, name: d.label + ' 문' }; } }
     if (!best || bd > 260) return;
     if (this.hintT && this.t - this.hintT < 1.2) return;
     this.hintT = this.t;
@@ -488,6 +487,7 @@ export class WorldScene {
     const c = this.c, d = c.d, ct = d.contract;
     if (d.injury >= B.injuryDanger) return { text: '항구의원에서 부상 치료하기', loc: 'clinic', x: 400, col: '#ff8a8a' };
     if (!d.flags.metBoss) return { text: '사장실에 가서 구만석 사장과 대화하기', loc: 'office', x: 400 };
+    { const O = this.oceanObjective(); if (O) return O; }
     if (ct && ct.title) { const V = this.c.titleVenue; return { text: `${V.name}에서 타이틀 매치 (~${ct.day}일)`, loc: V.loc, x: V.x }; }
     if (ct) return { text: `경기장 대기실에서 계약 경기 — ${ct.oppName} (~${ct.day}일)`, loc: 'arena', x: 600, contract: 1 };
     if (d.injury >= B.injuryWarn) return { text: '부상 주의: 항구의원에 들러 치료하기', loc: 'clinic', x: 400, col: '#ffb347' };
@@ -498,7 +498,7 @@ export class WorldScene {
   routeTo(loc) {
     if (!LOCATIONS[loc] || loc === this.loc) return null;
     const prev = { [this.loc]: null }, q = [this.loc];
-    while (q.length) { const id = q.shift(); for (const dr of LOCATIONS[id].doors) { if (dr.lock && !this.unlocked(dr.lock)) continue; if (!(dr.to in prev)) { prev[dr.to] = { from: id, door: dr }; q.push(dr.to); } } }
+    while (q.length) { const id = q.shift(); for (const dr of LOCATIONS[id].doors) { if ((dr.lock && !this.unlocked(dr.lock)) || (dr.when && !dr.when(this.c.d))) continue; if (!(dr.to in prev)) { prev[dr.to] = { from: id, door: dr }; q.push(dr.to); } } }
     if (!(loc in prev)) return null;
     let step = prev[loc];
     while (step && step.from !== this.loc) step = prev[step.from];
@@ -552,7 +552,7 @@ export class WorldScene {
     let best = null, bd = NPC_R;
     for (const a of this.npcs) { const d = Math.abs(a.x - p.x); if (d < bd) { bd = d; best = { kind: 'npc', a, x: a.x, label: NPCS[a.id].name, verb: '대화' }; } }
     const npc = !!best;
-    for (const d of L.doors) { const dd = Math.abs(d.x - p.x); if (dd < DOOR_R && (!npc || dd < bd - 10)) { bd = dd; best = { kind: 'door', door: d, x: d.x, label: d.label, verb: d.lock && !this.unlocked(d.lock) ? '잠김' : '들어가기' }; } }
+    for (const d of L.doors) { if (d.when && !d.when(this.c.d)) continue; const dd = Math.abs(d.x - p.x); if (dd < DOOR_R && (!npc || dd < bd - 10)) { bd = dd; best = { kind: 'door', door: d, x: d.x, label: d.label, verb: d.lock && !this.unlocked(d.lock) ? '잠김' : '들어가기' }; } }
     const atDoor = best && best.kind === 'door';
     for (const o of L.objects) { if (o.when && !o.when(this.c.d)) continue; const dd = Math.abs(o.x - p.x); if (dd < Math.max(18, o.w / 2) && (!best || (npc ? dd < bd - 10 : atDoor ? dd < bd - 14 : dd < bd + 6))) { bd = dd; best = { kind: 'obj', o, x: o.x, label: typeof o.label === 'function' ? o.label(this.c.d) : o.label, verb: '조사' }; } }
     return best;
@@ -601,7 +601,7 @@ export class WorldScene {
       case 'dojo': this.dojoMenu(); break;
       case 'yahangBoard': this.say(yahangSteps(this.c, this)); break;
       // things that say more than they seem to: 선항's old ship, 등화, the boss's photo and the belt he keeps
-      case 'shipPainting': this.say(d.ow && !['LOCKED', 'SIGNS'].includes(d.ow.state) ? [{ who: 'boss', text: '내가 기억하던 선항은 저런 단체가 아니었는데…….', expr: 'sad' }] : [{ who: null, name: '오래된 배 그림', text: '거대한 여객선이 먼바다를 가르는 그림. 갑판 위에 작은 링이 그려져 있다.' }, { who: 'boss', text: '아, 저 배 말인가?' }, { who: 'boss', text: '옛날에는 저런 배를 타고 세계를 돌아다니며 레슬링을 하는 사람들도 있었지.' }, { who: 'boss', text: '나도 언젠가 저런 곳에서 경기를 열어 보고 싶었는데 말이야.' }]); break;
+      case 'shipPainting': this.say(stateAtLeast(d, 'FIRST_INVASION') ? [{ who: 'boss', text: '내가 기억하던 선항은 저런 단체가 아니었는데…….', expr: 'sad' }] : [{ who: null, name: '오래된 배 그림', text: '거대한 여객선이 먼바다를 가르는 그림. 갑판 위에 작은 링이 그려져 있다.' }, { who: 'boss', text: '아, 저 배 말인가?' }, { who: 'boss', text: '옛날에는 저런 배를 타고 세계를 돌아다니며 레슬링을 하는 사람들도 있었지.' }, { who: 'boss', text: '나도 언젠가 저런 곳에서 경기를 열어 보고 싶었는데 말이야.' }]); break;
       case 'donghwaPoster': this.say([{ who: null, name: '빛바랜 포스터', text: (d.yahang && d.yahang.king) ? '"항구 헤비급 챔피언 등화". 안개 속에서 가면을 벗던 그 얼굴이, 젊은 채로 웃고 있다.' : '"항구 헤비급 챔피언 등화". 12년 전 날짜. 등불처럼 환하게 웃는 챔피언이 벨트를 들고 있다.' }]); break;
       case 'oldPhoto': this.say([{ who: null, name: '빛바랜 사진', text: '젊은 시절의 사장과 벨트를 멘 챔피언이 어깨동무를 하고 있다. 뒷면에 적힌 글씨: "등화와 함께, 항구 챔피언십 우승 날."' }]); break;
       case 'beltCase': this.say([{ who: null, name: '유리 상자 속 벨트', text: '"항구 헤비급 챔피언". 12년 전 등화가 반납한 벨트다. 사장이 손수 닦아 왔는지 금박만은 아직 빛난다.' }, ...(d.flags.champion ? [{ who: 'boss', text: '이제 저건 그냥 옛날 벨트야. 진짜는 자네 허리에 있으니까.', expr: 'happy' }] : [])]); break;
@@ -614,7 +614,7 @@ export class WorldScene {
       case 'fishSpot': if (!d.owned.includes('rod')) this.say([{ who: null, name: '낚시터', text: '물 밑으로 고기 그림자가 지나간다. 낚싯대가 있으면 여기서 낚시를 할 수 있겠다. (돛대 상회)' }]); else this.open(new Training(this, 'fish', 0)); break;
       case 'wave': if (waveOpen(d)) { A.sfx('ui'); this.open(new Menus.WaveMenu(this)); } else this.say([{ who: null, name: '웨이브 상회', text: `"${MARKET.waveDay}일차 입고 예정". 컨테이너 문에 큼지막한 파도 그림. 안에서 포장 뜯는 소리가 난다.` }]); break;
       case 'pierEnd': this.pierEnd(); break;
-      default: this.toast(o.label);
+      default: if (!this.shipObject(o)) this.toast(o.label);
     }
   }
   // ---- favours and liking ----
@@ -763,6 +763,213 @@ export class WorldScene {
       { label: '그만두기', go: [] },
     ] }]);
   }
+
+  // ==================================================================== 선항 레슬링 — THE THREE WAVES
+  oceanBeat(due) {
+    const done = () => { this.oceanBusy = false; }, play = s => this.playCine(s, { onEnd: done });
+    this.oceanBusy = true;
+    const S = { warning: warningCine, departure1: departureCine, proposal: proposalCine, second: secondWaveCine, retreat2: retreatTwoCine, welcome: welcomeCine, cabin: cabinCine, past: pastCine, final: finalWaveCine, sinking: sinkingCine, fates: fatesCine }[due];
+    if (S) play(S(this)); else done();
+  }
+  // walking onto a floor: the first boarding of each wave, the 6th floor's quarrel, the 10th's corridor, a sailor
+  onBoard(id) {
+    const c = this.c, d = c.d, o = oceanOf(d), w = waveOf(d), n = floorOfLoc(id), done = () => { this.oceanBusy = false; };
+    o.boarded = o.boarded || {};
+    if (n === 1 && w && !o.boarded[w]) { o.boarded[w] = d.day; c.save(); this.oceanBusy = true; this.playCine(w === 2 ? cageCine(this) : w === 1 ? boardCine(this) : [{ bars: 1 }, { music: 'ship' }, { sfx: 'warn' }, { caption: '철갑을 두른 배. 그런데 복도 어딘가에서 짧은 경보음이 울린다.', dur: 3.2 }, { caption: '8층부터 10층까지 — 선장의 왕좌로.', dur: 2.8 }, { bars: 0 }], { onEnd: done }); return true; }
+    if (n === 6 && w === 2 && !o.vipTalk && !cleared(d, 'whiteivory')) { this.playCine(vipTalkCine(this)); return true; }
+    if (n === 10 && oceanState(d) === 'FLOOR_9_CLEARED') { oceanStep(d, 'gate'); c.save(); this.playCine([{ bars: 1 }, { cam: 60, dur: .01 }, { caption: '10층으로 이어지는 복도. 선항 레슬링의 역사가 벽을 따라 걸려 있었다.', dur: 3.4 }, { cam: 640, dur: 4.2, with: 1 }, { caption: '그리고 그 끝에, 이 배에서 가장 거대한 문.', dur: 3 }, { cam: 920, dur: 2 }, { cam: null }, { bars: 0 }]); return true; }
+    const T = tauntDue(c, id, new RNG(d.day * 53 + n * 7 + (o.tauntSeed = (o.tauntSeed || 0) + 1)).next());
+    if (T) {
+      let a = this.npcs.find(p => p.id === T.who && !p.scripted);
+      if (!a) { const N = NPCS[T.who]; a = new Actor(N.look, { x: Math.max(40, this.player.x - 260), face: 1, stance: 'street', id: T.who }); a.idx = this.npcs.length + 1; this.npcs.push(a); }
+      tauntMark(d, T.key); c.save();
+      this.approach(a, () => this.say(this.tauntLines(T)), { range: 460, speed: 120 });
+      return true;
+    }
+    return false;
+  }
+  tauntLines(T) {
+    const c = this.c, d = c.d, w = waveOf(d), price = Math.min(d.money, 6000 + w * 2000), name = CHARACTERS[T.who].name;
+    const offer = { opp: T.who, oppName: name, reward: T.friendly ? 12000 : 18000 + w * 6000, fame: T.friendly ? 2 : 1, kind: 'shipBrawl', difficulty: w >= 2 ? 'hard' : 'normal', friendly: T.friendly };
+    const fight = () => this.startMatch('shipBrawl', offer);
+    if (T.friendly) return [{ who: T.who, text: w === 3 ? '…저기, 챔피언. 선장님과 붙기 전에 네 경기를 직접 느껴 보고 싶다. 친선으로 한 판 어때?' : '이봐. 네 경기 봤다. 돈 같은 건 됐고, 친선 경기 한 판 어때?' }, { choice: [{ label: '좋다, 여기서 한 판', act: fight }, { label: '다음에', go: [{ who: T.who, text: '그래. 위층에서 지지 마라.' }] }] }];
+    const open = w === 1 ? [{ who: T.who, text: '처음 보는 얼굴인데?' }, { who: T.who, text: '돈 내놔. 아니면 한판 붙든지.', expr: 'smug' }, { who: T.who, text: '여긴 우리 배라고.' }] : [{ who: T.who, text: '또 왔군. 해무 갑판장님을 이긴 녀석이지?' }, { who: T.who, text: '여기서 내가 널 잡으면 갑판장 자리도 꿈이 아니지. 한판 붙자.', expr: 'fierce' }];
+    return [...open, { prompt: '선원이 앞을 막아섰다', choice: [
+      { label: '"한판 붙지." (이 자리에서 돌발 경기)', act: fight },
+      ...(price > 0 ? [{ label: `돈을 준다 (${fmtMoney(price)})`, go: [{ act: () => { c.pay(price); c.save(); this.toast(`선원에게 ${fmtMoney(price)}을 뜯겼다`, '#ff8a8a'); } }, { who: T.who, text: '흥, 말이 통하는군.' }] }] : []),
+      { label: '무시하고 지나간다', go: [{ who: T.who, text: '…겁쟁이 챔피언이군. 위층에서도 그렇게 도망쳐 봐라.' }, { act: () => { d.fame = Math.max(0, d.fame - 1); } }] },
+    ] }];
+  }
+  shipLockText(k) {
+    const d = this.c.d;
+    if (k === 'board') return '승선구는 경호원이 지키고 있다. 먼저 입장료를 내자 (경호원에게 말 걸기).';
+    if ((k === 'shipOff' || k === 'shipDown' || /^ship\d+$/.test(k)) && oceanState(d) === 'ESCAPE_SEQUENCE') return '통로가 무너져 내렸다! 10층 끝 큰 창문 쪽으로!';
+    if (/^ship\d+$/.test(k)) { const n = +k.slice(4); return n > maxFloor(d) ? `${n}층은 이번 원정에서 열리지 않았다.` : `${n}층 계단은 아직 막혀 있다 — ${n - 1}층의 필수 경기를 이기자.`; }
+    return null;
+  }
+  shipDone(n) { return floorDone(this.c.d, n); }
+  shipFloorName(n) { return shipFloorName(n); }
+  // the goal line while the ship is in: the ticket, the gangway, the next floor's gate, the way out
+  oceanObjective() {
+    const d = this.c.d, s = oceanState(d), w = waveOf(d), here = floorOfLoc(this.loc);
+    if (s === 'ESCAPE_SEQUENCE') return { text: '빨리 탈출하자! — 10층 끝 큰 창문', loc: 'ship10', x: ESCAPE_X, col: '#ff8a8a' };
+    if (s === 'SECOND_INVASION') return { text: 'SAVE THE MANAGER — 사장실을 확인하자', loc: 'office', x: 400, col: '#ff8a8a' };
+    if (s === 'FIRST_FLOORS_CLEARED') return here ? { text: '배에서 내리기 — 1층 승선구', loc: 'ship1', x: 56, col: '#9fd6ff' } : null;
+    if (!w || stateAtLeast(d, 'GODONG_DEFEATED') || s === 'MANAGER_RESCUED') return null;
+    const goal = w === 1 ? '바다에서 온 도전자들' : w === 2 ? 'SAVE THE MANAGER' : '최후의 매치';
+    if (!here) return hasTicket(d) ? { text: `${goal} — 리바이어던 승선구`, loc: 'street', x: SHIP_GANGWAY, col: '#9fd6ff' } : { text: `${goal} — 부두 끝 경호원에게 승선권`, loc: 'street', x: 2262, col: '#9fd6ff' };
+    const nx = nextNeed(d);
+    if (!nx) return null;
+    return { text: `${goal} — ${nx.floor}층 경기장: ${CHARACTERS[SHIP_MATCH[nx.key].opp].name}`, loc: shipLoc(nx.floor), x: FLOORS[nx.floor].gate, col: '#9fd6ff' };
+  }
+  // the ring gate of a floor: the next required match (the officer's own words first), or the free matches
+  shipGate(n, who) {
+    const c = this.c, d = c.d, o = oceanOf(d);
+    if (oceanState(d) === 'ESCAPE_SEQUENCE') { this.toast('경기장은 비었다. 지금은 탈출이 먼저다!', '#ff8a8a'); return; }
+    if (o.chain && o.chain.day !== d.day) chainReset(d);
+    const keys = FLOOR_PLAN[n].need.filter(k => !cleared(d, k)), key = who && keys.includes(who) ? who : keys[0];
+    if (!key) {
+      const F = SHIP_FREE[n];
+      if (F && waveOf(d)) this.say([{ who: null, name: FLOORS[n].name, text: '필수 경기는 끝났다. 링에서는 선원들이 돈을 걸고 기다린다.' }, { choice: F.map(f => ({ label: `자유 경기: ${CHARACTERS[f.opp].name} (${fmtMoney(f.reward)})`, act: () => this.startMatch('shipFree', Object.assign({ kind: 'shipFree', floor: n, oppName: CHARACTERS[f.opp].name, difficulty: f.lv }, f)) })).concat([{ label: '그만둔다', go: [] }]) }]);
+      else this.say([{ who: null, name: FLOORS[n].name, text: '이 층의 경기장은 조용하다. 필수 경기는 모두 끝냈다.' }]);
+      return;
+    }
+    const step = chainOf(d, key), M = matchStep(key, step);
+    const lines = step ? BAEGAN_BREAK_OR(key) : this.gateLines(key);
+    this.say([...lines, { who: null, name: M.title, text: `규칙: ${M.rule}` }, { prompt: M.title, choice: [{ label: step ? `${step + 1}경기 시작` : '링에 오른다', act: () => this.shipStart(key, step) }, { label: '아직이다', go: step ? [{ who: null, name: '', text: '숨을 고르자. 오늘 안에 돌아오면 연속 도전이 이어진다. (다른 경기를 하거나 날이 바뀌면 처음부터)' }] : [] }] }]);
+  }
+  gateLines(key) {
+    if (key === 'f1') return [{ who: null, name: '1층 경기장', text: '"오늘의 첫 손님! 항구에서 왔다는 챔피언! 우리 선원 하나가 상대해 드린다!"' }];
+    if (key === 'f2') return [{ who: 'owmate', text: '정식 선원이다. 갑판원이랑은 다르지. 핀폴로만 끝나는 경기, 버틸 수 있겠어?', expr: 'smug' }];
+    if (key === 'haemu') return haemuGate();
+    if (key === 'mukhae') return MUKHAE_GATE();
+    if (key === 'simyeon') return SIMYEON_GATE();
+    if (key === 'godong') return [{ who: null, name: '왕좌의 문', text: '선항 레슬링에서 가장 거대한 문. 문 너머에서 낮은 고동 소리가 울린다. 쿵. 쿵. 쿵.' }];
+    return GATE_LINES[key] ? GATE_LINES[key]() : [];
+  }
+  shipStart(key, step = 0) {
+    const d = this.c.d, M = SHIP_MATCH[key], last = !M.steps || step >= M.steps.length - 1;
+    this.startMatch('ship', { kind: 'ship', key, step, opp: M.opp, oppName: CHARACTERS[M.opp].name, reward: last ? M.reward : 30000, fame: last ? M.fame : 2, difficulty: (M.lv || [])[d.season >= 2 ? 1 : 0] || 'hard', arena: 'ship' + M.floor, mode: M.mode || 'single' });
+  }
+  // the ship's match configs (null: not one of them)
+  shipConfig(kind, o, me, foe, lv) {
+    const c = this.c, d = c.d;
+    if (kind === 'oceanSpecial') {
+      const crew = ['owchief', 'owsailor', 'owsailor'].map((id, i) => Object.assign(foe(id), { team: 1, waitTurn: 4.2, armed: i < 2 ? 1 : 0, difficulty: lv }, i ? { stats: scaled(id, .82) } : {}));
+      const was = o.was ? [{ char: o.was, ctrl: 'dummy', difficulty: 'normal', team: 1, downed: 1 }] : [];
+      return { mode: 'street', arena: 'hall', entrants: [Object.assign({}, me, { team: 0 }), ...crew, ...was], career: 1, boss: true, title: 'SPECIAL MATCH — CHAMPION VS OCEAN WRESTLING · 1 VS 3', ruleText: '셋을 모두 쓰러뜨리면 승리 · 링 밖 카운트 없음 · 의자 허용', blackIn: 1.8, introTime: 3.8, music: 'boss', preTalk: specialTalk(), events: [{ kind: 'chairs', xs: [300, 600] }] };
+    }
+    if (kind === 'ship' || kind === 'shipEx') {
+      const M = kind === 'shipEx' ? matchStep('simyeonEx', 0) : matchStep(o.key, o.step || 0), n = M.floor, key = kind === 'shipEx' ? 'simyeonEx' : o.key;
+      const F = Object.assign(foe(M.opp), { boss: true, difficulty: (M.lv || [])[d.season >= 2 ? 1 : 0] || lv, aiBoost: M.aiBoost || 0 });
+      if (M.opp === 'godong') Object.assign(F, { look: LOOKS.godongMask, unmask: LOOKS.godong, name: '가면을 쓴 사내' });
+      if (key === 'simyeon' && (o.step || 0) === 1) F.aiBoost = .2;
+      const late = (M.late || []).map((id, i) => Object.assign(foe(id), { team: 1, late: 72 + i * 5, lateHp: .55, waitTurn: 3.6, difficulty: 'normal', stats: scaled(id, .6) }));
+      const cfg = { mode: M.mode || 'single', special: M.special || null, falls: M.falls || 0, iron: M.iron || 0, rules: Object.assign({}, M.rules || {}, M.downs ? { downs: M.downs } : {}), arena: 'ship' + n, entrants: [me, F, ...late], career: 1, boss: true, title: M.title, ruleText: M.rule, music: 'boss', introTime: 4.2, prize: M.prize || null,
+        arenaOver: { watcher: M.watcher && !stateAtLeast(d, 'FLOOR_9_CLEARED') ? M.watcher : null, bossCage: n === 7 && bossMissing(d) ? 1 : 0 }, entrances: c.entranceOpt(kind, o, this.game.settings), talk: (SHIP_TALK[key] || (() => null))(), preTalk: (SHIP_PRE[key] || (() => null))(d, o.step || 0), events: [] };
+      if (key === 'haemu') cfg.events.push({ kind: 'coachChair', when: 'foeLosing', below: .45, coachName: '선항 선원' });
+      if (M.blackout) cfg.events.push({ kind: 'lightsOut', at: 34 }, { kind: 'lightsOut', at: 82 });
+      if (M.exhibition) Object.assign(cfg, { exhibition: Object.assign({ foe: M.opp }, M.exhibition), entrances: { short: 0, only: [M.opp] }, blackIn: 2.2 });
+      if (M.opp === 'godong') cfg.bossPhases = { by: ['fall'], max: 4, names: ['', '노도', '해일', '대양'] };
+      if (key === 'simyeon' && (o.step || 0) === 1) cfg.bossPhases = { by: ['hp'], max: 2, names: ['', '심해의 압력'] };
+      if (M.special === 'cage' && n === 9) cfg.cageDrop = 1;
+      return cfg;
+    }
+    if (kind === 'shipBrawl' || kind === 'shipTicket') {
+      const L = this.L, sx = clamp(Math.round(this.player.x - 450), 0, Math.max(0, L.w - 900));
+      return { mode: 'street', arena: 'deck', arenaOver: { backdrop: { img: L.bg, sx }, name: L.name }, entrants: [Object.assign({}, me, { team: 0 }), Object.assign(foe(o.opp), { team: 1, difficulty: o.difficulty || lv })], career: 1, title: kind === 'shipTicket' ? '부두 위의 한 판 — 승선권을 걸고' : o.friendly ? `친선 경기 — ${L.name}` : `돌발 경기 — ${L.name}`, ruleText: 'KO 승리 · 서 있던 그 자리가 경기장이다', introTime: 2.6, music: 'rumble' };
+    }
+    if (kind === 'shipFree' || kind === 'shipJob') return { mode: o.mode || 'single', rules: { ringOut: 'none' }, arena: 'ship' + (o.floor || 1), entrants: [me, foe(o.opp)], career: 1, title: kind === 'shipJob' ? `선원장의 계약 — ${o.label || ''}` : `선항 자유 경기 — ${o.oppName}`, ruleText: o.mode === 'pin' ? '3카운트 핀폴로만 승리 · 링 밖 카운트 없음' : 'KO 승리 · 링 밖 카운트 없음', introTime: 3, music: 'ship' };
+    return null;
+  }
+  // props wait in your corner in the matches that allow them (one a match, the oldest first)
+  propsFor(kind, o) {
+    const d = this.c.d, P = d.props || [];
+    if (!P.length) return [];
+    const ok = ['shipBrawl', 'shipTicket', 'oceanSpecial', 'brawl', 'revenge', 'brRaid'].includes(kind) || (kind === 'ship' && o && SHIP_MATCH[o.key] && SHIP_MATCH[o.key].props);
+    return ok ? [Object.assign({ idx: 0 }, P[0])] : [];
+  }
+  // 묵해 just went down: straight into 심연's exhibition (once)
+  exhibitionFor(kind, offer, res) {
+    const d = this.c.d;
+    if (kind !== 'ship' || !offer || offer.key !== 'mukhae' || !res.won || res.quit) return null;
+    if (d.ow && d.ow.exhibition) return null;
+    return { kind: 'shipEx', key: 'simyeonEx', opp: 'simyeon', oppName: '심연', reward: 0, fame: 0, difficulty: d.season >= 2 ? 'expert' : 'expert' };
+  }
+  shipAfter(kind, offer, res) {
+    const c = this.c, d = c.d, won = !!res.won, o = oceanOf(d);
+    if (kind === 'oceanSpecial') { oceanSpecial(d, won); c.save(); this.playCine(afterSpecialCine(this, won)); return; }
+    if (kind === 'shipEx') { o.exhibition = res.result && res.result.exhibition ? 'done' : won ? 'win' : 'done'; c.save(); this.playCine(simyeonLeaves(this)); return; }
+    if (kind === 'shipTicket') { if (won) { giveTicket(d); c.save(); this.toast('승선권을 얻었다! 경호원이 길을 비켰다', '#9fd6ff'); } else this.toast('경호원: "돈을 모아 오든가, 다시 덤비든가."', '#ff8a8a'); return; }
+    if (kind === 'shipBrawl') { if (!won && !offer.friendly && !res.quit) { const st = Math.min(10000, d.money); if (st > 0) { c.pay(st); this.toast(`선원이 지갑을 털어 갔다… -${fmtMoney(st)}`, '#ff8a8a'); } } return; }
+    if (kind === 'shipJob') { o.jobs = o.jobs || {}; o.jobs[offer.id] = d.day; c.save(); return; }
+    if (kind !== 'ship' || !offer) return;
+    const key = offer.key, M = SHIP_MATCH[key];
+    if (!won) {
+      if (M.steps && chainOf(d, key)) { chainReset(d); this.toast('연속 도전 실패 — 처음부터 다시 도전할 수 있다', '#ff8a8a'); }
+      if (key === 'godong') { o.iron = o.iron || {}; o.iron.tries = (o.iron.tries || 0) + 1; this.lesson = [{ who: 'godong', text: '다시 오너라. 왕좌는 도망가지 않는다.' }]; }
+      c.save(); return;
+    }
+    if (M.steps && (offer.step || 0) < M.steps.length - 1) {
+      chainWin(d, key); c.save();
+      this.lesson = [...BAEGAN_BREAK_OR(key), { choice: [{ label: '2경기 시작', act: () => this.shipStart(key, 1) }, { label: '잠시 숨을 고른다 (오늘 안에 경기장 문으로)', go: [{ who: null, name: '', text: '붕대와 음료는 Tab → 소지품에서. 다른 경기를 하거나 날이 바뀌면 처음부터 다시다.' }] }] }];
+      return;
+    }
+    chainReset(d);
+    oceanWin(d, key); c.save();
+    if (key === 'haemu') this.playCine(haemuDownCine(this));
+    else if (key === 'baegan') this.playCine(rescueCine(this));
+    else if (key === 'simyeon') this.playCine(simyeonDownCine(this));
+    else if (key === 'godong') this.playCine(godongDownCine(this));
+    else if (key === 'heugik') this.lesson = heugikStory(this);
+    else if (AFTER_LINES[key]) this.lesson = AFTER_LINES[key];
+    if (floorDone(d, M.floor) && M.floor < 10 && !['haemu', 'baegan', 'simyeon', 'godong'].includes(key)) this.toast(`${M.floor + 1}층 계단이 열렸다!`, '#ffd65a');
+  }
+  buyTicket() { const c = this.c, d = c.d, p = ticketPrice(d); if (!c.pay(p)) { this.game.audio.sfx('deny'); this.toast('돈이 모자란다 — "돈 대신 실력을 보여 준다"로 대신할 수도 있다', '#ff8a8a'); return; } giveTicket(d); c.save(); this.game.audio.sfx('coin'); this.toast(`승선권 ${fmtMoney(p)} — 이번 원정 동안 계속 드나들 수 있다. 승선구로!`, '#9fd6ff'); }
+  ticketFight() { this.startMatch('shipTicket', { opp: 'owsailor', oppName: '선항 선원', reward: 0, fame: 1, kind: 'shipTicket', difficulty: 'normal' }); }
+  shipFriendly(opp, title) { this.startMatch('shipBrawl', { opp, oppName: title || CHARACTERS[opp].name, reward: 10000, fame: 2, kind: 'shipBrawl', friendly: 1, difficulty: 'normal' }); }
+  startShipJob(j) { this.startMatch('shipJob', Object.assign({ kind: 'shipJob', oppName: CHARACTERS[j.opp].name, difficulty: j.lv }, j)); }
+  openShipShop(kind) {
+    const c = this.c, d = c.d;
+    if (kind === 'diner') this.open(new Menus.StockMenu(this, { title: '만선관 — 갑판 식당', sub: '바다 위의 밥. 비싸지만 든든하다.', col: '#ffcf8a', items: SHIP_DINER }));
+    else if (kind === 'vip') this.open(new Menus.StockMenu(this, { title: 'VIP 라운지', sub: '6층 VIP 갑판의 만찬. 비싼 만큼 몸이 가벼워진다.', col: '#e0b84a', items: SHIP_VIP }));
+    else this.open(new Menus.StockMenu(this, { title: '닻과 의자 — 경기용 소품 상점', sub: '소품 허용 경기에서만 쓴다. 다음 그런 경기 때 내 코너에 놓인다.', col: '#ffb347', items: SHIP_PROPS, can: () => (d.props || []).length < 3, why: () => '소품은 세 개까지만 맡겨 둘 수 있다', onBuy: it => { (d.props || (d.props = [])).push({ id: it.id, kind: it.id, uses: null }); }, note: it => `보관 ${(d.props || []).filter(p => p.kind === it.id).length}개`, foot: `보관 ${(d.props || []).length}/3` }));
+  }
+  // 5th floor: the premium rig: one session at one and a half times the effect
+  shipTraining() {
+    const c = this.c, d = c.d, cost = 30000, games = [['bench', '벤치프레스'], ['rope', '줄넘기'], ['mitt', '미트 치기'], ['bridge', '목 브릿지'], ['breath', '호흡 훈련']];
+    this.say([{ who: null, name: '고급 훈련장', text: `선항 선수들이 쓰는 훈련 장비. ${fmtMoney(cost)}에 한 번, 효과 1.5배.` }, { choice: games.map(([id, nm]) => ({ label: `${nm} (${fmtMoney(cost)})`, act: () => { if (!c.pay(cost)) { this.toast('돈이 모자란다', '#ff8a8a'); return; } d.buffs.train = 1.5; const t = new Training(this, id, 0); t.restoreX = 1; this.open(t); } })).concat([{ label: '그만둔다', go: [] }]) }]);
+  }
+  // the things to look at on board
+  shipObject(o) {
+    const c = this.c, d = c.d, w = waveOf(d), N = (name, text) => ({ who: null, name, text });
+    switch (o.act) {
+      case 'shipRing': this.shipGate(this.L.ship); return true;
+      case 'shipDesk': this.say(talk('shipPurser', c, this)); return true;
+      case 'shipCrest': this.say([N('선항 레슬링 문장', '파도 위로 솟은 고래 꼬리. "OCEAN WRESTLING — 세계의 바다가 우리의 링이다."')]); return true;
+      case 'shipRules': this.say([N('선항 경기 규칙판', '1. 링 밖 10카운트는 없다. 2. 소품 허용 경기에서는 경기용 소품을 쓸 수 있다. 3. 철창·래더·다인전·아이언맨, 층마다 승리 조건이 다르다. 4. 경기 중 난입이 있을 수 있다.'), N('선항 경기 규칙판', '"규칙은 경기 전에 반드시 확인할 것. 모르고 졌다는 변명은 받지 않는다." — 선원장')]); return true;
+      case 'shipNotice': this.say([N('정비 안내문', w === 1 ? '"하층 배관 정비 중. 일부 통로 출입 제한." 누군가 아래에 작게 적어 놓았다. "또?"' : w === 2 ? '"정비 기간 연장." 종이가 세 장째 겹쳐 붙어 있다. 바닥이 가끔 끼익 소리를 낸다.' : '"철갑 개조 완료 — 단, 하층 격벽 점검 중." 글씨가 급하게 휘갈겨져 있다.')]); return true;
+      case 'shipDiner': this.openShipShop('diner'); return true;
+      case 'vipBar': this.openShipShop('vip'); return true;
+      case 'propShop': this.openShipShop('props'); return true;
+      case 'arcade': this.open(new Training(this, o.game, 2000)); return true;
+      case 'shipTrain': this.shipTraining(); return true;
+      case 'crewPhoto': this.say([N('오래된 단체 사진', '"육대 갑판장". 선항 레슬링의 여섯 갑판장이 갑판 위에서 팔짱을 끼고 있다.'), N('오래된 단체 사진', '맨 끝 한 사람은 그늘에 가려 얼굴이 잘 보이지 않는다. 셔츠에 혹등고래 무늬… 어디선가 본 듯한 어깨다.')]); return true;
+      case 'jellyTank': this.say([N('해파리 수조', '푸르게 빛나는 해파리들이 천천히 떠다닌다. 안개 기계가 바닥을 따라 연기를 뿜는다. 해무의 무대 장치다.')]); return true;
+      case 'cageRack': this.say([N('철창 시설', '"규칙은 많을수록 재밌다." 쇠사슬과 철창 벽이 층 한쪽을 다 차지했다. 흑린이 좋아하는 놀이터다.')]); return true;
+      case 'officerPhotos': this.say([N('역대 선항 간부 사진', '역대 간부들의 초상. 해무, 흑린, 적갑, 청창, 쇄파, 흑익… 그리고 비어 있는 액자 하나.'), N('역대 선항 간부 사진', '빈 액자 아래 이름표만 남아 있다. "제6갑판장 — 역조". 누군가 일부러 사진을 떼어 낸 자국이다.')]); return true;
+      case 'cageView': this.say([N('경기장 쪽 창', bossMissing(d) ? '창 너머 7층 경기장 위에 거대한 케이지가 매달려 있다. 안에서 누군가 손을 흔든다… 사장님이다!' : '텅 빈 경기장. 천장에 끊어진 쇠사슬만 흔들린다.')]); return true;
+      case 'alarmPanel': this.say([N('경보 패널', w === 3 ? '하층 격벽 경고등이 깜빡인다. 누군가 테이프로 경보 스위치를 막아 놓았다. "선장님 경기가 끝날 때까지 울리지 말 것."' : '빨간 불과 노란 불. 정비 중이라는 쪽지가 붙어 있다.')]); return true;
+      case 'captainBox': this.say([N('선장 관람석', stateAtLeast(d, 'FLOOR_9_CLEARED') ? '비어 있는 선장석. 등받이에 흰긴수염고래가 새겨져 있다.' : '가장 높은 곳의 관람석. 가면을 쓴 사내가 늘 거기서 경기를 내려다본다고 한다. 들어갈 수 없다.')]); return true;
+      case 'exBelts': this.say([N('역대 벨트', '세계 곳곳의 항구에서 가져온 챔피언 벨트들. 선항 레슬링이 이긴 단체들의 이름이 새겨져 있다.')]); return true;
+      case 'exTrophies': this.say([N('세계 각지의 트로피', '얼음 항구, 사막 항구, 안개 항구… 트로피마다 날짜와 항구 이름. 수십 년 치 항해의 기록이다.')]); return true;
+      case 'exShips': this.say([N('선항의 옛 배 사진', '작은 어선 위의 링, 화물선 위의 링, 그리고 이 리바이어던. 처음엔 이렇게 작은 배였던 모양이다.')]); return true;
+      case 'exPosters': this.say([N('옛 경기 포스터', '"세계 순회 개막전 — 바다 위의 링". 빛바랜 포스터 속 관중들이 웃고 있다. 선항도 한때는 이런 단체였다.')]); return true;
+      case 'exCrewPhoto': this.say([N('육대 갑판장 — 마지막 단체 사진', '여섯 갑판장이 나란히 웃고 있다. 이번에는 아무도 그늘에 가려 있지 않다.'), N('육대 갑판장 — 마지막 단체 사진', '맨 끝, 혹등고래 셔츠의 젊은 사내. 골목 끝 도장의 영감… 역조다.')]); return true;
+      case 'officeLetter': this.say(letterSteps(this)); return true;
+    }
+    return false;
+  }
   // ---- draw ----
   draw(w, u) {
     const L = this.L, cam = Math.round(this.camX), d = this.c.d, sl = this.skyOver != null ? this.skyOver : d.slot;   // a cutscene may borrow another sky
@@ -872,6 +1079,18 @@ export class WorldScene {
     rect(u, '#1b2450', x - 2, y + 17 + bob, 4, 3);
   }
   drawToasts(u) { const y0 = this.dialog ? 152 : 60; this.toasts.forEach((t, i) => { const a = t.t > 2.9 ? (3.4 - t.t) / .5 : 1; u.globalAlpha = clamp(a, 0, 1); const w = textWidth(t.text, 11) + 12; rect(u, 'rgba(5,6,15,.8)', 320 - w / 2, y0 + i * 18, w, 15); drawText(u, t.text, 320, y0 + 2 + i * 18, { size: 11, align: 'c', color: t.col }); u.globalAlpha = 1; }); }
+}
+// what each match on board says while it is on (MatchScene: cfg.talk) and before the bell (cfg.preTalk)
+const SHIP_TALK = { haemu: haemuTalk, whiteivory: SWAEPA_TALK, baegan: BAEGAN_TALK, mukhae: MUKHAE_TALK, godong: GODONG_TALK };
+const SHIP_PRE = { simyeonEx: () => SIMYEON_EX_TALK(), simyeon: (d, step) => (step ? null : SIMYEON_TALK()), godong: d => godongTalk(d) };
+const BAEGAN_BREAK_OR = key => (key === 'baegan' ? BAEGAN_BREAK() : [{ who: key, text: '첫 경기는 네 것이다. 하지만 아직 끝나지 않았다.' }]);
+// a lighter version of somebody (해무's sailors, the special match's two deckhands)
+function scaled(id, k) { const S = CHARACTERS[id].stats; return { hp: S.hp * k, stun: S.stun * k, atk: S.atk * (.6 + .4 * k), grp: S.grp * (.6 + .4 * k) }; }
+// a prop that went into a match: worn down, kept, or broken
+function propsAfter(d, cfg, res) {
+  const P = cfg.props || []; if (!P.length || !d.props || !d.props.length || !res || !res.match) return;
+  const p = res.match.props.list.find(q => q.owned === (P[0].id || P[0].kind));
+  if (!p) d.props.shift(); else d.props[0].uses = p.uses;
 }
 export const worldMix = mixHex;
 export const worldPrompt = prompt;

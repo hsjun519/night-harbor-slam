@@ -8,6 +8,9 @@ import { beggarTalk } from './beggar.js';
 import { HARBOR, harborBroken, harborRepaired, harborRatio, worldReady } from './harbor.js';
 import { canFinish } from './endings.js';
 import { CATCHPHRASE, bossStory, championshipTalk } from './prologue.js';
+import { shipPeople } from './leviathan.js';
+import { shipDocked, bossMissing, stateAtLeast, afterSinking } from './ocean.js';
+import { oceanTalk } from './waveTalk.js';
 
 export const NPCS = {
   boss: { name: '구만석 사장', look: LOOKS.boss, stance: 'arms', voice: .7 },
@@ -28,9 +31,19 @@ export const NPCS = {
   beggar: { name: '골목 영감', look: LOOKS.beggar, stance: 'elder', voice: .62 },
   donghwa: { name: '등화', look: LOOKS.donghwa, stance: 'calm', voice: .55, wrestler: 1 },
   newbie: { name: '새 신인', look: LOOKS.newbie, stance: 'calm', voice: 1.3 },
+  // the LEVIATHAN
+  shipGuard: { name: '선항 경호원', look: LOOKS.shipGuard, stance: 'arms', voice: .6 },
+  shipPurser: { name: '사무장 백조', look: LOOKS.shipPurser, stance: 'calm', voice: 1.05 },
+  shipCook: { name: '요리장 만복', look: LOOKS.shipCook, stance: 'hips', voice: .8 },
+  arcadeHost: { name: '딜러 나비', look: LOOKS.arcadeHost, stance: 'calm', voice: 1.3 },
+  propDealer: { name: '소품상 닻쇠', look: LOOKS.propDealer, stance: 'lean', voice: .75 },
+  cabinBoy: { name: '견습 선원 물결', look: LOOKS.cabinBoy, stance: 'calm', voice: 1.45 },
+  maskedCaptain: { name: '가면을 쓴 사내', look: LOOKS.godongMask, stance: 'arms', voice: .45 },
+  godongOld: { name: '고동', look: LOOKS.godongOld, stance: 'sit', voice: .45 },
 };
 for (const id in CHARACTERS) if (id !== 'rookie') NPCS[id] = { name: CHARACTERS[id].name, look: CHARACTERS[id].look, stance: CHARACTERS[id].stance === 'fog' ? 'fog' : 'calm', wrestler: 1, voice: CHARACTERS[id].voice };
 
+const LOC_SHIP = /^ship/;
 // Who stands where today. x in pixels, face -1/1.
 export function peopleAt(loc, c) {
   const d = c.d, day = d.day, out = [];
@@ -49,16 +62,20 @@ export function peopleAt(loc, c) {
       if (d.flags.champion) { add('fankid', 232, 1, { stance: 'cheer' }); if (day % 2) add('reporter', 900, -1); }   // the champion's lobby: fans and the press
       // a wrestler beaten earlier waits by the stairs to the basement
       if (d.revenge && !d.revenge.invited && day >= d.revenge.day && day <= d.revenge.until) add(d.revenge.opp, 1080, -1, { stance: 'arms', revenge: 1 });
+      // the final wave: 야항's king by the broken door, the rival; after the sinking, the officers who stayed (and those you invited)
+      if (stateAtLeast(d, 'FINAL_INVASION') && !stateAtLeast(d, 'GODONG_DEFEATED')) { add(d.yahang && d.yahang.king ? 'donghwa' : 'fogking', 150, 1, { stance: 'arms' }); if (!out.some(p => p.id === 'dohyun')) add('dohyun', 640, -1); }
+      if (afterSinking(d)) { if (!out.some(p => p.id === 'jeokgap')) add('jeokgap', 300, 1, { stance: 'arms' }); const inv = (d.ow && d.ow.invited) || {}; let k = 0; for (const id in inv) if (!out.some(p => p.id === id)) add(id, 680 + (k++) * 70, k % 2 ? 1 : -1, { wander: 40 }); }
       break;
     case 'basement':
       if (d.quest && !d.quest.done && d.quest.kind === 'spar' && day <= d.quest.until) add(d.quest.id, 470, -1, { stance: 'arms', quest: 1 });
       if (d.revenge && d.revenge.invited && day <= d.revenge.until) add(d.revenge.opp, 430, -1, { stance: 'arms', revenge: 1 });
       break;
-    case 'office': add('boss', 400, -1); break;
+    case 'office': if (!bossMissing(d)) add('boss', 400, -1); break;
     case 'gym':
       add('trainer', 290, 1);
       if (d.quest && !d.quest.done && d.quest.kind === 'teach' && day <= d.quest.until) add(d.quest.id, 860, -1, { quest: 1 });
       if (day % 4 !== 0) add('dohyun', 930, -1, { stance: 'tech' });
+      if (afterSinking(d)) add('whiteivory', 700, 1, { stance: 'street' });
       add(roster[(day + 5) % roster.length], 560, -1, { stance: 'cheer' });
       break;
     case 'arena': add('staff', 600, -1); if (d.contract && CHARACTERS[d.contract.opp]) add(d.contract.opp, 330, 1, { stance: 'arms' }); break;
@@ -67,7 +84,9 @@ export function peopleAt(loc, c) {
       add('fankid', 1330, -1);
       add('busker', 1190, 1);
       add('foreman', 1790, 1);   // by the crane, clear of 파식대 학원's door
-      add('oldman', harborRepaired(d) ? 2590 : 2250, -1);   // once the pier is rebuilt the lighthouse keeper fishes off it
+      add('oldman', harborRepaired(d) ? 2590 : shipDocked(d) ? 1990 : 2250, -1);   // once the pier is rebuilt the lighthouse keeper fishes off it
+      if (shipDocked(d) && !stateAtLeast(d, 'GODONG_DEFEATED')) add('shipGuard', 2262, 1, { stance: 'arms' });   // the LEVIATHAN's guard at the gangway
+      if (afterSinking(d)) { add('heungnin', 1150, -1, { stance: 'street' }); if (!harborRepaired(d)) { add('godongOld', 2150, 1, { stance: 'sit', y: -10 }); add('simyeon', 2100, 1, { stance: 'arms' }); } }
       if (day % 3 === 0) add('reporter', 1240, 1);
       if (merchantOn(d)) add('merchant', 1470, -1);
       if (!d.flags.hideout && day >= 2) add('beggar', 812, 1, { stance: 'elder' });   // by the alley, until he takes you in
@@ -76,7 +95,8 @@ export function peopleAt(loc, c) {
     case 'shop': add('shop', 465, -1); break;
     case 'rivalgym': add('ironma', 300, 1, { stance: 'box' }); add('gosu', 470, -1, { stance: 'dance' }); break;
     case 'dome': add('staff', 420, -1); break;
-    case 'hideout': add('beggar', 330, -1, { stance: 'elder' }); break;
+    case 'hideout': add('beggar', 330, -1, { stance: 'elder' }); if (afterSinking(d)) add('heugik', 520, -1, { stance: 'arms' }); break;
+    default: if (LOC_SHIP.test(loc)) return shipPeople(loc, c);
   }
   return out;
 }
@@ -100,7 +120,9 @@ const tips = [
 ];
 const lastLine = (c, id, list) => { const n = c.rel(id); n.talks = (n.talks || 0) + 1; return list[(n.talks - 1) % list.length]; };
 
-export function talk(id, c, W) {
+// 선항 레슬링 first: the ship's people, and what the town says in each wave (a list replaces the talk, pre goes in front)
+export function talk(id, c, W) { const O = oceanTalk(id, c, W); if (Array.isArray(O)) return O; const L = talk0(id, c, W); return O && O.pre ? O.pre.concat(L) : L; }
+function talk0(id, c, W) {
   const d = c.d, me = d.name, rank = c.rank, inj = d.injury, lr = d.lastResult;
   const S = (text, o = {}) => Object.assign({ who: id, text }, o);
   switch (id) {

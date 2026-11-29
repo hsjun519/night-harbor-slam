@@ -123,7 +123,9 @@ export class HUD {
     if (SP && SP.type) rule = SPECIAL[SP.type].name;
     if (m.cfg.title) rule = m.cfg.title + (SP && SP.type ? ' · ' + SPECIAL[SP.type].short : '');
     drawText(g, rule, x, y + 28, { size: 11, align: 'c', color: '#c9d4ff', outline: '#05060f' });
-    if (SP && SP.multi) { const s0 = SP.score[0] || 0, s1 = SP.score[1] || 0; drawText(g, (SP.sudden ? '서든 데스 · ' : SP.iron ? '아이언맨 · 폴 ' : SP.falls === 2 ? '3판 2선승 · ' : `${SP.falls}폴 선승 · `) + `${s0} : ${s1}`, x, y + 41, { size: 11, align: 'c', color: SP.sudden ? '#ff5b5b' : '#ffd65a', outline: '#05060f' }); }
+    if (SP && SP.iron) { const h = m.human, ht = h ? h.team : 0, foe = m.fighters.find(f => f.team !== ht) || null, a = SP.score[ht] || 0, b = foe ? SP.score[foe.team] || 0 : 0; drawText(g, `${h ? h.name : 'PLAYER'}  ${a} : ${b}  ${foe ? foe.name : ''}`, x, y + 41, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' }); drawText(g, SP.sudden ? 'SUDDEN DEATH — 다음 핀폴이 결승' : `${fmtTime(left)} REMAINING`, x, y + 54, { size: 11, align: 'c', color: SP.sudden || left < 60 ? '#ff8a8a' : '#c9d4ff', outline: '#05060f' }); }
+    else if (m.rules.downs) { const h = m.human, foe = h && m.fighters.find(f => f.isFoe(h)); if (h && foe) drawText(g, `다운 ${foe.downs} : ${h.downs} · 먼저 ${m.rules.downs}번`, x, y + 41, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' }); }
+    else if (SP && SP.multi) { const s0 = SP.score[0] || 0, s1 = SP.score[1] || 0; drawText(g, (SP.sudden ? '서든 데스 · ' : SP.iron ? '아이언맨 · 폴 ' : SP.falls === 2 ? '3판 2선승 · ' : `${SP.falls}폴 선승 · `) + `${s0} : ${s1}`, x, y + 41, { size: 11, align: 'c', color: SP.sudden ? '#ff5b5b' : '#ffd65a', outline: '#05060f' }); }
     if (m.mode === 'rumble' && m.queue.length && m.phase === 'fight') { const s = Math.ceil(m.nextEntry); drawText(g, `다음 입장 ${s}초`, x, y + 41, { size: 11, align: 'c', color: s <= 5 ? '#ffd65a' : UI.dim, outline: '#05060f' }); }
   }
   worldMarks(g, m, camX) {
@@ -202,7 +204,7 @@ export class HUD {
         if (M) this.caseMeter(g, o, M, P0, camX);
       }
       if (f.st === 'LADDER' && c) {
-        if (c.p >= 1) P.push([[inp.label('grab')], `타이밍! 가방 ${P0.hits}/${P0.need}`], [[inp.label('left') + '/' + inp.label('right')], '내려갈 쪽'], [[inp.label('atk')], '공격·다이빙']);
+        if (c.p >= 1) P.push([[inp.label('grab')], `타이밍! ${P0.name || '가방'} ${P0.hits}/${P0.need}`], [[inp.label('left') + '/' + inp.label('right')], '내려갈 쪽'], [[inp.label('atk')], '공격·다이빙']);
         else P.push([[inp.label('up')], '오르기'], [[inp.label('atk')], '주먹·발차기'], [[inp.label('grab')], '위 상대 다리 잡기']);
         if (c.meter) this.caseMeter(g, f, c.meter, P0, camX);
       } else if (f.st === 'CASE_HANG' && f.hang) { P.push([[inp.label('grab')], `매달린 채 타이밍! ${P0.hits}/${P0.need}`]); if (f.hang.meter) this.caseMeter(g, f, f.hang.meter, P0, camX); }

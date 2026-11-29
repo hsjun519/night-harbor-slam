@@ -35,7 +35,7 @@ export class MatchManager extends Emitter {
     this.cfg = cfg; this.mode = cfg.mode || 'single';
     const M = MODES[this.mode] || MODES.single;
     this.rules = Object.assign({}, M.rules, specialRules(cfg), cfg.rules || {});
-    const ad = ARENAS[cfg.arena || 'hall'] || ARENAS.hall;
+    const ad = Object.assign({}, ARENAS[cfg.arena || 'hall'] || ARENAS.hall, cfg.arenaOver || {});   // arenaOver: a backdrop, a watcher in the stands
     this.arenaDef = ad; this.arena = new Arena(ad);
     if (!this.arena.hasRing) { this.rules.ringOut = 'none'; this.rules.climb = false; }
     this.rng = new RNG(cfg.seed || (Date.now() & 0xffffff));
@@ -52,6 +52,8 @@ export class MatchManager extends Emitter {
     this.log = []; this.faults = 0; this.stats = { finishers: 0, reversals: 0, counters: 0, moves: 0 };
     this.on('fault', () => this.faults++);
     this.on('overRope', e => this.onOverRope(e.f));
+    // a downs match: the first to knock the other down N times wins (KO still ends it)
+    if (this.rules.downs) this.on('down', e => { if (this.phase !== 'fight' || !e.f || e.f.eliminated) return; const w = e.a && e.a.isFoe(e.f) ? e.a : this.fighters.find(o => o.isFoe(e.f) && o.alive); if (e.f.downs >= this.rules.downs && w) this.end({ winner: w, loser: e.f, how: 'downs', team: w.team }); });
     // what last hurt somebody badly, for the 'finished with a finisher / a move' bonus
     this.on('finisherHit', e => { this.lastBig = { by: e.f, kind: 'finisher', t: this.time }; });
     this.on('release', e => { if (e.a && e.move && !(this.lastBig && this.lastBig.kind === 'finisher' && this.time - this.lastBig.t < .6)) this.lastBig = { by: e.a, kind: 'move', t: this.time, name: e.move.name }; });
@@ -65,6 +67,8 @@ export class MatchManager extends Emitter {
     this.fighters.push(f);
     this.anim.solo(f, 0);
     if (e.reverseTide) f.reverseTide = true;   // the player learned 역류 from 역조
+    if (e.downed) f.downedAtStart = true;
+    if (e.unmask) f.unmaskTo = e.unmask;   // 고동 walks out masked and caped; the mask comes off in the ring
     if (e.armed) this.props.attach(this.props.spawn(f.x, 0, { side: f.side, state: 'floor' }), f);
     return f;
   }
@@ -98,6 +102,10 @@ export class MatchManager extends Emitter {
     // the belt: worn by the champion until the bell, held by the referee during the match, the winner's after a title match
     if (this.cfg.beltHolder) { const h = this.cfg.beltHolder === 'player' ? this.fighters.find(f => f.ctrl === 'human') : this.fighters.find(f => f.charId === this.cfg.beltHolder); if (h) this.belt = { on: h, owner: h, title: !!this.cfg.title }; }
     if (!this.belt && this.cfg.beltVacant) this.belt = { on: 'ref', owner: null, title: true };   // a vacant title: the referee holds it from the start
+    // somebody already beaten before the bell (the opponent 선항 레슬링's sailors knocked out of the ring)
+    for (const f of this.fighters) if (f.downedAtStart) { f.side = 'out'; f.x = f.x < ar.mid ? ar.ropeL - 70 : ar.ropeR + 70; f.y = ar.floorY; f.set('KO', { force: true }); f.ragdoll(0, 0, 0); f.expr = 'ko'; f.exprT = 999; f.eliminated = true; f.outHow = 'ko'; f.outAt = 0; }
+    // props bought for the match wait in the player's corner (outside the ring, or beside them on a floor with no ring)
+    for (const P of this.cfg.props || []) { const h = this.fighters.find(f => f.ctrl === 'human') || this.fighters[0], left = h.x < ar.mid, x = ar.hasRing ? (left ? ar.ropeL - 48 : ar.ropeR + 48) : h.x + (left ? 60 : -60); const p = this.props.spawn(x, 0, { side: ar.hasRing ? 'out' : 'in', state: 'floor', kind: P.kind || 'chair' }); p.owned = P.id || P.kind; if (P.uses != null) p.uses = P.uses; }
     if (this.cfg.skipIntro) this.beginFight(true);
     // entrances: singles in a ring (a cage match starts with both already inside)
     else if (this.cfg.entrances && this.arena.hasRing && this.fighters.length === 2 && !['cage', 'cell'].includes(this.cfg.special)) this.entrance = new EntranceDirector(this, this.cfg.entrances);
@@ -129,6 +137,7 @@ export class MatchManager extends Emitter {
     for (const f of this.fighters) {
       if (f.gone) continue;
       if (this.entrance && this.entrance.drives(f)) this.entrance.drive(f, dt);
+      else if (this.quake || this.storyHold) this.blankIntent(f);   // the ship lurches / a story moment: nobody acts
       else if (f.ai && (this.phase === 'fight' || f.st === 'INTRO')) f.ai.update(dt);
       else if ((f.ctrl !== 'human' && f.ctrl !== 'remote') || this.phase !== 'fight') this.blankIntent(f);
       if (this.practice && f.ctrl !== 'human') this.practiceTick(f, dt);
@@ -144,6 +153,9 @@ export class MatchManager extends Emitter {
     this.stun.update(dt);
     if (this.pin) this.pinTick(dt);
     this.rulesTick(dt);
+    if (this.quake) this.quakeTick(dt);
+    if (this.cfg.exhibition) this.exhibitionTick(dt);
+    if (this.special.iron) this.ironTick(dt);
     this.refTick(dt);
     this.anim.update(dt);
     this.props.follow();
@@ -305,7 +317,7 @@ export class MatchManager extends Emitter {
     if (this.lateQ && this.lateQ.length && this.phase === 'fight') {
       this.lateT += dt;
       const e = this.lateQ[0];
-      if (this.lateT >= e.late || this.fighters.some(f => f.team === e.team && f.st === 'KO')) this.lateEntry();
+      if (this.lateT >= e.late || this.fighters.some(f => f.team === e.team && f.st === 'KO') || (e.lateHp && this.fighters.some(f => f.team === e.team && f.alive && f.boss && f.hp < f.maxHp * e.lateHp))) this.lateEntry();
     }
     // rumble entries
     if (this.mode === 'rumble' && this.phase === 'fight' && this.queue.length) {
@@ -425,6 +437,57 @@ export class MatchManager extends Emitter {
     r.x += r.vx * dt;
     if (r.vx) r.face = sgn(r.vx); else if (r.distract) r.face = sgn(r.distract.x - r.x) || r.face; else if (r.target) r.face = sgn(r.target.x - r.x) || r.face;
     r.gait += Math.abs(r.vx) * dt * .07;
+  }
+  // ---- 선항 레슬링's moments in a match ----
+  // the whole hall lurches: a horn, nobody can stand straight; then the match is over, cut short (no result)
+  oceanQuake() { if (this.quake || this.phase !== 'fight') return; this.quake = { t: 0 }; if (this.pin) this.breakPin('quake'); for (const L of this.links.slice()) { if (L.kind === 'hold') this.grapple.breakLink(L, 'quake'); else this.wrestle.unlink(L); } this.emit('oceanQuake', {}); }
+  quakeTick(dt) {
+    const q = this.quake; q.t += dt;
+    this.arena.shake = Math.max(this.arena.shake, 1.2);
+    for (const f of this.fighters) if (f.alive && f.ground && f.fsm.is('IDLE', 'MOVE', 'GUARD') && Math.random() < dt * 1.5) { f.expr = 'hurt'; f.exprT = 1; this.combat.stagger(f, .6, null); }
+    if (q.t > 3.2 && this.phase === 'fight') this.end({ draw: true, how: 'interrupted', interrupted: true, team: null });
+  }
+  // a short exhibition (심연 on the 8th): once the guest is worn down enough (or time runs out, or you are), the
+  // story takes over: their finisher, every time, then it is over with nothing on the record
+  exhibitionTick(dt) {
+    const X = this.cfg.exhibition, h = this.human, foe = this.fighters.find(f => f.charId === X.foe) || this.fighters.find(f => h && f.isFoe(h));
+    if (!h || !foe || this.phase === 'end') return;
+    const S = this.exStop;
+    if (!S) {
+      if (this.phase !== 'fight') return;
+      if (foe.hp <= foe.maxHp * X.stopAt || this.clock >= X.max || h.hp <= h.maxHp * .2) this.exStop = { t: 0, stage: 'set', why: foe.hp <= foe.maxHp * X.stopAt ? 'worn' : this.clock >= X.max ? 'time' : 'you' };
+      return;
+    }
+    S.t += dt;
+    if (S.stage === 'set') {
+      this.storyHold = true; this.rules.ko = false;
+      if (this.pin) this.breakPin('story');
+      for (const L of this.links.slice()) { if (L.kind === 'hold') this.grapple.breakLink(L, 'story'); else this.wrestle.unlink(L); }
+      for (const f of [h, foe]) { f.dropRag(); f.atk = null; f.climb = null; f.side = 'in'; f.y = this.arena.matY; f.vx = f.vy = 0; f.ground = true; f.inv = 0; f.set('IDLE', { force: true }); }
+      h.x = this.arena.mid - 30; foe.x = this.arena.mid + 30; h.face = 1; foe.face = -1; h.hp = Math.max(h.hp, h.maxHp * .12);
+      this.emit('exhibitionStop', { f: foe, v: h, why: S.why });
+      S.stage = 'wait'; S.t = 0;
+    } else if (S.stage === 'wait' && S.t > 1.1) {
+      foe.fin = B.finMax; S.stage = 'fin'; S.t = 0;
+      if (!this.finisher.connect(foe, h, foe.finisher, false)) S.stage = 'after';
+      this.emit('storyFinisher', { f: foe, v: h });
+    } else if (S.stage === 'fin' && !this.links.some(L => L.a === foe || L.v === foe) && S.t > .6) { S.stage = 'after'; S.t = 0; }
+    else if (S.stage === 'after' && S.t > 1.6) { this.storyHold = false; this.end({ draw: true, how: 'exhibition', exhibition: true, team: null }); }
+  }
+  // the iron man: the captain reads the score and the clock (a little more urgent behind, a little more careful ahead)
+  ironTick(dt) {
+    if (this.phase !== 'fight') return;
+    this.ironT = (this.ironT || 0) + dt; if (this.ironT < 1) return; this.ironT = 0;
+    const SP = this.special, left = (this.rules.time || 0) - this.clock;
+    for (const f of this.fighters) {
+      if (!f.boss || !f.ai) continue;
+      const me = SP.score[f.team] || 0, them = Math.max(0, ...this.fighters.filter(o => o.team !== f.team).map(o => SP.score[o.team] || 0));
+      const mood = me < them ? 'behind' : left > 0 && left < 60 ? (me > them ? 'guard' : 'last') : 'even';
+      if (f.ironMood === mood) continue;
+      f.ironMood = mood; f.ai.D0 = f.ai.D0 || Object.assign({}, f.ai.D);
+      const D = Object.assign({}, f.ai.D0); if (mood === 'behind' || mood === 'last') { D.aggr = Math.min(1.4, D.aggr + .18); D.pick = Math.min(1, D.pick + .1); } else if (mood === 'guard') { D.def = Math.min(1, (D.def || .5) + .15); D.aggr = Math.max(.3, D.aggr - .08); }
+      f.ai.D = D; this.emit('ironMood', { f, mood });
+    }
   }
   summary() {
     return this.fighters.map(f => ({ name: f.name, char: f.charId, team: f.team, hp: f.hp, maxHp: f.maxHp, dmgTaken: f.dmgTaken, dmgDealt: f.dmgDealt, downs: f.downs, ko: f.st === 'KO', out: f.eliminated, finishersTaken: f.finishersTaken, ringOuts: f.ringOuts, kills: f.kills, perfects: f.perfects, counters: f.counters, hits: f.hitsLanded, moves: f.movesDone.size, uses: Object.assign({}, f.moveUses) }));

@@ -34,6 +34,8 @@ export class MatchEvents {
   foeOf(f) { return f && this.m.fighters.find(o => o.isFoe(f) && o.alive && o.st !== 'TAGWAIT'); }
   due(e) {
     const m = this.m, h = m.human;
+    if (e.kind === 'oceanQuake') return m.phase === 'fight' && m.clock >= (e.at || 0) && !m.pin && !m.links.length;
+    if (e.kind === 'lightsOut') return m.phase === 'fight' && m.clock >= (e.at || 0);
     if (m.phase !== 'fight' || m.pin || !h || this.busy) return false;
     if (m.clock < (e.at || 0)) return false;
     if (e.when === 'foeLosing') { const foe = this.foeOf(h); return !!foe && foe.hp < foe.maxHp * (e.below || .6) && foe.side === 'in' && !foe.prop; }
@@ -48,6 +50,8 @@ export class MatchEvents {
   chairs(e) { const ar = this.m.arena; for (const x of e.xs || [ar.ropeL + 40, ar.ropeR - 40]) this.m.props.spawn(x, 0, { side: ar.inside(x) ? 'in' : 'out', state: 'floor' }); }
   begin(e) {
     const m = this.m, ar = m.arena, h = m.human;
+    if (e.kind === 'oceanQuake') { m.oceanQuake(); return; }
+    if (e.kind === 'lightsOut') { m.emit('lightsOut', {}); return; }
     if (e.kind === 'bossChair') this.walkIn({ who: 'boss', name: '구만석 사장', look: LOOKS.boss, target: h, e, speed: 120, stance: 'arms' });
     else if (e.kind === 'rivalRunIn') { const C = CHARACTERS[e.who]; if (C && h) { m.runIn = { who: e.who, hit: false, nc: false }; this.walkIn({ who: 'rival', id: e.who, name: C.name, look: C.look, target: h, e, speed: 200, stance: 'street' }); } }
     else if (e.kind === 'coachChair') { const foe = this.foeOf(h); if (foe) this.walkIn({ who: 'coach', name: e.coachName || '상대 코치', look: LOOKS.coach || LOOKS.foreman, target: foe, e, speed: 230, stance: 'calm' }); }

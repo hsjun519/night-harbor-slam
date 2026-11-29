@@ -101,17 +101,22 @@ function drawCase(g, S, m, camX) {
   const P = S.prize;
   if (P.taken) {   // up in the winner's hands
     const f = P.taken, hx = (f.joints.x(J.hN) + f.joints.x(J.hF)) / 2 - camX, hy = Math.min(f.joints.y(J.hN), f.joints.y(J.hF));
-    caseAt(g, Math.round(hx), Math.round(hy) - 6);
+    if (P.kind === 'key') keyAt(g, Math.round(hx), Math.round(hy) - 6); else caseAt(g, Math.round(hx), Math.round(hy) - 6);
     return;
   }
   const px = Math.round(P.x - camX + Math.sin(P.sway * 1.3) * 2), py = Math.round(P.y);
   line(g, '#5e6884', px, 0, px, py - 10, 1);
   glow(g, px, py, 22, '#ffd65a', .25 + Math.sin(P.sway * 4) * .08 + P.hits / P.need * .25);
-  caseAt(g, px, py);
+  if (P.kind === 'key') keyAt(g, px, py); else caseAt(g, px, py);
   // how far it has been worked loose: the count stays with the case
   const n = P.need, w = n * 4 - 1, x0 = px - (w >> 1);
   rect(g, '#06070e', x0 - 2, py + 11, w + 4, 6);
   for (let i = 0; i < n; i++) rect(g, i < P.hits ? '#ffd65a' : '#2a3150', x0 + i * 4, py + 12, 3, 4);
+}
+// 백안's ladder match: the key to the boss's cage, a big brass key on a ring
+function keyAt(g, px, py) {
+  rect(g, '#06070e', px - 13, py - 7, 26, 12); rect(g, '#ffd65a', px - 12, py - 6, 10, 10); rect(g, '#06070e', px - 9, py - 3, 4, 4);
+  rect(g, '#ffd65a', px - 2, py - 2, 14, 3); rect(g, '#ffd65a', px + 6, py + 1, 2, 4); rect(g, '#ffd65a', px + 10, py + 1, 2, 3); rect(g, '#fff3b0', px - 11, py - 5, 3, 1);
 }
 function caseAt(g, px, py) {
   rect(g, '#06070e', px - 12, py - 9, 24, 17); rect(g, '#6a4422', px - 11, py - 8, 22, 15); rect(g, '#8a5a2e', px - 11, py - 8, 22, 2); rect(g, '#4a2e16', px - 11, py + 5, 22, 2);

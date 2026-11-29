@@ -9,6 +9,7 @@ import { HUD } from '../render/HUD.js';
 import { UI } from '../render/palette.js';
 import { drawText, textWidth } from '../render/pixelfont.js';
 import { drawProps, drawChairAt } from '../render/PropRenderer.js';
+import { propKind } from '../combat/Props.js';
 import { drawSpecialBack, drawSpecialFront } from '../render/SpecialRenderer.js';
 import { SPECIAL } from '../combat/SpecialRules.js';
 import { Lockstep } from '../net/Lockstep.js';
@@ -28,7 +29,7 @@ import { drawPortrait } from '../render/head.js';
 
 import { MOVES } from '../data/moves.js';
 const MOVES_NAME = id => (MOVES[id] ? MOVES[id].name : id);
-const HOW = { nocontest: '노 콘테스트 (난입)', ko: 'K.O.', pin: '핀폴', countout: '링아웃 카운트', ringout: '링아웃 탈락', decision: '판정', time: '시간 종료', 'double countout': '양자 링아웃', ladder: '가방 획득', escape: '철창 탈출', iron: '아이언맨 폴 판정', falls: '폴 판정' };
+const HOW = { interrupted: '경기 중단', exhibition: '시범 경기', downs: '다운', nocontest: '노 콘테스트 (난입)', ko: 'K.O.', pin: '핀폴', countout: '링아웃 카운트', ringout: '링아웃 탈락', decision: '판정', time: '시간 종료', 'double countout': '양자 링아웃', ladder: '가방 획득', escape: '철창 탈출', iron: '아이언맨 폴 판정', falls: '폴 판정' };
 export class MatchScene {
   constructor(game, cfg, onEnd) {
     this.game = game; this.cfg = cfg; this.onEnd = onEnd;
@@ -40,6 +41,7 @@ export class MatchScene {
     this.camX = clamp(this.m.arena.mid - VIEW_W / 2, 0, this.m.arena.width - VIEW_W);
     this.paused = false; this.sel = 0; this.debug = false; this.t = 0; this.endT = 0; this.resultShown = false; this.dark = 0; this.darkGoal = 0; this.focusPair = null; this.focusT = 0;
     this.introStep = -1; this.practiceSel = 0; this.cameoActors = new Map(); this.lastDt = 1 / 60;
+    this.says = []; this.talkDone = {}; this.blackT = cfg.blackIn || 0;   // lines said in the ring (cfg.talk), the dark before the lights come up
     // career matches: a few words face to face before the bell (the intro waits for it)
     this.pre = cfg.preTalk && cfg.career && !cfg.skipIntro ? cfg.preTalk : null; this.talk = null;
     if (this.pre) this.m.holdIntro = true;
@@ -52,8 +54,17 @@ export class MatchScene {
     this.online = cfg.online || null;
     if (this.online) { this.lock = new Lockstep(this.online.net, this.online.localIdx, this.online.delay || 4); this.online.net.on('close', () => { this.netLost = true; }); this.online.net.on('data', d => { if (d && d.t === 'bye') this.netLost = true; }); }
     { const SP0 = this.m.special; this.ar.setScreen(this.titleText(), (SP0 && SP0.type ? SPECIAL[SP0.type].name : MODES[this.m.mode].name) + (SP0 && SP0.falls ? ' · 3판 2선승' : SP0 && SP0.iron ? ' · 아이언맨' : ''), '#ffd65a'); }
+    if (cfg.ruleText) setTimeout(() => this.hud.toast('규칙: ' + cfg.ruleText, '#ffd65a'), 600);
     { const hm = this.m.human, bf = this.m.fighters.find(f => f.char.br && (!hm || f.team !== hm.team)); if (bf) { this.ar.setScreen('BLACK ROPE', `${bf.name} — ${bf.char.nick}`, '#b066d8', true); this.game.screen.flash(.7, .3, 1, .3); } }   // their entrance: the crew's name on the board, purple light
   }
+  // a line said in the ring, over somebody's head (who: a character id, or 'me')
+  sayLine(who, text, life = 2.6) {
+    const f = who === 'me' ? this.human : this.m.fighters.find(o => o.charId === who && !o.downedAtStart);
+    if (!f || !text) return;
+    this.says = this.says.filter(s => s.f !== f); this.says.push({ f, text, t: 0, life });
+  }
+  // cfg.talk: [{ on, who, text }] — on: start | tide | late | firstScore | trail | lastMinute | quake | exStop, said once each
+  talkOn(on, test) { for (const L of this.cfg.talk || []) { if (L.on !== on || this.talkDone[L.on + L.text]) continue; if (test && !test(L)) continue; this.talkDone[L.on + L.text] = 1; if (L.who) this.sayLine(L.who, L.text, L.life || 2.8); else this.hud.toast(`${L.name || ''}: ${L.text}`, '#ffd65a'); if (L.sfx) this.game.audio.sfx(L.sfx); } }
   titleText() { const F = this.m.fighters; if (F.length === 2) return F[0].name + ' VS ' + F[1].name; return (MODES[this.m.mode] || {}).name || ''; }
   get human() { return this.m.human; }
   // ---- events to effects ----
@@ -85,7 +96,7 @@ export class MatchScene {
     m.on('guardBreak', e => { fx.word(e.shove ? '가드 깨기!' : '가드 크래시!', e.v.x, e.v.y - 96, '#ffb347', 2); A.sfx('punch3'); S.shake(.25); });
     m.on('dodge', e => { if (isH(e.f) || isH(e.a)) fx.word('회피', e.f.x, e.f.y - 96, '#9fd6ff', 1); });
     m.on('counter', e => { fx.word('반격!', e.f.x, e.f.y - 100, '#ff5fa2', 3); A.sfx('counter'); m.slowmo(.4, .3); S.flash(1, .6, .8, .25); cheer(.8); });
-    m.on('reverseTide', e => {
+    m.on('reverseTide', e => { this.talkOn('tide', L => !L.vs || (e.a && e.a.charId === L.vs) || (e.a && e.a.charId === L.who));
       hud.push('역류', { col: '#9fd6ff', sub: 'REVERSE TIDE', scale: 3, y: 96, life: 1.8 }); A.sfx('wave'); A.sfx('reversal'); S.flash(.6, .85, 1, .45);
       for (let i = 0; i < 18; i++) fx.spark(e.a.x - e.f.face * (i * 6 - 40), e.a.y - 20 - (i % 4) * 10, .7, i % 2 ? '#9fd6ff' : '#e6f2ff', Math.PI + (e.f.face > 0 ? 0 : Math.PI) - .3);
       if (e.ocean) fx.word('대양의 가호 해제!', e.a.x, e.a.y - 126, '#9fd6ff', 2);
@@ -118,7 +129,7 @@ export class MatchScene {
     m.on('dashStart', e => { A.sfx('whoosh', { pitch: 1.3 }); fx.dust(e.f.x - e.f.face * 10, e.f.y, .5); if (isH(e.f)) fx.word('돌진!', e.f.x, e.f.y - 96, '#ffd65a', 1); });
     // special matches
     const SP = m.special;
-    m.on('fall', e => { A.sfx('bell3'); const sc = e.score, t0 = sc[0] || 0, t1 = sc[1] || 0; hud.push(`${e.name} 폴: ${e.winner.name}`, { col: '#ffd65a', scale: 2, y: 96, life: 2.2, sub: `${t0} : ${t1}` }); cheer(1.2); this.ar.setScreen(`${t0} : ${t1}`, `${e.name} 폴`, '#ffd65a', true); });
+    m.on('fall', e => { { const h = this.human, sc = e.score || {}; if (h && e.winner && e.winner.team === h.team) this.talkOn('firstScore'); for (const L of this.cfg.talk || []) if (L.on === 'trail' && !this.talkDone['trail' + L.text]) { const f = m.fighters.find(o => o.charId === L.who); if (f && (sc[f.team] || 0) < Math.max(0, ...m.fighters.filter(o => o.team !== f.team).map(o => sc[o.team] || 0))) { this.talkDone['trail' + L.text] = 1; this.sayLine(L.who, L.text, 3); } } } A.sfx('bell3'); const sc = e.score, t0 = sc[0] || 0, t1 = sc[1] || 0; hud.push(`${e.name} 폴: ${e.winner.name}`, { col: '#ffd65a', scale: 2, y: 96, life: 2.2, sub: `${t0} : ${t1}` }); cheer(1.2); this.ar.setScreen(`${t0} : ${t1}`, `${e.name} 폴`, '#ffd65a', true); });
     m.on('fallReset', () => { S.flash(0, 0, 0, .5); });
     m.on('suddenDeath', () => { A.sfx('bell3'); hud.push('서든 데스!', { col: '#ff5b5b', scale: 3, y: 100, life: 1.8, sub: '다음 폴을 따는 쪽이 이긴다' }); this.ar.setScreen('서든 데스', '', '#ff5b5b', true); });
     m.on('bossPhase', e => { A.sfx('charge'); S.flash(1, .3, .3, .25); S.shake(.5); const nm = e.names && e.names[e.phase - 1]; hud.push(`${e.f.name} ${e.phase}페이즈!`, { col: '#ff5b5b', scale: 2, y: 96, life: 1.8, sub: nm || (e.phase >= 3 ? '마지막 힘을 끌어낸다' : '더 강해졌다') }); fx.ring(e.f.x, e.f.y - 40, 90, '#ff5b5b', .6); this.ar.setScreen(`${e.phase} PHASE`, e.f.name, '#ff5b5b', true); cheer(1.2); });
@@ -133,7 +144,7 @@ export class MatchScene {
     m.on('ladderCross', e => { A.sfx('step'); fx.word('넘어간다', e.f.x, e.f.y - 100, '#c9d4ff', 1); });
     m.on('caseHit', e => { A.sfx('tick'); fx.word(`${e.hits}/${e.need}`, e.f.x, e.f.y - 120, e.hits >= e.need - 2 ? '#ff8a2b' : '#ffd65a', 2); if (e.hits >= e.need - 3) cheer(.6); });
     m.on('caseMiss', () => { A.sfx('miss'); });
-    m.on('caseHang', e => { A.sfx('grip'); fx.word('가방에 매달렸다!', e.f.x, e.f.y - 110, '#ffd65a', 2); cheer(1.3); });
+    m.on('caseHang', e => { A.sfx('grip'); fx.word(`${(m.special && m.special.prize && m.special.prize.name) || '가방'}에 매달렸다!`, e.f.x, e.f.y - 110, '#ffd65a', 2); cheer(1.3); });
     m.on('climbHit', e => { A.sfx(e.kind === 'kick' ? 'kick2' : 'punch2'); fx.spark(e.v.x, e.v.y - 60, 1, '#fff3b0'); });
     m.on('legPull', e => { A.sfx('grip'); fx.word('다리를 잡아챘다!', e.a.x, e.a.y - 100, '#6be38a', 2); });
     m.on('climbKick', () => { A.sfx('kick2'); });
@@ -169,7 +180,7 @@ export class MatchScene {
     m.on('stagger', e => { fx.word('어질…', e.f.x, e.f.y - 100, '#ffd65a', 1); });
     m.on('overRope', e => { if (m.rules.ringOut === 'elim') cheer(.7); });
     m.on('eliminated', e => { A.sfx('bell'); hud.push('탈락!', { col: '#ff5b5b', sub: e.f.name, y: 110, life: 1.4 }); cheer(1); });
-    m.on('lateEntry', e => { hud.push('난입!', { col: e.f.char.color, sub: e.f.name + ' — ' + e.f.char.nick, y: 100, life: 2 }); A.sfx('warn'); cheer(1.2); });
+    m.on('lateEntry', e => { this.talkOn('late'); hud.push('난입!', { col: e.f.char.color, sub: e.f.name + ' — ' + e.f.char.nick, y: 100, life: 2 }); A.sfx('warn'); cheer(1.2); });
     m.on('entry', e => { hud.push('입장!', { col: e.f.char.color, sub: e.f.name + ' — ' + e.f.char.nick, y: 100, life: 1.8 }); A.sfx('bell'); cheer(1); this.ar.setScreen(e.f.name, '입장!', e.f.char.color, true); });
     m.on('hang', e => { fx.word('매달렸다!', e.f.x, e.f.y - 70, '#ffb347', 2); cheer(.8); });
     m.on('pin', () => { A.sfx('grip'); cheer(.6); });
@@ -178,14 +189,22 @@ export class MatchScene {
     m.on('tag', e => { fx.word('교대!', e.f.x, e.f.y - 90, '#6be38a', 2); A.sfx('slap'); cheer(.9); });
     m.on('ko', e => { A.sfx('ko'); A.sfx('bell3'); S.shake(.5); m.slowmo(.25, 1.2); this.ar.setScreen('K.O.!', e.v.name, '#ff5b5b', true); cheer(1.5); });
     m.on('ready', () => { hud.push('준비…', { col: '#ffffff', y: 140, life: 1.2, scale: 3 }); this.ar.setScreen('준비', this.titleText(), '#ffffff'); });
-    m.on('bell', () => { A.sfx('bell'); hud.push('파이트!', { col: '#ffd65a', y: 140, life: 1, scale: 4, grad: '#ff8a2b' }); this.ar.setScreen(this.titleText(), MODES[m.mode].name, '#49d6ff'); cheer(1); });
-    m.on('end', r => this.onMatchEnd(r));
+    m.on('oceanQuake', () => {   // the hall lurches: the commentary stops, a horn far off, the crowd goes quiet
+      A.music(null); A.sfx('horn'); A.sfx('thud', { p: 1, pitch: .3 }); A.cheer(0); S.shake(1); S.flash(.4, .5, .8, .3);
+      hud.push('……?!', { col: '#ffffff', scale: 4, y: 110, life: 1.6 }); this.ar.setScreen('……', '신호 끊김', '#ff8a8a', true); this.talkOn('quake');
+      setTimeout(() => { A.sfx('horn'); S.shake(1); }, 1300);
+    });
+    m.on('lightsOut', () => { A.sfx('lightsOff'); this.ar.setScreen('……', '심해 극장', '#ff4a5a', true); this.hud.toast('극장의 불이 꺼진다!', '#ff8a8a'); setTimeout(() => { this.darkGoal = .82; this.darkUntil = this.m.time + 2.4; }, 700); });
+    m.on('exhibitionStop', e => { A.music(null); A.sfx('bell3'); this.darkGoal = .55; hud.push('그만.', { col: '#c9d4e6', scale: 3, y: 100, life: 1.4 }); this.talkOn('exStop'); this.focusPair = { a: e.f, v: e.v }; this.focusT = 4; });
+    m.on('storyFinisher', e => { this.darkGoal = .3; this.ar.setScreen(e.f.finisher ? e.f.finisher.name : '', e.f.name, e.f.char.color, true); });
+    m.on('bell', () => { this.talkOn('start'); A.sfx('bell'); hud.push('파이트!', { col: '#ffd65a', y: 140, life: 1, scale: 4, grad: '#ff8a2b' }); this.ar.setScreen(this.titleText(), MODES[m.mode].name, '#49d6ff'); cheer(1); });
+    m.on('end', r => { { const h0 = this.human; if (h0 && r.winner) this.talkOn(r.team === h0.team ? 'win' : 'lose'); } this.onMatchEnd(r); const h = this.human; if (h && r.winner && r.team === h.team && this.ar.def.watcher) this.ar.watcherGone = this.ar.t; });
     m.on('whip', () => A.sfx('whoosh'));
     m.on('sweep', e => { A.sfx('punch2'); fx.spark(e.o.x, e.o.y - 40, 1); });
     m.on('fault', e => console.warn('fault', e.why, e.f && e.f.name, JSON.stringify(e.info || {})));
     // chairs and run-ins
     const K = a => this.game.input.label(a);
-    m.on('chairHit', e => { A.sfx('clang', { p: e.guarded ? .7 : 1 }); S.shake(e.guarded ? .2 : .42); fx.spark(e.x, e.y, e.guarded ? .9 : 1.8, '#e6ecff'); fx.word(e.guarded ? '막았다!' : e.thrown ? '와장창!' : '깡!', e.x, e.y - 22, '#e6ecff', e.guarded ? 2 : 3); if (e.guarded) cheer(.5); else { cheer(1.3); this.ar.setScreen('체어샷!', e.v.name, '#ffd65a', true); } });
+    m.on('chairHit', e => { A.sfx('clang', { p: e.guarded ? .7 : 1 }); S.shake(e.guarded ? .2 : .42); fx.spark(e.x, e.y, e.guarded ? .9 : 1.8, '#e6ecff'); fx.word(e.guarded ? '막았다!' : e.thrown ? '와장창!' : propKind(e.p).word, e.x, e.y - 22, '#e6ecff', e.guarded ? 2 : 3); if (e.guarded) cheer(.5); else { cheer(1.3); this.ar.setScreen('체어샷!', e.v.name, '#ffd65a', true); } });
     m.on('chairParry', e => { fx.word('의자를 쳐냈다!', e.v.x, e.v.y - 104, '#9fd6ff', 2); cheer(1); });
     m.on('chairSlam', e => { fx.word(e.k >= 2 ? '의자 위로! 피해 2배' : `의자 위로! 피해 ×${e.k}`, e.x, e.y - 70, '#ffd65a', 3); this.game.screen.shake(1); this.game.screen.flash(1, .85, .5, .25); A.sfx('slam', { p: 2 }); cheer(1.6); hud.push('의자 위로 내리꽂았다!', { col: '#ffd65a', sub: '의자가 부서지며 기술 피해 ' + (e.k >= 2 ? '2배' : '×' + e.k), y: 90, life: 1.6 }); });
     m.on('chairBreak', e => { A.sfx('punch3'); if (e.why !== 'slam') fx.word('의자가 부서졌다!', e.x, e.y - 26, '#ffb347', 2); fx.dust(e.x, e.y, .8); fx.spark(e.x, e.y, 1.2, '#9aa4c0'); cheer(.8); });
@@ -220,6 +239,7 @@ export class MatchScene {
     });
     m.on('entranceInRing', e => {
       const E = e.E; if (!this.ent) return;
+      if (e.f.unmaskTo) { const f = e.f; this.ent.queue.push({ at: this.ent.t + 1.1, fn: () => this.unmask(f) }); }
       this.ent.walk = false;
       if (E.fog) { fx.ring(e.f.x, e.f.y - 20, 120, '#c9d4ff', .8); this.ent.fog = -1; }   // the fog lifts
       if (E.crowd === 'hush') A.cheer(2); else A.cheer(E.tier === 'normal' ? .5 : 1.2);
@@ -231,7 +251,7 @@ export class MatchScene {
       else if (E.tier !== 'normal' || f.ctrl === 'human') hud.push(f.name, { col: E.screen.col || f.char.color, sub: f.ctrl === 'human' && E.label ? E.label : f.char.nick, y: 92, life: Math.min(1.6, E.hold + .3), scale: 2 });
       if (E.crowd === 'mixed') fx.word('우우~! / 와아!', f.x, f.y - 120, '#d98cff', 2);
     });
-    m.on('entrancesDone', () => { this.ent = null; A.music(this.m.cfg.music || 'match'); this.ar.setScreen(this.titleText(), MODES[this.m.mode].name, '#49d6ff'); });
+    m.on('entrancesDone', () => { for (const f of this.m.fighters) if (f.unmaskTo) this.unmask(f); this.ent = null; A.music(this.m.cfg.music || 'match'); this.ar.setScreen(this.titleText(), MODES[this.m.mode].name, '#49d6ff'); });
     m.on('cameoIn', e => { const rv = e.c.who === 'rival'; hud.push(e.c.who === 'boss' ? '사장 난입!' : rv ? 'BLACK ROPE 난입!' : '코치 난입!', { col: rv ? '#b066d8' : '#ffb347', sub: e.c.name, y: 150, life: 1.8, scale: 2 }); A.cheer(.7); if (rv) { A.sfx('warn'); S.flash(.7, .3, 1, .25); this.ar.setScreen('BLACK ROPE', e.c.name + ' 난입!', '#b066d8', true); } });
     m.on('noContest', () => { A.sfx('bell3'); hud.push('노 콘테스트!', { col: '#b066d8', scale: 3, y: 100, life: 2.2, sub: '심판이 난입을 보고 경기를 멈췄다' }); });
     m.on('cameoThrow', e => A.sfx('whoosh', { pitch: e.slide ? 1.2 : .7 }));
@@ -272,6 +292,17 @@ export class MatchScene {
     }
   }
   finisherCam(a, v) { this.focusPair = { a, v }; this.focusT = 2.2; this.m.slowmo(.5, .45); this.fx.screenLines = .8; }
+  // 고동 in the ring: the mask and the long cape come off; his face, and the captain's ring gear, for the first time
+  unmask(f) {
+    if (!f.unmaskTo) return;
+    const A = this.game.audio, S = this.game.screen;
+    f.look = f.unmaskTo; f.unmaskTo = null; f.name = f.char.name;
+    S.flash(.7, .85, 1, .5); S.shake(.4); A.sfx('whoosh', { pitch: .6 }); A.cheer(1.4);
+    for (let i = 0; i < 10; i++) this.fx.spark(f.x + (Math.random() - .5) * 40, f.y - 40 - Math.random() * 60, .8, i % 2 ? '#9fd6ff' : '#ffd65a');
+    this.fx.smoke(f.x - f.face * 30, f.y - 30, '#0c1426', 6);
+    this.hud.push('THE KING OF THE OCEAN', { col: '#9fd6ff', sub: '선장 고동 — 흰긴수염고래', scale: 2, y: 84, life: 2.6 });
+    this.ar.setScreen('고동', 'KING OF THE OCEAN', '#9fd6ff', true, 'whale');
+  }
   onMatchEnd(r) {
     this.endT = 0;
     const h = this.human, win = h && r.winner && r.team === h.team;
@@ -295,13 +326,17 @@ export class MatchScene {
     if (inp.pressed('pause') && m.phase !== 'end' && !this.paused) { this.paused = true; this.sel = 0; g.audio.sfx('ui'); if (!this.online) return; }
     // human input
     const h = this.human;
-    if (h && m.phase === 'fight' && !this.online) inp.fillIntent(h.intent);
+    if (h && m.phase === 'fight' && !this.online && !m.quake && !m.storyHold) inp.fillIntent(h.intent);
     for (const f of m.fighters) if (f.bossPhase > 1 && f.alive && Math.random() < dt * (f.bossPhase === 3 ? 9 : 4)) this.fx.spark(f.x + (Math.random() - .5) * 30, f.y - 20 - Math.random() * 70, .5, f.bossPhase === 3 ? '#ff5b5b' : '#ff8a2b');
     if (m.phase === 'intro' && !this.online && (inp.menuPressed('confirm') || inp.pressed('atk'))) { if (m.entrance && !m.entrance.done) m.entrance.skipAll(); else m.introT = 99; }
     if (this.ent) this.entranceFx(dt);
     if (this.online) this.onlineTick(dt); else m.update(dt);
     if (this.tut) this.tut.update(dt);
     if (this.lessonDone && this.m.time - this.lessonDone > 2.2) { this.lessonDone = -1; this.finish(true); }
+    if (this.blackT > 0) this.blackT = Math.max(0, this.blackT - dt);
+    for (const s of this.says) s.t += dt; if (this.says.length) this.says = this.says.filter(s => s.t < s.life);
+    if (this.cfg.talk && m.phase === 'fight' && m.rules.time && m.rules.time - m.clock <= 60) this.talkOn('lastMinute');
+    if (m.phase === 'end' && m.result && (m.result.interrupted || m.result.exhibition) && this.endT > 2.2) { this.finish(); return; }
     if (m.phase === 'end') { this.endT += dt; if (h && h.st !== 'KO' && h.alive && m.result && m.result.team === h.team && h.st !== 'WIN' && this.endT > 1.2 && !h.link && h.ground) h.set('WIN', { force: true }); if (this.endT > 1.4) for (const f of m.fighters) if (f.alive && f.st !== 'WIN' && m.result && m.result.team === f.team && !f.link && f.ground && f.st !== 'KO' && !h) f.set('WIN', { force: true }); if (this.endT > 3.4) this.resultShown = true; }
     for (const f of m.fighters) if (f.dash && f.ground && Math.abs(f.vx) > 200 && Math.random() < dt * 14) this.fx.dust(f.x - f.face * 12, f.y, .22);
     this.fx.update(m.freeze > 0 ? dt * .3 : dt * m.slowK);
@@ -435,6 +470,7 @@ export class MatchScene {
       if (this.lock && this.lock.desync) drawText(u, '동기화 오류: 두 화면의 경기가 어긋났다 (결과는 참고용)', 320, 84, { size: 11, align: 'c', color: '#ff8a8a', outline: '#05060f' });
       if (this.netLost) { fade(u, .6); drawText(u, '상대와 연결이 끊겼다', 320, 160, { scale: 2, align: 'c', color: '#ff8a8a', bold: true, outline: '#05060f' }); drawText(u, 'Enter 로비로', 320, 190, { size: 11, align: 'c', color: UI.dim }); }
     }
+    if (this.blackT > 0) { u.globalAlpha = Math.min(1, this.blackT / .6); rect(u, '#000000', 0, 0, VIEW_W, VIEW_H); u.globalAlpha = 1; }
     if (this.paused) this.drawPause(u);
     if (this.resultShown) this.drawResult(u);
   }
@@ -529,6 +565,15 @@ export class MatchScene {
     }
   }
   drawBubbles(u, cam) {
+    for (const s of this.says) {   // lines said in the ring
+      const f = s.f; if (!f || f.hidden) continue;
+      const a = Math.min(1, s.t * 4, (s.life - s.t) * 3), x = Math.round(f.x - cam), hy = Math.round(f.joints.y(J.head)) - 40;
+      const tw = textWidth(s.text, 11), bw = tw + 12, bx = clamp(Math.round(x - bw / 2), 4, VIEW_W - bw - 4);
+      u.globalAlpha = Math.max(0, a);
+      rect(u, '#05060f', bx - 1, hy - 1, bw + 2, 18); rect(u, '#f6f2e6', bx, hy, bw, 16); rect(u, '#05060f', x - 3, hy + 16, 7, 4); rect(u, '#f6f2e6', x - 2, hy + 16, 5, 3);
+      drawText(u, s.text, bx + 6, hy + 2, { size: 11, color: '#141a36' }); drawText(u, f.name, bx + 2, hy - 12, { size: 11, color: f.char.color || '#ffd65a', outline: '#05060f' });
+      u.globalAlpha = 1;
+    }
     for (const c of this.m.events.cameos) {
       const a = this.cameoActors.get(c);
       if (!a) continue;

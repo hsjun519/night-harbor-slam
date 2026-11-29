@@ -2,6 +2,7 @@
 import { clamp, sgn } from '../core/util.js';
 import { BALANCE as B } from '../data/balance.js';
 import { STATES } from './StateMachine.js';
+import { propKind } from './Props.js';
 
 export class CombatSystem {
   constructor(match) { this.m = match; }
@@ -143,9 +144,9 @@ export class CombatSystem {
       if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else { m.props.release(P, -dir * 90, -180); P.x = hx; P.y = hy - 10; } }
       return 'block';
     }
-    const crit = this.rollCrit(a), hp = d.hp * a.stats.atk * (v.st === 'DOWN' ? .7 : 1) * (crit ? B.critMul : 1);
+    const K = propKind(P), crit = this.rollCrit(a), hp = d.hp * K.hp * a.stats.atk * (v.st === 'DOWN' ? .7 : 1) * (crit ? B.critMul : 1);
     a.hitsLanded++;
-    this.damage(v, hp, crit ? v.maxStun * B.critStunFlat : 0, a, { def: d });
+    this.damage(v, hp, (crit ? v.maxStun * B.critStunFlat : 0) + v.maxStun * K.stun, a, { def: d });
     if (crit) m.emit('crit', { a, v, x: v.x, y: v.y - 30, hit: d });
     this.addFin(a, 8); m.addHype(9); m.hitstop(d.stop);
     m.emit('hit', { a, v, d, x: hx, y: hy, dir, counterHit: false, hp, combo: 1 });

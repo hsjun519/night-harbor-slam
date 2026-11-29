@@ -7,6 +7,7 @@
 // The office talk (구만석 사장 → 커리어 마무리) opens from season 2, after a belt or after 25 matches. A career that
 // ends on an injury plays THE FINAL BELL too (retire or unknown). Highlights only show what really happened.
 import { CHARACTERS } from '../data/characters.js';
+import { oceanLog } from './ocean.js';
 import { josa, fmtMoney } from '../core/util.js';
 import { HARBOR, harborRepaired } from './harbor.js';
 import { BEGGAR, beggarState } from './beggar.js';
@@ -60,14 +61,15 @@ export function highlights(d, id) {
   const t0 = (d.titles || [])[0];
   if (t0) add('champ', '챔피언 등극', `${t0.name}${(d.titles || []).length > 1 ? ` (타이틀 ${d.titles.length}개)` : ''}`, { s: t0.season, day: t0.day, tone: 'gold', expr: 'happy', belt: 1 });
   if (d.flags && d.flags.mitbWon) add('mitb', '머니 인 더 뱅크', '래더 꼭대기의 가방을 손에 넣었다', { tone: 'win', expr: 'happy' });
-  const o = d.ow;
-  if (o && o.day1 != null) {
-    add('ow', '선항 레슬링', '바다 건너에서 배가 왔다. 등대 돔이 무너졌다', { day: o.day1, other: 'owsailor', expr: 'fierce' });
-    const iw = !!(o.won1 || o.won2);
-    add('ivory', '쇄파', iw ? '선항의 제6갑판장을 꺾었다' : '쇄파에게 졌다. 그래도 물러서지 않았다', { day: o.day1, other: 'whiteivory', tone: iw ? 'win' : 'loss', expr: iw ? 'fierce' : 'hurt' });
-  }
-  if (o && (o.state === 'REBUILD' || o.state === 'INTERNATIONAL_ROUTE_OPEN')) add('godong', '선장 고동', o.losses3 ? `${o.losses3}번 쓰러진 끝에 바다의 왕을 돌려보냈다` : '바다의 왕을 돌려보냈다', { day: o.day3, other: 'godong', tone: 'gold', expr: 'fierce' });
-  else if (o && o.losses3) add('godong', '선장 고동', '끝내 그 닻을 뽑지 못했다', { other: 'godong', tone: 'loss', expr: 'hurt' });
+  // 선항 레슬링 — THE THREE WAVES (and the old story, for careers that lived it before the update)
+  const o = d.ow || {}, OL = oceanLog(d);
+  if (OL.w1) add('ow', '선항 레슬링', OL.w1.won ? '바다 건너에서 리바이어던이 왔다. 셋을 상대로 버텨 냈다' : '바다 건너에서 리바이어던이 왔다. 셋에게 쓰러졌지만 다시 일어섰다', { day: OL.w1.day, other: 'owchief', expr: 'fierce' });
+  else if (o.legacy && o.day1 != null) add('ow', '선항 레슬링', '바다 건너에서 배가 왔다', { day: o.day1, other: 'owsailor', expr: 'fierce' });
+  if (OL.haemu) add('haemu', '첫 번째 파도', '3층의 갑판장 해무를 꺾고 첫 침공을 물리쳤다', { day: OL.haemu, other: 'haemu', tone: 'win', expr: 'fierce' });
+  if (OL.rescued) add('manager', '일곱 층의 도전', '제1항해사 백안을 두 번 이기고 사장을 구했다', { day: OL.rescued, other: 'boss', tone: 'win', expr: 'happy' });
+  if (OL.godong) add('godong', '선장 고동', OL.ironTries ? `${OL.ironTries}번 쓰러진 끝에 5분의 아이언맨에서 바다의 왕을 넘었다` : '5분의 아이언맨에서 바다의 왕을 넘었다', { day: OL.godong, other: 'godong', tone: 'gold', expr: 'fierce' });
+  else if (OL.ironTries) add('godong', '선장 고동', '끝내 그 왕좌를 넘지 못했다', { other: 'godong', tone: 'loss', expr: 'hurt' });
+  else if (o.legacy && o.day3 != null) add('godong', '선장 고동', '바다의 왕을 돌려보냈다', { day: o.day3, other: 'godong', tone: 'gold', expr: 'fierce' });
   if (harborRepaired(d)) add('harbor', '항구 재건', `부두 복구 기금 ${fmtMoney(HARBOR.need)} — 그중 ${fmtMoney(d.harbor.mine)}을 보탰다`, { s: d.harbor.repairedSeason, day: d.harbor.repairedDay, tone: 'gold', expr: 'happy' });
   const E = ENDINGS[id] || ENDINGS.retire;
   add('end', '마지막 선택', E.last, { s: d.ending ? d.ending.season : d.season, day: d.ending ? d.ending.day : d.day, tone: 'end', expr: id === 'unknown' || id === 'retire' ? 'neutral' : 'happy', other: id === 'world' ? 'boss' : null });

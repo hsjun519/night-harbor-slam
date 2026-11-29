@@ -11,6 +11,14 @@ ATTACKS.chairToss = { id: 'chairToss', name: '의자 던지기', startup: .16, a
 ATTACKS.chairPick = { id: 'chairPick', name: '의자 줍기', startup: .32, active: .02, recover: .16, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: 'sp46 hd14 a70/10 b76/10 t70/90 u-6/70', hit: 'sp12 hd0 a64/70 b70/66 t20/16 u-20/12' };
 
 export const CHAIR = { uses: 3, pickR: 40, catchR: 52, throwV: 340, half: 24 };
+// what a prop does when it lands (multipliers on the chair shot): the prop shop on the LEVIATHAN sells the others
+export const PROP_KINDS = {
+  chair: { uses: 3, hp: 1, stun: 0, word: '깡!' },
+  goldChair: { uses: 4, hp: 1.15, stun: .08, word: '깡!' },
+  hammer: { uses: 5, hp: .55, stun: .35, word: '뿅!' },
+  wrench: { uses: 2, hp: 1.55, stun: .12, word: '쾅!' },
+};
+export const propKind = p => PROP_KINDS[(p && p.kind) || 'chair'] || PROP_KINDS.chair;
 // States in which a wrestler keeps hold of a chair; any other state drops it.
 const KEEP = new Set(['IDLE', 'MOVE', 'ATTACK', 'GUARD', 'JUMP', 'FALL', 'TAUNT', 'ROPE', 'WIN', 'INTRO', 'ENTER_RING', 'EXIT_RING', 'APRON']);
 export const keepsProp = st => KEEP.has(st);
@@ -21,7 +29,7 @@ export class PropSystem {
   // x, y: centre of the chair. o.state 'floor' puts it on the ground, 'fly' throws it with o.vx/o.vy.
   spawn(x, y, o = {}) {
     const ar = this.m.arena;
-    const p = Object.assign({ id: ++this.n, kind: 'chair', x, y, vx: 0, vy: 0, rot: 0, spin: 0, side: 'in', state: 'floor', holder: null, uses: CHAIR.uses, by: null, aim: null, hit: new Set(), t: 0, gone: false, bounces: 0, dent: 0 }, o);
+    const p = Object.assign({ id: ++this.n, kind: 'chair', x, y, vx: 0, vy: 0, rot: 0, spin: 0, side: 'in', state: 'floor', holder: null, uses: (PROP_KINDS[o.kind] || PROP_KINDS.chair).uses, by: null, aim: null, hit: new Set(), t: 0, gone: false, bounces: 0, dent: 0 }, o);
     if (p.state === 'fly' && !p.spin) p.spin = sgn(p.vx || 1) * 8;
     if (p.state === 'floor') this.rest(p, ar);
     this.list.push(p);
@@ -95,7 +103,7 @@ export class PropSystem {
       return true;
     }
     if (!(v.fsm.is('IDLE', 'MOVE', 'ATTACK', 'TAUNT', 'JUMP', 'FALL', 'AIR_ATTACK', 'STAGGER', 'HITSTUN', 'ROPE', 'WHIPPED', 'GET_UP', 'PERCH', 'CLIMB', 'APRON') || v.st === 'GUARD')) return false;
-    m.combat.damage(v, 6, 0, p.by, { def: ATTACKS.chairShot });
+    { const K = propKind(p); m.combat.damage(v, 6 * K.hp, v.maxStun * K.stun, p.by, { def: ATTACKS.chairShot }); }
     p.vx *= -.25; p.vy = -160; p.spin = -p.spin; p.dent = Math.min(3, p.dent + 1);
     const by = p.by; p.by = null; p.aim = null;
     m.addHype(10); m.hitstop(.15);
