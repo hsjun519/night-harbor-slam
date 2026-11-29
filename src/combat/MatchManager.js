@@ -64,6 +64,7 @@ export class MatchManager extends Emitter {
     if (f.ctrl === 'ai' || f.ctrl === 'dummy') f.ai = new AIController(f, e.difficulty || 'normal', this.rng);
     this.fighters.push(f);
     this.anim.solo(f, 0);
+    if (e.reverseTide) f.reverseTide = true;   // the player learned 역류 from 역조
     if (e.armed) this.props.attach(this.props.spawn(f.x, 0, { side: f.side, state: 'floor' }), f);
     return f;
   }

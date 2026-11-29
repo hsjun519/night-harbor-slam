@@ -147,6 +147,15 @@ export class WrestlingMoveSystem {
     m.addHype(9);
     m.hitstop(.16);
     m.emit('reversal', { f: v, a, fin: L.fin });
+    // 역류 (REVERSE TIDE): learned from 역조, it rides a reversal when the energy is there. It strips 선항's blessing for
+    // a while and drains the stun gauge; the captain and his vice captain shrug it off sooner
+    if (v.reverseTide && v.fin >= B.tideCost) {
+      v.fin -= B.tideCost;
+      const ocean = !!(a.char && a.char.ow), top = ocean && (a.charId === 'godong' || a.charId === 'simyeon');
+      if (ocean) a.oceanOff = top ? B.tideOffBoss : B.tideOff;
+      a.stun = Math.max(1, a.stun - a.maxStun * (top ? B.tideStunBoss : ocean ? B.tideStun : B.tideStunPlain));
+      m.emit('reverseTide', { f: v, a, ocean });
+    }
     this.begin(v, a, [id], { noReverse: true, counter: true });
   }
   // L in the window: roll out of the way, the attacker hits the mat

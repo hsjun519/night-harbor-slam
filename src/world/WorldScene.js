@@ -2,6 +2,18 @@
 import { meetCine, raidCine, raidWonCine, raidLostCine, allianceCine } from './brStory.js';
 import { Career } from './CareerManager.js';
 import { yahangSteps, yahangOf, fogClearsCine } from './yahang.js';
+// the 선항 board in the halls, by the stage of the story (no quest, just the wall)
+function oceanAd(d) {
+  const st = d.ow && d.ow.state;
+  if (st === 'REBUILD' || st === 'INTERNATIONAL_ROUTE_OPEN') return 'WORLD WRESTLING — NEW SEASON';
+  if (st === 'CAPTAIN' || st === 'WAVE3') return 'THE KING IS COMING';
+  if (st === 'WAVE2' || st === 'GONE2') return 'THE SEVEN-FLOOR CHALLENGE';
+  if (st && st !== 'LOCKED' && st !== 'SIGNS') return 'THE OCEAN HAS ARRIVED';
+  if (st === 'SIGNS') return 'NEXT DESTINATION';
+  if (d.flags && d.flags.champion) return 'A NEW CHAMPION HAS RISEN';
+  if ((d.fame || 0) >= 20) return "DISCOVER THE WORLD'S STRONGEST";
+  return 'OCEAN WRESTLING — WORLD TOUR';
+}
 import { prologueCine, bossStory, championshipTalk, CATCHPHRASE } from './prologue.js';
 import { QUEST, QUEST_ITEMS, affOf, addAff, questDue, makeQuest, questAsk, questText, questReward } from './quests.js';
 import { GEAR, gearNow, gearNext, tierOf, feeK, buyGear, gymOf, MECH_NAME, mechOf } from './gymGear.js';
@@ -259,6 +271,7 @@ export class WorldScene {
     const c = this.c, d = c.d;
     const go = () => {
       const cfg = this.matchConfig(kind, offer);
+      cfg.oceanAd = oceanAd(d);
       d.x = this.player.x;
       c.save();
       const here = this.loc, px = this.player.x;
@@ -577,7 +590,7 @@ export class WorldScene {
       case 'pojang': this.openFood(); break;
       case 'oldRing': this.say([{ who: null, name: '낡은 링', text: '로프가 늘어지고 매트는 꺼졌다. 그래도 누군가 매일 닦는지 먼지 한 톨 없다.' }]); break;
       case 'oldPoster': this.say([{ who: null, name: '빛바랜 포스터', text: '"검은 파도 마덕구 — 9차 방어 성공". 사진 속 얼굴은… 골목 영감이다.' }]); break;
-      case 'oldBelt': this.say([{ who: null, name: '먼지 쌓인 벨트', text: '"항구 헤비급 챔피언". 12년 전 한 챔피언이 반납한 벨트다. 사장이 지금껏 손수 닦아 왔는지 금박만은 아직 빛난다.' }]); break;
+      case 'oldBelt': this.say([{ who: null, name: '먼지 쌓인 벨트', text: '"검은 파도". 어느 먼 항구 이름이 새겨진 낡은 챔피언 벨트. 먼지 아래로 금박이 아직 빛난다.' }]); break;
       case 'plaza': this.say(this.plazaLines()); break;
       case 'fountain': if (c.pay(500)) { A.sfx('coin'); this.say([{ who: 'me', text: '동전을 던졌다. "챔피언이 되게 해 주세요."' }]); d.flags.wish = (d.flags.wish || 0) + 1; } break;
       case 'job': this.say(talk('foreman', c, this)); break;
@@ -587,6 +600,12 @@ export class WorldScene {
       case 'sale': this.openShop(); break;
       case 'dojo': this.dojoMenu(); break;
       case 'yahangBoard': this.say(yahangSteps(this.c, this)); break;
+      // things that say more than they seem to: 선항's old ship, 등화, the boss's photo and the belt he keeps
+      case 'shipPainting': this.say(d.ow && !['LOCKED', 'SIGNS'].includes(d.ow.state) ? [{ who: 'boss', text: '내가 기억하던 선항은 저런 단체가 아니었는데…….', expr: 'sad' }] : [{ who: null, name: '오래된 배 그림', text: '거대한 여객선이 먼바다를 가르는 그림. 갑판 위에 작은 링이 그려져 있다.' }, { who: 'boss', text: '아, 저 배 말인가?' }, { who: 'boss', text: '옛날에는 저런 배를 타고 세계를 돌아다니며 레슬링을 하는 사람들도 있었지.' }, { who: 'boss', text: '나도 언젠가 저런 곳에서 경기를 열어 보고 싶었는데 말이야.' }]); break;
+      case 'donghwaPoster': this.say([{ who: null, name: '빛바랜 포스터', text: (d.yahang && d.yahang.king) ? '"항구 헤비급 챔피언 등화". 안개 속에서 가면을 벗던 그 얼굴이, 젊은 채로 웃고 있다.' : '"항구 헤비급 챔피언 등화". 12년 전 날짜. 등불처럼 환하게 웃는 챔피언이 벨트를 들고 있다.' }]); break;
+      case 'oldPhoto': this.say([{ who: null, name: '빛바랜 사진', text: '젊은 시절의 사장과 벨트를 멘 챔피언이 어깨동무를 하고 있다. 뒷면에 적힌 글씨: "등화와 함께, 항구 챔피언십 우승 날."' }]); break;
+      case 'beltCase': this.say([{ who: null, name: '유리 상자 속 벨트', text: '"항구 헤비급 챔피언". 12년 전 등화가 반납한 벨트다. 사장이 손수 닦아 왔는지 금박만은 아직 빛난다.' }, ...(d.flags.champion ? [{ who: 'boss', text: '이제 저건 그냥 옛날 벨트야. 진짜는 자네 허리에 있으니까.', expr: 'happy' }] : [])]); break;
+      case 'magazine': this.say([{ who: null, name: '해외 레슬링 잡지', text: '표지에 거대한 여객선과 흰 고래 문장. "OCEAN WRESTLING — 바다 위의 링, 세계 순회 개막". 기사 끝에 작게: "다음 기항지는 새 챔피언이 태어난 항구."' }]); break;
       case 'undergroundRing': if (d.contract && d.contract.title && this.c.titleVenue.loc === 'basement') this.startMatch('title', d.contract); else if (d.revenge && d.revenge.invited) this.say(this.revengeReady()); else this.say([{ who: null, name: '지하 링', text: '먼지 쌓인 링. 밤마다 누군가 여기서 판돈을 걸고 싸운다는 소문이 있다.' }]); break;
       case 'crates': this.say([{ who: null, name: '나무 상자', text: '"취급 주의: 접이식 의자 50개" …대체 누가 이렇게 많이 쓰는 거지?' }]); break;
       case 'domeGate': if (d.contract && d.contract.title) this.startMatch('title', d.contract); else this.say([{ who: 'staff', text: '타이틀 매치가 있는 날에만 열립니다.' }]); break;

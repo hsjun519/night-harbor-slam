@@ -5,6 +5,7 @@ export class StunSystem {
   constructor(match) { this.m = match; }
   update(dt) {
     for (const f of this.m.fighters) {
+      if (f.oceanOff > 0) f.oceanOff -= dt;   // 역류 wears off
       if (!f.alive || f.regenDelay > 0) continue;
       if (f.fsm.is('HITSTUN', 'DOWN', 'GRABBED', 'PINNED', 'KO', 'STAGGER')) continue;
       f.stun = Math.min(f.maxStun, f.stun + B.stunRegen * f.stats.down * dt * (f.st === 'GUARD' ? .4 : 1));

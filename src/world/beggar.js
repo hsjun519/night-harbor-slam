@@ -9,7 +9,7 @@ export const BEGGAR = {
   coin: 5000,                      // a coin: +1 help
   scrap: { S: 3, A: 3, B: 2, C: 1 },   // hauling scrap, by grade
   invite: 5,                       // help that opens the alley
-  lessons: [5, 9, 13, 18],         // help needed for each lesson
+  lessons: [5, 9, 13, 18, 24],     // help needed for each lesson (the fourth his finisher, the fifth 역류)
   pool: ['airplane', 'piledriver', 'giantSwing', 'chokeslam', 'headDrop', 'gutBuster', 'bellyToBelly', 'backbreaker'],
 };
 export const beggarState = d => d.beggar || (d.beggar = { help: 0, day: -1, askDay: -1, lessons: 0, lessonDay: -1, met: 0 });
@@ -18,7 +18,8 @@ export function nextLesson(d) {
   const B = beggarState(d), i = B.lessons;
   if (i >= BEGGAR.lessons.length) return null;
   if (i === 0) return { move: 'smallPackage' };
-  if (i === BEGGAR.lessons.length - 1) return { fin: 'blackwave' };
+  if (i === 3) return { fin: 'blackwave' };
+  if (i === 4) return { tide: 1 };
   const id = BEGGAR.pool.find(m => MOVES[m] && !d.known.includes(m));
   return id ? { move: id } : { skip: 1 };
 }
@@ -28,9 +29,10 @@ const S = (text, o = {}) => Object.assign({ who: 'beggar', text }, o);
 export function inviteSteps(c, W) {
   const d = c.d;
   return [
-    S('…자네, 매일같이 이 늙은이를 챙기는구먼. 요즘 젊은이 같지 않아.'),
+    S('자네는 참 이상한 친구군.'),
+    S('내가 아무것도 돌려주지 않았는데도 계속 찾아왔으니 말이야.'),
     S('그 손목, 그 어깨… 레슬러지? 걸음걸이만 봐도 알아. 나도 한때는 링 위에 서 봤으니.'),
-    S('따라오게. 이 골목 끝에 내 낡은 도장이 있네. 보여 줄 게 있어.'),
+    S('좋아. 나를 따라오게.'),
     { act: () => { d.flags.hideout = 1; c.save(); W.toast('"좁은 골목"이 열렸다 — 부둣길 돛대 상회 옆', '#ffd65a'); W.game.audio.sfx('good'); } },
   ];
 }
@@ -66,6 +68,13 @@ function lessonSteps(c, W) {
       : [S(pick(['몸은 늙어도 기술은 안 늙지. 잘 보게.', '오늘은 이걸 가르쳐 주지. 한 번만 보여 줄 거야.', '자네 요즘 경기 봤네. 이게 있으면 더 낫겠더군.'])), S(`'${mv.name}'.`)];
     return [...intro, { act: () => { c.learn(L.move); done(); W.toast(learnedText(L.move), '#6be38a'); W.game.audio.sfx('good'); } }, S(TIPS[L.move] || '몸으로 익히게. 머리로는 안 돼.')];
   }
+  if (L.tide) return [
+    S('…마지막으로 하나 더. 이건 기술이라기보다 버릇 같은 거야. 여러 바다를 떠돌며 몸에 붙은.'),
+    S('밀려드는 파도를 그대로 맞받아 거꾸로 돌려보내는 거지. 상대가 나를 뒤집으려 할 때, 그 힘을 타고 되돌린다.'),
+    S('이름은… {y}역류{/}. 바다 건너 사람들은 {y}REVERSE TIDE{/}라고 부르더군. 거센 물살에 기대어 버티는 놈들일수록 잘 듣네.'),
+    { act: () => { d.flags.reverseTide = 1; done(); W.toast('전설의 기술 습득: 역류 — REVERSE TIDE (역전에 성공할 때 에너지 30으로 발동)', '#9fd6ff'); W.game.audio.sfx('good'); } },
+    S('파도는 거슬러도 되네. 그걸 잊지 말게.'),
+  ];
   const F = FINISHERS[L.fin];
   return [
     S('…이제 가르칠 게 하나 남았군.'),

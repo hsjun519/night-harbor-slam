@@ -60,6 +60,14 @@ const PAINT = {
     // posters of the roster
     // the poster wall (the posters on it follow the ranking and the belt: liveDecor.js)
     rect(g, '#120c1e', 362, 90, 198, 80); rect(g, '#3a2a24', 364, 92, 194, 76); for (let x = 368; x < 556; x += 12) rect(g, '#33251f', x, 92, 1, 76);
+    // an old painting of a great passenger ship, the kind 선항 레슬링 once toured the world on
+    rect(g, '#120c1e', 234, 92, 112, 62); rect(g, '#c9a25a', 236, 94, 108, 58); rect(g, '#8a6a3c', 237, 95, 106, 56);
+    rect(g, '#2a3a6a', 238, 96, 104, 26); rect(g, '#16244a', 238, 122, 104, 28); for (let x = 240; x < 340; x += 7) rect(g, '#3a5a9a', x, 124 + (x % 3), 4, 1);
+    rect(g, '#e9ecf2', 252, 110, 76, 12); rect(g, '#d8dce4', 258, 104, 60, 6); rect(g, '#c9cdd6', 266, 99, 40, 5); rect(g, '#1a2c52', 252, 120, 76, 2);
+    rect(g, '#c2333f', 296, 92 + 2, 7, 7); rect(g, '#1a1a24', 296, 92, 7, 2); for (let x = 256; x < 326; x += 6) rect(g, '#ffd27a', x, 113, 2, 2);
+    rect(g, '#c9a22e', 250, 141, 8, 2); rect(g, '#c9a22e', 253, 138, 2, 8);
+    // a faded poster of 등화, the champion who gave the belt back
+    rect(g, '#120c1e', 598, 98, 30, 44); rect(g, '#d8cfb8', 599, 99, 28, 42); rect(g, '#b8ae98', 599, 99, 28, 6); rect(g, '#7a6a58', 607, 108, 12, 14); rect(g, '#8a7a66', 604, 120, 18, 12); rect(g, '#ffd27a', 619, 106, 3, 3); rect(g, '#5a4a3a', 602, 134, 22, 2);
     // trophy case
     rect(g, '#120c1e', 140, 160, 70, 92); rect(g, '#2a2440', 142, 162, 66, 88); rect(g, 'rgba(150,200,255,.12)', 144, 164, 62, 84); for (const [x, y] of [[156, 196], [176, 196], [194, 196], [166, 222], [188, 222]]) trophy(g, x, y, x % 2 ? '#e6e9f2' : '#ffd65a'); rect(g, '#4a3a5a', 142, 198, 66, 2); rect(g, '#4a3a5a', 142, 224, 66, 2); rect(g, '#4a3a5a', 142, 246, 66, 2);
     // vending machine
@@ -107,6 +115,9 @@ const PAINT = {
     // ship-cabin panels and portholes
     for (let x = 0; x < W; x += 52) rect(g, '#33283e', x, 36, 2, FLOOR - 88);
     L.windows = [[150, 80, 40, 40], [450, 80, 40, 40]]; L.sea = 1;
+    // a photo of the young boss with 등화, and the belt 등화 gave back, in a glass case
+    rect(g, '#120c1e', 340, 120, 34, 26); rect(g, '#c9a25a', 341, 121, 32, 24); rect(g, '#c8bea6', 343, 123, 28, 20); rect(g, '#6a5a4a', 347, 129, 7, 12); rect(g, '#5a4a3a', 359, 127, 8, 14); rect(g, '#7a6a58', 348, 126, 5, 4); rect(g, '#7a6a58', 360, 124, 6, 4);
+    rect(g, '#120c1e', 400, 150, 70, 40); rect(g, 'rgba(180,220,255,.16)', 402, 152, 66, 36); rect(g, '#2a2034', 410, 168, 50, 6); rect(g, '#d6aa32', 428, 163, 14, 16); rect(g, '#d8334a', 434, 169, 2, 2); rect(g, '#5a3a30', 398, 190, 74, 6);
     for (const [x, y, w] of L.windows) { ellipse(g, '#120c1e', x + w / 2, y + w / 2, w / 2 + 5, w / 2 + 5); ellipse(g, '#c9a25a', x + w / 2, y + w / 2, w / 2 + 3, w / 2 + 3); ellipse(g, '#8a6a3c', x + w / 2, y + w / 2, w / 2 + 1, w / 2 + 1); g.save(); g.globalCompositeOperation = 'destination-out'; ellipse(g, '#000', x + w / 2, y + w / 2, w / 2 - 1, w / 2 - 1); g.restore(); }
     frameArt(g, 286, 70, 64, 46, () => { bands(g, 286, 70, 64, 46, ['#1b2a5c', '#30407a', '#5b4a8a']); poly(g, '#e6e9f2', [[300, 104], [336, 104], [330, 110], [306, 110]]); rect(g, '#e6e9f2', 316, 82, 2, 22); poly(g, '#f2efe4', [[318, 82], [332, 98], [318, 98]]); });
     drawText(g, '구만석 사장실', 318, 44, { size: 11, align: 'c', color: '#ffe9a8' });
@@ -327,9 +338,9 @@ export function streetFar(L, slot) {
 export const LOCATIONS = {
   lobby: { name: '로비 · 휴게실', w: 1180, music: 'lobby', rim: '#ffcf8a', light: .02,
     doors: [{ x: 82, to: 'street', at: 704, label: '건물 밖으로' }, { x: 337, to: 'office', at: 60, label: '사장실' }, { x: 582, to: 'gym', at: 80, label: '훈련장', lock: 'gymOpen' }, { x: 1050, to: 'basement', at: 80, label: '지하 계단', lock: 'basement' }, { x: 1112, to: 'arena', at: 70, label: '경기장 대기실' }],
-    objects: [{ x: 647, w: 30, act: 'vending', label: '자판기' }, { x: 734, w: 80, act: 'schedule', label: '경기 일정판' }, { x: 834, w: 80, act: 'ranking', label: '랭킹 보드' }, { x: 946, w: 90, act: 'rest', label: '소파에서 쉬기' }, { x: 175, w: 60, act: 'trophy', label: '트로피 진열장' }, { x: 458, w: 150, act: 'poster', label: '선수 포스터' }], live: lobbyLive },
+    objects: [{ x: 290, w: 100, act: 'shipPainting', label: '오래된 배 그림' }, { x: 612, w: 26, act: 'donghwaPoster', label: '빛바랜 포스터' }, { x: 647, w: 30, act: 'vending', label: '자판기' }, { x: 734, w: 80, act: 'schedule', label: '경기 일정판' }, { x: 834, w: 80, act: 'ranking', label: '랭킹 보드' }, { x: 946, w: 90, act: 'rest', label: '소파에서 쉬기' }, { x: 175, w: 60, act: 'trophy', label: '트로피 진열장' }, { x: 458, w: 150, act: 'poster', label: '선수 포스터' }], live: lobbyLive },
   basement: { name: '지하 격투장', w: 760, music: 'boss', rim: '#ff8a2b', light: -.04, live: basementLive, doors: [{ x: 60, to: 'lobby', at: 1050, label: '로비' }], objects: [{ x: 540, w: 200, act: 'undergroundRing', label: '지하 링' }, { x: 270, w: 60, act: 'crates', label: '나무 상자' }, { x: 380, w: 60, act: 'yahangBoard', label: '야항 레슬링 게시판' }] },
-  office: { name: '사장실', w: 640, music: 'office', rim: '#ffcf8a', light: .03, doors: [{ x: 20, to: 'lobby', at: 337, label: '로비', edge: 1 }], objects: [{ x: 75, w: 60, act: 'trophy', label: '트로피 선반' }, { x: 247, w: 60, act: 'ranking', label: '랭킹 보드' }, { x: 560, w: 70, act: 'schedule', label: '이번 주 일정' }, { x: 588, w: 50, act: 'fish', label: '수족관' }] },
+  office: { name: '사장실', w: 640, music: 'office', rim: '#ffcf8a', light: .03, doors: [{ x: 20, to: 'lobby', at: 337, label: '로비', edge: 1 }], objects: [{ x: 75, w: 60, act: 'trophy', label: '트로피 선반' }, { x: 247, w: 60, act: 'ranking', label: '랭킹 보드' }, { x: 357, w: 34, act: 'oldPhoto', label: '빛바랜 사진' }, { x: 435, w: 70, act: 'beltCase', label: '유리 상자 속 벨트' }, { x: 560, w: 70, act: 'schedule', label: '이번 주 일정' }, { x: 588, w: 50, act: 'fish', label: '수족관' }] },
   gym: { name: '훈련장', w: 1100, music: 'gym', rim: '#ffcf8a', light: .04, doors: [{ x: 63, to: 'lobby', at: 582, label: '로비' }],
     objects: [{ x: 420, w: 70, act: 'train', game: 'bench', label: '벤치프레스' }, { x: 546, w: 70, act: 'train', game: 'rope', label: '줄넘기' }, { x: 668, w: 50, act: 'train', game: 'mitt', label: '미트 치기' }, { x: 790, w: 60, act: 'train', game: 'bridge', label: '목 브릿지' }, { x: 980, w: 180, act: 'spar', label: '연습 링 (연습 경기)' }, { x: 390, w: 110, act: 'train', game: 'breath', label: '거울 앞 호흡 훈련' }] },
   arena: { name: '경기장 대기실', w: 820, music: 'gym', rim: '#49d6ff', light: 0, doors: [{ x: 57, to: 'lobby', at: 1112, label: '로비' }],
@@ -339,7 +350,7 @@ export const LOCATIONS = {
     objects: [{ x: 980, w: 150, act: 'pojang', label: '순덕 포차' }, { x: 1290, w: 120, act: 'plaza', label: '등대 광장' }, { x: 1830, w: 140, act: 'job', label: '하역장 아르바이트' }, { x: 1390, w: 40, act: 'fountain', label: '분수' }, { x: 1928, w: 52, act: 'academy', label: '파식대 학원' }, { x: 1736, w: 30, act: 'fishSpot', label: '낚시터' }, { x: 505, w: 40, act: 'wave', label: '웨이브 상회' },
       { x: HARBOR.x - 22, w: 34, act: 'dockSign', label: '부두 표지판', when: d => !!d.harbor }, { x: HARBOR.end, w: 60, act: 'pierEnd', label: d => (worldReady(d) ? '세계로 가는 배' : '부두 끝'), when: d => harborRepaired(d) }] },
   clinic: { name: '항구의원', w: 640, music: 'clinic', rim: '#bfefff', light: .08, doors: [{ x: 47, to: 'street', at: 127, label: '부둣길' }], objects: [{ x: 378, w: 80, act: 'clinicBoard', label: '진료 안내판' }, { x: 520, w: 150, act: 'bed', label: '병상' }] },
-  shop: { name: '돛대 상회', w: 640, music: 'shop', rim: '#ffcf8a', light: .03, doors: [{ x: 47, to: 'street', at: 337, label: '부둣길' }], objects: [{ x: 150, w: 160, act: 'racks', label: '의상 행거' }, { x: 260, w: 60, act: 'sale', label: '오늘 특가판' }] },
+  shop: { name: '돛대 상회', w: 640, music: 'shop', rim: '#ffcf8a', light: .03, doors: [{ x: 47, to: 'street', at: 337, label: '부둣길' }], objects: [{ x: 150, w: 160, act: 'racks', label: '의상 행거' }, { x: 260, w: 60, act: 'sale', label: '오늘 특가판' }, { x: 400, w: 50, act: 'magazine', label: '해외 레슬링 잡지' }] },
   rivalgym: { name: '철썩 짐', w: 700, music: 'gym', rim: '#3fd46b', light: 0, doors: [{ x: 47, to: 'street', at: 1563, label: '부둣길' }], objects: [{ x: 360, w: 200, act: 'dojo', label: '도장 깨기 링' }] },
   hideout: { name: '골목 끝 도장', w: 700, music: 'office', rim: '#d8a62e', light: -.06, doors: [{ x: 48, to: 'street', at: 859, label: '부둣길' }], objects: [{ x: 430, w: 200, act: 'oldRing', label: '낡은 링' }, { x: 160, w: 70, act: 'oldPoster', label: '빛바랜 포스터' }, { x: 640, w: 60, act: 'oldBelt', label: '먼지 쌓인 벨트' }] },
   dome: { name: '등대 돔', w: 640, music: 'boss', rim: '#ffd65a', light: .03, doors: [{ x: 47, to: 'street', at: 2170, label: '부둣길' }], objects: [{ x: 480, w: 120, act: 'domeGate', label: '챔피언십 입장구' }, { x: 180, w: 120, act: 'trophy', label: '역대 챔피언' }] },

@@ -32,6 +32,10 @@ export const BALANCE = {
   // special matches. These balance going for the prize against stopping the other one.
   // ladder: height (its top and the case stay below the scoreboard), half spread of its feet, climb time, time to stand it up,
   // wait between two folds, energy (finisher gauge) a fold costs
+  // 선항 레슬링's shared passive, 대양의 가호: what they take of a blow (damage, stun) while it holds.
+  // 역류 (REVERSE TIDE, 역조's reversal): energy it costs, seconds it strips the blessing (the captain and his vice
+  // captain shrug it off sooner), and the share of the stun gauge it drains (officers, the two at the top, anybody else)
+  oceanHp: .85, oceanStun: .8, tideCost: 30, tideOff: 10, tideOffBoss: 5, tideStun: .35, tideStunBoss: .18, tideStunPlain: .2,
   ladderH: 118, ladderSpread: 32, ladderPrizeY: 166, ladderClimb: 2.5, ladderSet: 1.4, ladderFoldCd: 4, ladderFoldCost: 25,
   // blows up there slip you a step down (a punch, a kick, a strike from the floor); you come off near the bottom, or after
   // ladderSlipsMax blows within ladderSlipWindow seconds

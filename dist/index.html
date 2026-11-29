@@ -3052,6 +3052,10 @@ const BALANCE = {
   // special matches. These balance going for the prize against stopping the other one.
   // ladder: height (its top and the case stay below the scoreboard), half spread of its feet, climb time, time to stand it up,
   // wait between two folds, energy (finisher gauge) a fold costs
+  // 선항 레슬링's shared passive, 대양의 가호: what they take of a blow (damage, stun) while it holds.
+  // 역류 (REVERSE TIDE, 역조's reversal): energy it costs, seconds it strips the blessing (the captain and his vice
+  // captain shrug it off sooner), and the share of the stun gauge it drains (officers, the two at the top, anybody else)
+  oceanHp: .85, oceanStun: .8, tideCost: 30, tideOff: 10, tideOffBoss: 5, tideStun: .35, tideStunBoss: .18, tideStunPlain: .2,
   ladderH: 118, ladderSpread: 32, ladderPrizeY: 166, ladderClimb: 2.5, ladderSet: 1.4, ladderFoldCd: 4, ladderFoldCost: 25,
   // blows up there slip you a step down (a punch, a kick, a strike from the floor); you come off near the bottom, or after
   // ladderSlipsMax blows within ladderSlipWindow seconds
@@ -5889,6 +5893,7 @@ class CombatSystem {
   rollCrit(a) { if (!a || !a.alive) return false; const p = a.stats.crit != null ? a.stats.crit : B.critBase; return p > 0 && this.m.rng.next() < p; }
   damage(v, hp, stun, a, o = {}) {
     if (!v.alive) return;
+    if (v.char && v.char.ow && !(v.oceanOff > 0)) { hp *= B.oceanHp; stun *= B.oceanStun; }   // 대양의 가호
     const real = Math.min(v.hp, hp);
     v.hp = Math.max(0, v.hp - hp); v.dmgTaken += real;
     if (a) { a.dmgDealt += real; v.lastHitBy = a; }
@@ -5908,6 +5913,7 @@ class StunSystem {
   constructor(match) { this.m = match; }
   update(dt) {
     for (const f of this.m.fighters) {
+      if (f.oceanOff > 0) f.oceanOff -= dt;   // 역류 wears off
       if (!f.alive || f.regenDelay > 0) continue;
       if (f.fsm.is('HITSTUN', 'DOWN', 'GRABBED', 'PINNED', 'KO', 'STAGGER')) continue;
       f.stun = Math.min(f.maxStun, f.stun + B.stunRegen * f.stats.down * dt * (f.st === 'GUARD' ? .4 : 1));
@@ -6429,6 +6435,15 @@ class WrestlingMoveSystem {
     m.addHype(9);
     m.hitstop(.16);
     m.emit('reversal', { f: v, a, fin: L.fin });
+    // 역류 (REVERSE TIDE): learned from 역조, it rides a reversal when the energy is there. It strips 선항's blessing for
+    // a while and drains the stun gauge; the captain and his vice captain shrug it off sooner
+    if (v.reverseTide && v.fin >= B.tideCost) {
+      v.fin -= B.tideCost;
+      const ocean = !!(a.char && a.char.ow), top = ocean && (a.charId === 'godong' || a.charId === 'simyeon');
+      if (ocean) a.oceanOff = top ? B.tideOffBoss : B.tideOff;
+      a.stun = Math.max(1, a.stun - a.maxStun * (top ? B.tideStunBoss : ocean ? B.tideStun : B.tideStunPlain));
+      m.emit('reverseTide', { f: v, a, ocean });
+    }
     this.begin(v, a, [id], { noReverse: true, counter: true });
   }
   // L in the window: roll out of the way, the attacker hits the mat
@@ -8226,6 +8241,7 @@ class MatchManager extends Emitter {
     if (f.ctrl === 'ai' || f.ctrl === 'dummy') f.ai = new AIController(f, e.difficulty || 'normal', this.rng);
     this.fighters.push(f);
     this.anim.solo(f, 0);
+    if (e.reverseTide) f.reverseTide = true;   // the player learned 역류 from 역조
     if (e.armed) this.props.attach(this.props.spawn(f.x, 0, { side: f.side, state: 'floor' }), f);
     return f;
   }
@@ -8850,6 +8866,8 @@ function screenIcon(g, kind, x, y, col, t) {
   else if (kind === 'belt') { px(0, 6, 16, 4, '#8a6a2a'); px(5, 4, 6, 8, '#ffd65a'); px(7, 6, 2, 4, '#fff3b0'); }
   else if (kind === 'star') { px(5, 0, 2, 12); px(0, 5, 12, 2); px(2, 2, 8, 8, col); px(4, 4, 4, 4, '#ffffff'); }
 }
+// the 선항 레슬링 advert among the hall's boards; MatchScene sets the line for the stage of the story before each match
+const OCEAN_AD = { base: 'OCEAN WRESTLING — WORLD TOUR', text: 'OCEAN WRESTLING — WORLD TOUR' };
 class ArenaRenderer {
   constructor(arena, def) {
     this.ar = arena; this.def = def; this.t = 0; this.cheer = 0; this.flashes = []; this.screen = { text: '', sub: '', col: '#49d6ff', t: 0 };
@@ -8898,6 +8916,7 @@ class ArenaRenderer {
     rect(n, '#06070e', 0, 224, W, 16);
     const ads = [['만선수산', '#1f8fa6'], ['돛대상회', '#c2333f'], ['항구의원', '#35a07a'], ['순덕포차', '#ffb347'], ['야항운수', '#7c5ab8'], ['등대우유', '#e6e9f2']];
     for (let x = 4, i = 0; x < W; x += 74, i++) { const [t, c] = ads[i % ads.length]; rect(n, c, x, 226, 70, 12); rect(n, shade(c, .3), x, 226, 70, 1); drawText(n, t, x + 35, 226, { size: 11, align: 'c', color: shade(c, -.7) }); }
+    for (const ax of [4 + 74 * 4, 4 + 74 * 12]) { if (ax + 144 > W) continue; rect(n, '#16213e', ax, 226, 144, 12); rect(n, '#3f78c0', ax, 226, 144, 1); rect(n, '#c9a22e', ax, 237, 144, 1); drawText(n, OCEAN_AD.text, ax + 72, 226, { size: 11, align: 'c', color: '#e6f2ff' }); }
     rect(n, '#3a4466', 0, 224, W, 1);
     // side barricades and ring steps
     for (const x of [this.ar.x0 - 6, this.ar.x1 + 2]) { rect(n, '#06070e', x, 240, 6, 90); rect(n, '#3a4466', x + 1, 244, 4, 2); rect(n, '#3a4466', x + 1, 270, 4, 2); rect(n, '#3a4466', x + 1, 296, 4, 2); }
@@ -9103,7 +9122,7 @@ class ArenaRenderer {
 }
 const clampCam = (x, w = W) => clamp(x - VIEW_W / 2, 0, w - VIEW_W);
 
-return { ArenaRenderer, clampCam };
+return { ArenaRenderer, OCEAN_AD, clampCam };
 })();
 // ---- render/FighterRenderer.js
 __m["render/FighterRenderer.js"] = (function () {
@@ -10581,6 +10600,9 @@ class Career {
   }
   // Fighter options for a match.
   entrant(ctrl = 'human') {
+    return Object.assign(this.entrant0(ctrl), this.d.flags.reverseTide ? { reverseTide: true } : {});
+  }
+  entrant0(ctrl = 'human') {
     const S = this.styleDef, bf = this.d.buffs || {}, st = Object.assign({}, this.stats), fat = this.d.fatigue, mv = this.d.moves;
     if (bf.atk) st.atk *= bf.atk;
     return { char: Object.assign({}, CHARACTERS.rookie, { id: 'player', name: this.d.name, nick: S.label, style: this.d.style, look: this.look(), stance: S.stance, stats: st, chain: S.chain, run: S.run, air: S.air, dive: mv.topDown || S.dive, topStand: mv.topStand || 'missileDropkick', ground: 'stomp', moves: this.d.moves, finisher: this.d.finisher, color: '#3fe0d0', lines: { win: '해냈다!', lose: '다음엔…', intro: '시작이다.' } }), ctrl, name: this.d.name, stats: st, hpStart: fat > 70 ? .9 : 1, fin: Math.max(this.d.flags.pajeon ? 20 : fat < 20 ? 10 : 0, bf.finStart || 0), mastery: this.masteryPower(), synergies: (this.d.syn || []).slice() };
@@ -11190,6 +11212,14 @@ const PAINT = {
     // posters of the roster
     // the poster wall (the posters on it follow the ranking and the belt: liveDecor.js)
     rect(g, '#120c1e', 362, 90, 198, 80); rect(g, '#3a2a24', 364, 92, 194, 76); for (let x = 368; x < 556; x += 12) rect(g, '#33251f', x, 92, 1, 76);
+    // an old painting of a great passenger ship, the kind 선항 레슬링 once toured the world on
+    rect(g, '#120c1e', 234, 92, 112, 62); rect(g, '#c9a25a', 236, 94, 108, 58); rect(g, '#8a6a3c', 237, 95, 106, 56);
+    rect(g, '#2a3a6a', 238, 96, 104, 26); rect(g, '#16244a', 238, 122, 104, 28); for (let x = 240; x < 340; x += 7) rect(g, '#3a5a9a', x, 124 + (x % 3), 4, 1);
+    rect(g, '#e9ecf2', 252, 110, 76, 12); rect(g, '#d8dce4', 258, 104, 60, 6); rect(g, '#c9cdd6', 266, 99, 40, 5); rect(g, '#1a2c52', 252, 120, 76, 2);
+    rect(g, '#c2333f', 296, 92 + 2, 7, 7); rect(g, '#1a1a24', 296, 92, 7, 2); for (let x = 256; x < 326; x += 6) rect(g, '#ffd27a', x, 113, 2, 2);
+    rect(g, '#c9a22e', 250, 141, 8, 2); rect(g, '#c9a22e', 253, 138, 2, 8);
+    // a faded poster of 등화, the champion who gave the belt back
+    rect(g, '#120c1e', 598, 98, 30, 44); rect(g, '#d8cfb8', 599, 99, 28, 42); rect(g, '#b8ae98', 599, 99, 28, 6); rect(g, '#7a6a58', 607, 108, 12, 14); rect(g, '#8a7a66', 604, 120, 18, 12); rect(g, '#ffd27a', 619, 106, 3, 3); rect(g, '#5a4a3a', 602, 134, 22, 2);
     // trophy case
     rect(g, '#120c1e', 140, 160, 70, 92); rect(g, '#2a2440', 142, 162, 66, 88); rect(g, 'rgba(150,200,255,.12)', 144, 164, 62, 84); for (const [x, y] of [[156, 196], [176, 196], [194, 196], [166, 222], [188, 222]]) trophy(g, x, y, x % 2 ? '#e6e9f2' : '#ffd65a'); rect(g, '#4a3a5a', 142, 198, 66, 2); rect(g, '#4a3a5a', 142, 224, 66, 2); rect(g, '#4a3a5a', 142, 246, 66, 2);
     // vending machine
@@ -11237,6 +11267,9 @@ const PAINT = {
     // ship-cabin panels and portholes
     for (let x = 0; x < W; x += 52) rect(g, '#33283e', x, 36, 2, FLOOR - 88);
     L.windows = [[150, 80, 40, 40], [450, 80, 40, 40]]; L.sea = 1;
+    // a photo of the young boss with 등화, and the belt 등화 gave back, in a glass case
+    rect(g, '#120c1e', 340, 120, 34, 26); rect(g, '#c9a25a', 341, 121, 32, 24); rect(g, '#c8bea6', 343, 123, 28, 20); rect(g, '#6a5a4a', 347, 129, 7, 12); rect(g, '#5a4a3a', 359, 127, 8, 14); rect(g, '#7a6a58', 348, 126, 5, 4); rect(g, '#7a6a58', 360, 124, 6, 4);
+    rect(g, '#120c1e', 400, 150, 70, 40); rect(g, 'rgba(180,220,255,.16)', 402, 152, 66, 36); rect(g, '#2a2034', 410, 168, 50, 6); rect(g, '#d6aa32', 428, 163, 14, 16); rect(g, '#d8334a', 434, 169, 2, 2); rect(g, '#5a3a30', 398, 190, 74, 6);
     for (const [x, y, w] of L.windows) { ellipse(g, '#120c1e', x + w / 2, y + w / 2, w / 2 + 5, w / 2 + 5); ellipse(g, '#c9a25a', x + w / 2, y + w / 2, w / 2 + 3, w / 2 + 3); ellipse(g, '#8a6a3c', x + w / 2, y + w / 2, w / 2 + 1, w / 2 + 1); g.save(); g.globalCompositeOperation = 'destination-out'; ellipse(g, '#000', x + w / 2, y + w / 2, w / 2 - 1, w / 2 - 1); g.restore(); }
     frameArt(g, 286, 70, 64, 46, () => { bands(g, 286, 70, 64, 46, ['#1b2a5c', '#30407a', '#5b4a8a']); poly(g, '#e6e9f2', [[300, 104], [336, 104], [330, 110], [306, 110]]); rect(g, '#e6e9f2', 316, 82, 2, 22); poly(g, '#f2efe4', [[318, 82], [332, 98], [318, 98]]); });
     drawText(g, '구만석 사장실', 318, 44, { size: 11, align: 'c', color: '#ffe9a8' });
@@ -11457,9 +11490,9 @@ function streetFar(L, slot) {
 const LOCATIONS = {
   lobby: { name: '로비 · 휴게실', w: 1180, music: 'lobby', rim: '#ffcf8a', light: .02,
     doors: [{ x: 82, to: 'street', at: 704, label: '건물 밖으로' }, { x: 337, to: 'office', at: 60, label: '사장실' }, { x: 582, to: 'gym', at: 80, label: '훈련장', lock: 'gymOpen' }, { x: 1050, to: 'basement', at: 80, label: '지하 계단', lock: 'basement' }, { x: 1112, to: 'arena', at: 70, label: '경기장 대기실' }],
-    objects: [{ x: 647, w: 30, act: 'vending', label: '자판기' }, { x: 734, w: 80, act: 'schedule', label: '경기 일정판' }, { x: 834, w: 80, act: 'ranking', label: '랭킹 보드' }, { x: 946, w: 90, act: 'rest', label: '소파에서 쉬기' }, { x: 175, w: 60, act: 'trophy', label: '트로피 진열장' }, { x: 458, w: 150, act: 'poster', label: '선수 포스터' }], live: lobbyLive },
+    objects: [{ x: 290, w: 100, act: 'shipPainting', label: '오래된 배 그림' }, { x: 612, w: 26, act: 'donghwaPoster', label: '빛바랜 포스터' }, { x: 647, w: 30, act: 'vending', label: '자판기' }, { x: 734, w: 80, act: 'schedule', label: '경기 일정판' }, { x: 834, w: 80, act: 'ranking', label: '랭킹 보드' }, { x: 946, w: 90, act: 'rest', label: '소파에서 쉬기' }, { x: 175, w: 60, act: 'trophy', label: '트로피 진열장' }, { x: 458, w: 150, act: 'poster', label: '선수 포스터' }], live: lobbyLive },
   basement: { name: '지하 격투장', w: 760, music: 'boss', rim: '#ff8a2b', light: -.04, live: basementLive, doors: [{ x: 60, to: 'lobby', at: 1050, label: '로비' }], objects: [{ x: 540, w: 200, act: 'undergroundRing', label: '지하 링' }, { x: 270, w: 60, act: 'crates', label: '나무 상자' }, { x: 380, w: 60, act: 'yahangBoard', label: '야항 레슬링 게시판' }] },
-  office: { name: '사장실', w: 640, music: 'office', rim: '#ffcf8a', light: .03, doors: [{ x: 20, to: 'lobby', at: 337, label: '로비', edge: 1 }], objects: [{ x: 75, w: 60, act: 'trophy', label: '트로피 선반' }, { x: 247, w: 60, act: 'ranking', label: '랭킹 보드' }, { x: 560, w: 70, act: 'schedule', label: '이번 주 일정' }, { x: 588, w: 50, act: 'fish', label: '수족관' }] },
+  office: { name: '사장실', w: 640, music: 'office', rim: '#ffcf8a', light: .03, doors: [{ x: 20, to: 'lobby', at: 337, label: '로비', edge: 1 }], objects: [{ x: 75, w: 60, act: 'trophy', label: '트로피 선반' }, { x: 247, w: 60, act: 'ranking', label: '랭킹 보드' }, { x: 357, w: 34, act: 'oldPhoto', label: '빛바랜 사진' }, { x: 435, w: 70, act: 'beltCase', label: '유리 상자 속 벨트' }, { x: 560, w: 70, act: 'schedule', label: '이번 주 일정' }, { x: 588, w: 50, act: 'fish', label: '수족관' }] },
   gym: { name: '훈련장', w: 1100, music: 'gym', rim: '#ffcf8a', light: .04, doors: [{ x: 63, to: 'lobby', at: 582, label: '로비' }],
     objects: [{ x: 420, w: 70, act: 'train', game: 'bench', label: '벤치프레스' }, { x: 546, w: 70, act: 'train', game: 'rope', label: '줄넘기' }, { x: 668, w: 50, act: 'train', game: 'mitt', label: '미트 치기' }, { x: 790, w: 60, act: 'train', game: 'bridge', label: '목 브릿지' }, { x: 980, w: 180, act: 'spar', label: '연습 링 (연습 경기)' }, { x: 390, w: 110, act: 'train', game: 'breath', label: '거울 앞 호흡 훈련' }] },
   arena: { name: '경기장 대기실', w: 820, music: 'gym', rim: '#49d6ff', light: 0, doors: [{ x: 57, to: 'lobby', at: 1112, label: '로비' }],
@@ -11469,7 +11502,7 @@ const LOCATIONS = {
     objects: [{ x: 980, w: 150, act: 'pojang', label: '순덕 포차' }, { x: 1290, w: 120, act: 'plaza', label: '등대 광장' }, { x: 1830, w: 140, act: 'job', label: '하역장 아르바이트' }, { x: 1390, w: 40, act: 'fountain', label: '분수' }, { x: 1928, w: 52, act: 'academy', label: '파식대 학원' }, { x: 1736, w: 30, act: 'fishSpot', label: '낚시터' }, { x: 505, w: 40, act: 'wave', label: '웨이브 상회' },
       { x: HARBOR.x - 22, w: 34, act: 'dockSign', label: '부두 표지판', when: d => !!d.harbor }, { x: HARBOR.end, w: 60, act: 'pierEnd', label: d => (worldReady(d) ? '세계로 가는 배' : '부두 끝'), when: d => harborRepaired(d) }] },
   clinic: { name: '항구의원', w: 640, music: 'clinic', rim: '#bfefff', light: .08, doors: [{ x: 47, to: 'street', at: 127, label: '부둣길' }], objects: [{ x: 378, w: 80, act: 'clinicBoard', label: '진료 안내판' }, { x: 520, w: 150, act: 'bed', label: '병상' }] },
-  shop: { name: '돛대 상회', w: 640, music: 'shop', rim: '#ffcf8a', light: .03, doors: [{ x: 47, to: 'street', at: 337, label: '부둣길' }], objects: [{ x: 150, w: 160, act: 'racks', label: '의상 행거' }, { x: 260, w: 60, act: 'sale', label: '오늘 특가판' }] },
+  shop: { name: '돛대 상회', w: 640, music: 'shop', rim: '#ffcf8a', light: .03, doors: [{ x: 47, to: 'street', at: 337, label: '부둣길' }], objects: [{ x: 150, w: 160, act: 'racks', label: '의상 행거' }, { x: 260, w: 60, act: 'sale', label: '오늘 특가판' }, { x: 400, w: 50, act: 'magazine', label: '해외 레슬링 잡지' }] },
   rivalgym: { name: '철썩 짐', w: 700, music: 'gym', rim: '#3fd46b', light: 0, doors: [{ x: 47, to: 'street', at: 1563, label: '부둣길' }], objects: [{ x: 360, w: 200, act: 'dojo', label: '도장 깨기 링' }] },
   hideout: { name: '골목 끝 도장', w: 700, music: 'office', rim: '#d8a62e', light: -.06, doors: [{ x: 48, to: 'street', at: 859, label: '부둣길' }], objects: [{ x: 430, w: 200, act: 'oldRing', label: '낡은 링' }, { x: 160, w: 70, act: 'oldPoster', label: '빛바랜 포스터' }, { x: 640, w: 60, act: 'oldBelt', label: '먼지 쌓인 벨트' }] },
   dome: { name: '등대 돔', w: 640, music: 'boss', rim: '#ffd65a', light: .03, doors: [{ x: 47, to: 'street', at: 2170, label: '부둣길' }], objects: [{ x: 480, w: 120, act: 'domeGate', label: '챔피언십 입장구' }, { x: 180, w: 120, act: 'trophy', label: '역대 챔피언' }] },
@@ -11530,7 +11563,7 @@ const BEGGAR = {
   coin: 5000,                      // a coin: +1 help
   scrap: { S: 3, A: 3, B: 2, C: 1 },   // hauling scrap, by grade
   invite: 5,                       // help that opens the alley
-  lessons: [5, 9, 13, 18],         // help needed for each lesson
+  lessons: [5, 9, 13, 18, 24],     // help needed for each lesson (the fourth his finisher, the fifth 역류)
   pool: ['airplane', 'piledriver', 'giantSwing', 'chokeslam', 'headDrop', 'gutBuster', 'bellyToBelly', 'backbreaker'],
 };
 const beggarState = d => d.beggar || (d.beggar = { help: 0, day: -1, askDay: -1, lessons: 0, lessonDay: -1, met: 0 });
@@ -11539,7 +11572,8 @@ function nextLesson(d) {
   const B = beggarState(d), i = B.lessons;
   if (i >= BEGGAR.lessons.length) return null;
   if (i === 0) return { move: 'smallPackage' };
-  if (i === BEGGAR.lessons.length - 1) return { fin: 'blackwave' };
+  if (i === 3) return { fin: 'blackwave' };
+  if (i === 4) return { tide: 1 };
   const id = BEGGAR.pool.find(m => MOVES[m] && !d.known.includes(m));
   return id ? { move: id } : { skip: 1 };
 }
@@ -11549,9 +11583,10 @@ const S = (text, o = {}) => Object.assign({ who: 'beggar', text }, o);
 function inviteSteps(c, W) {
   const d = c.d;
   return [
-    S('…자네, 매일같이 이 늙은이를 챙기는구먼. 요즘 젊은이 같지 않아.'),
+    S('자네는 참 이상한 친구군.'),
+    S('내가 아무것도 돌려주지 않았는데도 계속 찾아왔으니 말이야.'),
     S('그 손목, 그 어깨… 레슬러지? 걸음걸이만 봐도 알아. 나도 한때는 링 위에 서 봤으니.'),
-    S('따라오게. 이 골목 끝에 내 낡은 도장이 있네. 보여 줄 게 있어.'),
+    S('좋아. 나를 따라오게.'),
     { act: () => { d.flags.hideout = 1; c.save(); W.toast('"좁은 골목"이 열렸다 — 부둣길 돛대 상회 옆', '#ffd65a'); W.game.audio.sfx('good'); } },
   ];
 }
@@ -11587,6 +11622,13 @@ function lessonSteps(c, W) {
       : [S(pick(['몸은 늙어도 기술은 안 늙지. 잘 보게.', '오늘은 이걸 가르쳐 주지. 한 번만 보여 줄 거야.', '자네 요즘 경기 봤네. 이게 있으면 더 낫겠더군.'])), S(`'${mv.name}'.`)];
     return [...intro, { act: () => { c.learn(L.move); done(); W.toast(learnedText(L.move), '#6be38a'); W.game.audio.sfx('good'); } }, S(TIPS[L.move] || '몸으로 익히게. 머리로는 안 돼.')];
   }
+  if (L.tide) return [
+    S('…마지막으로 하나 더. 이건 기술이라기보다 버릇 같은 거야. 여러 바다를 떠돌며 몸에 붙은.'),
+    S('밀려드는 파도를 그대로 맞받아 거꾸로 돌려보내는 거지. 상대가 나를 뒤집으려 할 때, 그 힘을 타고 되돌린다.'),
+    S('이름은… {y}역류{/}. 바다 건너 사람들은 {y}REVERSE TIDE{/}라고 부르더군. 거센 물살에 기대어 버티는 놈들일수록 잘 듣네.'),
+    { act: () => { d.flags.reverseTide = 1; done(); W.toast('전설의 기술 습득: 역류 — REVERSE TIDE (역전에 성공할 때 에너지 30으로 발동)', '#9fd6ff'); W.game.audio.sfx('good'); } },
+    S('파도는 거슬러도 되네. 그걸 잊지 말게.'),
+  ];
   const F = FINISHERS[L.fin];
   return [
     S('…이제 가르칠 게 하나 남았군.'),
@@ -12360,7 +12402,7 @@ __m["scenes/MatchScene.js"] = (function () {
 const { VIEW_W, VIEW_H, clamp, damp, fmtTime, sgn, josa } = __m["core/util.js"];
 const { SIGNATURES } = __m["data/combos.js"];
 const { MatchManager, MODES } = __m["combat/MatchManager.js"];
-const { ArenaRenderer } = __m["render/ArenaRenderer.js"];
+const { OCEAN_AD, ArenaRenderer } = __m["render/ArenaRenderer.js"];
 const { FighterRenderer } = __m["render/FighterRenderer.js"];
 const { Fx } = __m["render/Fx.js"];
 const { HUD } = __m["render/HUD.js"];
@@ -12389,6 +12431,7 @@ class MatchScene {
   constructor(game, cfg, onEnd) {
     this.game = game; this.cfg = cfg; this.onEnd = onEnd;
     this.m = new MatchManager(cfg);
+    OCEAN_AD.text = this.m.cfg.oceanAd || OCEAN_AD.base;   // the 선항 board among the hall's adverts follows the story
     this.ar = new ArenaRenderer(this.m.arena, this.m.arenaDef);
     this.fr = new FighterRenderer(); this.fr.setEnv({ rim: this.m.arenaDef.rim, light: this.m.arenaDef.light });
     this.fx = new Fx(); this.hud = new HUD(game.input);
@@ -12440,6 +12483,12 @@ class MatchScene {
     m.on('guardBreak', e => { fx.word(e.shove ? '가드 깨기!' : '가드 크래시!', e.v.x, e.v.y - 96, '#ffb347', 2); A.sfx('punch3'); S.shake(.25); });
     m.on('dodge', e => { if (isH(e.f) || isH(e.a)) fx.word('회피', e.f.x, e.f.y - 96, '#9fd6ff', 1); });
     m.on('counter', e => { fx.word('반격!', e.f.x, e.f.y - 100, '#ff5fa2', 3); A.sfx('counter'); m.slowmo(.4, .3); S.flash(1, .6, .8, .25); cheer(.8); });
+    m.on('reverseTide', e => {
+      hud.push('역류', { col: '#9fd6ff', sub: 'REVERSE TIDE', scale: 3, y: 96, life: 1.8 }); A.sfx('wave'); A.sfx('reversal'); S.flash(.6, .85, 1, .45);
+      for (let i = 0; i < 18; i++) fx.spark(e.a.x - e.f.face * (i * 6 - 40), e.a.y - 20 - (i % 4) * 10, .7, i % 2 ? '#9fd6ff' : '#e6f2ff', Math.PI + (e.f.face > 0 ? 0 : Math.PI) - .3);
+      if (e.ocean) fx.word('대양의 가호 해제!', e.a.x, e.a.y - 126, '#9fd6ff', 2);
+    });
+    m.on('ready', () => { if (!this.oceanTold && this.m.fighters.some(f => f.char && f.char.ow && f.ctrl !== 'human')) { this.oceanTold = 1; this.hud.toast('선항 레슬링 — 대양의 가호: 받는 피해 -15% · 기절 피해 -20%', '#9fd6ff'); } });
     m.on('reversal', e => { fx.word(e.fin ? '피니셔 역전!!' : '역전!', e.f.x, e.f.y - 104, '#ff5fa2', 3); A.sfx('reversal'); m.slowmo(.35, .45); S.flash(1, .5, .8, .4); cheer(1.2); });
     m.on('revFail', e => { if (isH(e.v)) fx.word('너무 일찍!', e.v.x, e.v.y - 100, '#9aa6d6', 1); });
     m.on('chairShrug', e => { fx.word('버텼다!', e.v.x, e.v.y - 100, '#ffd65a', 2); });
@@ -15511,6 +15560,18 @@ __m["world/WorldScene.js"] = (function () {
 const { meetCine, raidCine, raidWonCine, raidLostCine, allianceCine } = __m["world/brStory.js"];
 const { Career } = __m["world/CareerManager.js"];
 const { yahangSteps, yahangOf, fogClearsCine } = __m["world/yahang.js"];
+// the 선항 board in the halls, by the stage of the story (no quest, just the wall)
+function oceanAd(d) {
+  const st = d.ow && d.ow.state;
+  if (st === 'REBUILD' || st === 'INTERNATIONAL_ROUTE_OPEN') return 'WORLD WRESTLING — NEW SEASON';
+  if (st === 'CAPTAIN' || st === 'WAVE3') return 'THE KING IS COMING';
+  if (st === 'WAVE2' || st === 'GONE2') return 'THE SEVEN-FLOOR CHALLENGE';
+  if (st && st !== 'LOCKED' && st !== 'SIGNS') return 'THE OCEAN HAS ARRIVED';
+  if (st === 'SIGNS') return 'NEXT DESTINATION';
+  if (d.flags && d.flags.champion) return 'A NEW CHAMPION HAS RISEN';
+  if ((d.fame || 0) >= 20) return "DISCOVER THE WORLD'S STRONGEST";
+  return 'OCEAN WRESTLING — WORLD TOUR';
+}
 const { prologueCine, bossStory, championshipTalk, CATCHPHRASE } = __m["world/prologue.js"];
 const { QUEST, QUEST_ITEMS, affOf, addAff, questDue, makeQuest, questAsk, questText, questReward } = __m["world/quests.js"];
 const { GEAR, gearNow, gearNext, tierOf, feeK, buyGear, gymOf, MECH_NAME, mechOf } = __m["world/gymGear.js"];
@@ -15767,6 +15828,7 @@ class WorldScene {
     const c = this.c, d = c.d;
     const go = () => {
       const cfg = this.matchConfig(kind, offer);
+      cfg.oceanAd = oceanAd(d);
       d.x = this.player.x;
       c.save();
       const here = this.loc, px = this.player.x;
@@ -16085,7 +16147,7 @@ class WorldScene {
       case 'pojang': this.openFood(); break;
       case 'oldRing': this.say([{ who: null, name: '낡은 링', text: '로프가 늘어지고 매트는 꺼졌다. 그래도 누군가 매일 닦는지 먼지 한 톨 없다.' }]); break;
       case 'oldPoster': this.say([{ who: null, name: '빛바랜 포스터', text: '"검은 파도 마덕구 — 9차 방어 성공". 사진 속 얼굴은… 골목 영감이다.' }]); break;
-      case 'oldBelt': this.say([{ who: null, name: '먼지 쌓인 벨트', text: '"항구 헤비급 챔피언". 12년 전 한 챔피언이 반납한 벨트다. 사장이 지금껏 손수 닦아 왔는지 금박만은 아직 빛난다.' }]); break;
+      case 'oldBelt': this.say([{ who: null, name: '먼지 쌓인 벨트', text: '"검은 파도". 어느 먼 항구 이름이 새겨진 낡은 챔피언 벨트. 먼지 아래로 금박이 아직 빛난다.' }]); break;
       case 'plaza': this.say(this.plazaLines()); break;
       case 'fountain': if (c.pay(500)) { A.sfx('coin'); this.say([{ who: 'me', text: '동전을 던졌다. "챔피언이 되게 해 주세요."' }]); d.flags.wish = (d.flags.wish || 0) + 1; } break;
       case 'job': this.say(talk('foreman', c, this)); break;
@@ -16095,6 +16157,12 @@ class WorldScene {
       case 'sale': this.openShop(); break;
       case 'dojo': this.dojoMenu(); break;
       case 'yahangBoard': this.say(yahangSteps(this.c, this)); break;
+      // things that say more than they seem to: 선항's old ship, 등화, the boss's photo and the belt he keeps
+      case 'shipPainting': this.say(d.ow && !['LOCKED', 'SIGNS'].includes(d.ow.state) ? [{ who: 'boss', text: '내가 기억하던 선항은 저런 단체가 아니었는데…….', expr: 'sad' }] : [{ who: null, name: '오래된 배 그림', text: '거대한 여객선이 먼바다를 가르는 그림. 갑판 위에 작은 링이 그려져 있다.' }, { who: 'boss', text: '아, 저 배 말인가?' }, { who: 'boss', text: '옛날에는 저런 배를 타고 세계를 돌아다니며 레슬링을 하는 사람들도 있었지.' }, { who: 'boss', text: '나도 언젠가 저런 곳에서 경기를 열어 보고 싶었는데 말이야.' }]); break;
+      case 'donghwaPoster': this.say([{ who: null, name: '빛바랜 포스터', text: (d.yahang && d.yahang.king) ? '"항구 헤비급 챔피언 등화". 안개 속에서 가면을 벗던 그 얼굴이, 젊은 채로 웃고 있다.' : '"항구 헤비급 챔피언 등화". 12년 전 날짜. 등불처럼 환하게 웃는 챔피언이 벨트를 들고 있다.' }]); break;
+      case 'oldPhoto': this.say([{ who: null, name: '빛바랜 사진', text: '젊은 시절의 사장과 벨트를 멘 챔피언이 어깨동무를 하고 있다. 뒷면에 적힌 글씨: "등화와 함께, 항구 챔피언십 우승 날."' }]); break;
+      case 'beltCase': this.say([{ who: null, name: '유리 상자 속 벨트', text: '"항구 헤비급 챔피언". 12년 전 등화가 반납한 벨트다. 사장이 손수 닦아 왔는지 금박만은 아직 빛난다.' }, ...(d.flags.champion ? [{ who: 'boss', text: '이제 저건 그냥 옛날 벨트야. 진짜는 자네 허리에 있으니까.', expr: 'happy' }] : [])]); break;
+      case 'magazine': this.say([{ who: null, name: '해외 레슬링 잡지', text: '표지에 거대한 여객선과 흰 고래 문장. "OCEAN WRESTLING — 바다 위의 링, 세계 순회 개막". 기사 끝에 작게: "다음 기항지는 새 챔피언이 태어난 항구."' }]); break;
       case 'undergroundRing': if (d.contract && d.contract.title && this.c.titleVenue.loc === 'basement') this.startMatch('title', d.contract); else if (d.revenge && d.revenge.invited) this.say(this.revengeReady()); else this.say([{ who: null, name: '지하 링', text: '먼지 쌓인 링. 밤마다 누군가 여기서 판돈을 걸고 싸운다는 소문이 있다.' }]); break;
       case 'crates': this.say([{ who: null, name: '나무 상자', text: '"취급 주의: 접이식 의자 50개" …대체 누가 이렇게 많이 쓰는 거지?' }]); break;
       case 'domeGate': if (d.contract && d.contract.title) this.startMatch('title', d.contract); else this.say([{ who: 'staff', text: '타이틀 매치가 있는 날에만 열립니다.' }]); break;

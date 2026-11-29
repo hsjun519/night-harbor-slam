@@ -50,6 +50,8 @@ function screenIcon(g, kind, x, y, col, t) {
   else if (kind === 'belt') { px(0, 6, 16, 4, '#8a6a2a'); px(5, 4, 6, 8, '#ffd65a'); px(7, 6, 2, 4, '#fff3b0'); }
   else if (kind === 'star') { px(5, 0, 2, 12); px(0, 5, 12, 2); px(2, 2, 8, 8, col); px(4, 4, 4, 4, '#ffffff'); }
 }
+// the 선항 레슬링 advert among the hall's boards; MatchScene sets the line for the stage of the story before each match
+export const OCEAN_AD = { base: 'OCEAN WRESTLING — WORLD TOUR', text: 'OCEAN WRESTLING — WORLD TOUR' };
 export class ArenaRenderer {
   constructor(arena, def) {
     this.ar = arena; this.def = def; this.t = 0; this.cheer = 0; this.flashes = []; this.screen = { text: '', sub: '', col: '#49d6ff', t: 0 };
@@ -98,6 +100,7 @@ export class ArenaRenderer {
     rect(n, '#06070e', 0, 224, W, 16);
     const ads = [['만선수산', '#1f8fa6'], ['돛대상회', '#c2333f'], ['항구의원', '#35a07a'], ['순덕포차', '#ffb347'], ['야항운수', '#7c5ab8'], ['등대우유', '#e6e9f2']];
     for (let x = 4, i = 0; x < W; x += 74, i++) { const [t, c] = ads[i % ads.length]; rect(n, c, x, 226, 70, 12); rect(n, shade(c, .3), x, 226, 70, 1); drawText(n, t, x + 35, 226, { size: 11, align: 'c', color: shade(c, -.7) }); }
+    for (const ax of [4 + 74 * 4, 4 + 74 * 12]) { if (ax + 144 > W) continue; rect(n, '#16213e', ax, 226, 144, 12); rect(n, '#3f78c0', ax, 226, 144, 1); rect(n, '#c9a22e', ax, 237, 144, 1); drawText(n, OCEAN_AD.text, ax + 72, 226, { size: 11, align: 'c', color: '#e6f2ff' }); }
     rect(n, '#3a4466', 0, 224, W, 1);
     // side barricades and ring steps
     for (const x of [this.ar.x0 - 6, this.ar.x1 + 2]) { rect(n, '#06070e', x, 240, 6, 90); rect(n, '#3a4466', x + 1, 244, 4, 2); rect(n, '#3a4466', x + 1, 270, 4, 2); rect(n, '#3a4466', x + 1, 296, 4, 2); }

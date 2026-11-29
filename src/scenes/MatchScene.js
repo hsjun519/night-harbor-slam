@@ -2,7 +2,7 @@
 import { VIEW_W, VIEW_H, clamp, damp, fmtTime, sgn, josa } from '../core/util.js';
 import { SIGNATURES } from '../data/combos.js';
 import { MatchManager, MODES } from '../combat/MatchManager.js';
-import { ArenaRenderer } from '../render/ArenaRenderer.js';
+import { OCEAN_AD, ArenaRenderer } from '../render/ArenaRenderer.js';
 import { FighterRenderer } from '../render/FighterRenderer.js';
 import { Fx } from '../render/Fx.js';
 import { HUD } from '../render/HUD.js';
@@ -33,6 +33,7 @@ export class MatchScene {
   constructor(game, cfg, onEnd) {
     this.game = game; this.cfg = cfg; this.onEnd = onEnd;
     this.m = new MatchManager(cfg);
+    OCEAN_AD.text = this.m.cfg.oceanAd || OCEAN_AD.base;   // the 선항 board among the hall's adverts follows the story
     this.ar = new ArenaRenderer(this.m.arena, this.m.arenaDef);
     this.fr = new FighterRenderer(); this.fr.setEnv({ rim: this.m.arenaDef.rim, light: this.m.arenaDef.light });
     this.fx = new Fx(); this.hud = new HUD(game.input);
@@ -84,6 +85,12 @@ export class MatchScene {
     m.on('guardBreak', e => { fx.word(e.shove ? '가드 깨기!' : '가드 크래시!', e.v.x, e.v.y - 96, '#ffb347', 2); A.sfx('punch3'); S.shake(.25); });
     m.on('dodge', e => { if (isH(e.f) || isH(e.a)) fx.word('회피', e.f.x, e.f.y - 96, '#9fd6ff', 1); });
     m.on('counter', e => { fx.word('반격!', e.f.x, e.f.y - 100, '#ff5fa2', 3); A.sfx('counter'); m.slowmo(.4, .3); S.flash(1, .6, .8, .25); cheer(.8); });
+    m.on('reverseTide', e => {
+      hud.push('역류', { col: '#9fd6ff', sub: 'REVERSE TIDE', scale: 3, y: 96, life: 1.8 }); A.sfx('wave'); A.sfx('reversal'); S.flash(.6, .85, 1, .45);
+      for (let i = 0; i < 18; i++) fx.spark(e.a.x - e.f.face * (i * 6 - 40), e.a.y - 20 - (i % 4) * 10, .7, i % 2 ? '#9fd6ff' : '#e6f2ff', Math.PI + (e.f.face > 0 ? 0 : Math.PI) - .3);
+      if (e.ocean) fx.word('대양의 가호 해제!', e.a.x, e.a.y - 126, '#9fd6ff', 2);
+    });
+    m.on('ready', () => { if (!this.oceanTold && this.m.fighters.some(f => f.char && f.char.ow && f.ctrl !== 'human')) { this.oceanTold = 1; this.hud.toast('선항 레슬링 — 대양의 가호: 받는 피해 -15% · 기절 피해 -20%', '#9fd6ff'); } });
     m.on('reversal', e => { fx.word(e.fin ? '피니셔 역전!!' : '역전!', e.f.x, e.f.y - 104, '#ff5fa2', 3); A.sfx('reversal'); m.slowmo(.35, .45); S.flash(1, .5, .8, .4); cheer(1.2); });
     m.on('revFail', e => { if (isH(e.v)) fx.word('너무 일찍!', e.v.x, e.v.y - 100, '#9aa6d6', 1); });
     m.on('chairShrug', e => { fx.word('버텼다!', e.v.x, e.v.y - 100, '#ffd65a', 2); });

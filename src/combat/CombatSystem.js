@@ -218,6 +218,7 @@ export class CombatSystem {
   rollCrit(a) { if (!a || !a.alive) return false; const p = a.stats.crit != null ? a.stats.crit : B.critBase; return p > 0 && this.m.rng.next() < p; }
   damage(v, hp, stun, a, o = {}) {
     if (!v.alive) return;
+    if (v.char && v.char.ow && !(v.oceanOff > 0)) { hp *= B.oceanHp; stun *= B.oceanStun; }   // 대양의 가호
     const real = Math.min(v.hp, hp);
     v.hp = Math.max(0, v.hp - hp); v.dmgTaken += real;
     if (a) { a.dmgDealt += real; v.lastHitBy = a; }
