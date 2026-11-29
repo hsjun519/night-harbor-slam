@@ -1,6 +1,6 @@
 // 골목 영감: an old man by the alley asks for help every day. A coin or an hour of hauling his scrap adds up; after
 // enough of it he takes you to the old gym at the end of the alley and teaches what he still remembers, one lesson
-// a day, the last one his own finisher.
+// a day, the last one his own finisher. He is 역조 (THE THREE WAVES): what he teaches cuts through 대양의 가호 (B.tideMoves).
 import { MOVES, FINISHERS } from '../data/moves.js';
 import { fmtMoney, pick } from '../core/util.js';
 import { learnedText } from './CareerManager.js';
@@ -45,7 +45,7 @@ export function thanksSteps(c, W, n) {
   return out;
 }
 const TIPS = {
-  smallPackage: '잡자마자 다리를 걸고 몸을 말아 넣는 거야. 핀이 있는 경기라면 기운이 남은 놈도 덜컥 어깨가 닿지.',
+  smallPackage: '잡자마자 다리를 걸고 몸을 말아 넣는 거야. 바다의 힘에 기대어 버티는 놈일수록 더 아프게 들어가지. 다만 기운이 펄펄한 놈은 금방 빠져나가네.',
   airplane: '어깨에 메고 돌리면 눈이 핑핑 돌지. 기절 게이지가 쭉 빠져.',
   piledriver: '거꾸로 세워서 그대로 주저앉는다. 함부로 쓰지 말게. 아픈 기술이야.',
   giantSwing: '발목을 꽉 쥐고 돌리게. 옆에 있는 놈도 휩쓸려 넘어진다네.',
@@ -64,7 +64,7 @@ function lessonSteps(c, W) {
   if (L.move) {
     const mv = MOVES[L.move];
     const intro = B.lessons === 0
-      ? [S('여기가 내 도장이네. 30년 전엔 밤마다 함성이 끊이지 않았지.'), S('사람들은 날 {y}"검은 파도"{/}라고 불렀어. …이제는 아무도 기억 못 하지만.'), S(`첫 번째로 가르칠 기술은 '${mv.name}'. 늙은이 기술이지만, 이걸로 챔피언도 눕혀 봤다네.`)]
+      ? [S('여기가 내 도장이네. 30년 전엔 밤마다 함성이 끊이지 않았지.'), S('사람들은 날 {y}"역조"{/}라고 불렀지. 밀려오는 물결을 거스르는 놈이라고. …이제는 아무도 기억 못 하지만.'), S(`첫 번째로 가르칠 기술은 '${mv.name}'. 늙은이 기술이지만, 이걸로 챔피언도 눕혀 봤다네.`)]
       : [S(pick(['몸은 늙어도 기술은 안 늙지. 잘 보게.', '오늘은 이걸 가르쳐 주지. 한 번만 보여 줄 거야.', '자네 요즘 경기 봤네. 이게 있으면 더 낫겠더군.'])), S(`'${mv.name}'.`)];
     return [...intro, { act: () => { c.learn(L.move); done(); W.toast(learnedText(L.move), '#6be38a'); W.game.audio.sfx('good'); } }, S(TIPS[L.move] || '몸으로 익히게. 머리로는 안 돼.')];
   }
@@ -78,9 +78,9 @@ function lessonSteps(c, W) {
   const F = FINISHERS[L.fin];
   return [
     S('…이제 가르칠 게 하나 남았군.'),
-    S(`'${F.name}'. 내가 마지막 타이틀을 지킨 기술일세. 어깨에 메고, 머리 위로 들어 올리고, 돌려서 내리꽂는다.`),
+    S(`'${F.name}'. 내가 마지막 타이틀을 지킨 기술일세. 어깨에 메고, 머리 위로 들어 올리고, 고래가 물 위로 솟구치듯 돌려서 내리꽂는다.`),
     { act: () => { c.learnFinisher(L.fin); done(); W.toast(`새 피니셔 습득: ${F.name} (Tab → 기술에서 F로 바꾸기)`, '#ffd65a'); W.game.audio.sfx('good'); } },
-    S('파도는 검을수록 깊지. 쓰든 말든 자네 마음이야. 다만 쓸 거라면, 부끄럽지 않게 쓰게.'),
+    S('물결을 거슬러 뛰어오른 고래는 그만큼 깊이 떨어지지. 쓰든 말든 자네 마음이야. 다만 쓸 거라면, 부끄럽지 않게 쓰게.'),
   ];
 }
 

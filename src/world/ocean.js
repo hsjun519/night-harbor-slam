@@ -52,6 +52,8 @@ export const bossMissing = d => ['SECOND_INVASION', 'MANAGER_MISSING'].includes(
 export const officeWrecked = d => bossMissing(d);
 // the lobby's front door, smashed in by the final wave (김 반장 has it back on its hinges once the ship is gone)
 // the lighthouse dome: smashed when the LEVIATHAN first comes in, rebuilt once she is at the bottom of the sea
+// 골목 영감 is known as 역조 once he has told his past, or once 흑익 has called him by name on the pier (after the sinking)
+export const yeokjoKnown = d => !!(d.ow && (d.ow.past || stateAtLeast(d, 'PORT_RECONSTRUCTION')));
 export const domeWrecked = d => stateAtLeast(d, 'FIRST_INVASION') && !stateAtLeast(d, 'SHIP_SUNK');
 export const afterSinking = d => stateAtLeast(d, 'SHIP_SUNK') && !(d.ow && d.ow.legacy);
 export const lobbyBroken = d => stateAtLeast(d, 'FINAL_INVASION') && !stateAtLeast(d, 'SHIP_SUNK');

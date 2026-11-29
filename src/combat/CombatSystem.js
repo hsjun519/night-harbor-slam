@@ -227,7 +227,7 @@ export class CombatSystem {
   rollCrit(a) { if (!a || !a.alive) return false; const p = a.stats.crit != null ? a.stats.crit : B.critBase; return p > 0 && this.m.rng.next() < p; }
   damage(v, hp, stun, a, o = {}) {
     if (!v.alive) return;
-    if (v.char && v.char.ow && !(v.oceanOff > 0)) { hp *= B.oceanHp; stun *= B.oceanStun; }   // 대양의 가호
+    if (v.char && v.char.ow && !(v.oceanOff > 0) && !o.pierce) { hp *= B.oceanHp; stun *= B.oceanStun; }   // 대양의 가호 (역조's moves go through it)
     const real = Math.min(v.hp, hp);
     v.hp = Math.max(0, v.hp - hp); v.dmgTaken += real;
     if (real > 0) { const L = v.dmgLog || (v.dmgLog = []), t = this.m.time; L.push(t, real); while (L.length && t - L[0] > 6) L.splice(0, 2); }

@@ -1,5 +1,5 @@
 // 골목 영감 and the weekly finals: daily help (coins or the scrap job) adds up, the alley opens at 5, one lesson a
-// day once the help is there (스몰 패키지, two moves he still remembers, then his finisher 검은 파도), and the
+// day once the help is there (스몰 패키지, two moves he still remembers, then his finisher 혹등고래 낙하, once 검은 파도: he is 역조), and the
 // three bonus matches a week whose beaten finalist teaches a move. Run: node tests/beggar.mjs
 import { MatchManager } from '../src/combat/MatchManager.js';
 import { MOVES, FINISHERS } from '../src/data/moves.js';
@@ -44,7 +44,7 @@ check(d.flags.hideout === 1 && said.some(t => t.includes('따라오게')), 'help
 W.loc = 'hideout';
 check(lessonReady(d), 'in his gym the first lesson is due');
 said = play(beggarTalk(c, W), []);
-check(d.known.includes('smallPackage') && B.lessons === 1 && said.some(t => t.includes('검은 파도')), 'lesson 1: 스몰 패키지, and who he was', JSON.stringify({ lessons: B.lessons }));
+check(d.known.includes('smallPackage') && B.lessons === 1 && said.some(t => t.includes('역조')), 'lesson 1: 스몰 패키지, and who he was (역조)', JSON.stringify({ lessons: B.lessons }));
 check(!lessonReady(d), 'one lesson a day');
 // keep helping: lessons at 9, 13, 18
 const taught = [];
@@ -76,7 +76,7 @@ check(toasts.some(t => t.includes('정면 잡기') || t.includes('뒤 잡기')),
   const hp0 = v.hp, ok = m.finisher.connect(h, v, FINISHERS.blackwave, false);
   let rel = null; m.on('release', e => { if (e.a === h) rel = { ahead: Math.sign(v.x - h.x), vFace: v.face }; });
   for (let i = 0; i < 200; i++) m.update(1 / 60);
-  check(ok && hp0 - v.hp > 30 && rel && rel.ahead === 1 && rel.vFace === 1, '검은 파도: overhead, spun, driven face first in front', JSON.stringify({ ok, dmg: hp0 - v.hp, rel }));
+  check(ok && hp0 - v.hp > 30 && rel && rel.ahead === 1 && rel.vFace === 1, '혹등고래 낙하: overhead, spun, driven face first in front', JSON.stringify({ ok, dmg: hp0 - v.hp, rel }));
 }
 // ---- weekly finals
 {

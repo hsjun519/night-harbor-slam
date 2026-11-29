@@ -226,12 +226,12 @@ const PAINT = {
     // an old ring, ropes sagging, the apron faded
     const rx = 300, rw = 260, my = 262;
     rect(g, '#05060f', rx - 2, my, rw + 4, FLOOR - my); rect(g, '#4a2a26', rx, my + 1, rw, FLOOR - my - 2); rect(g, '#6a4a3a', rx, my + 4, rw, 2);
-    drawText(g, '검은 파도 도장', rx + rw / 2, my + 14, { size: 11, align: 'c', color: '#8a6a5a' });
+    drawText(g, '역조 도장', rx + rw / 2, my + 14, { size: 11, align: 'c', color: '#8a6a5a' });
     rect(g, '#5a4a40', rx + 4, my - 8, rw - 8, 9); rect(g, '#6a5a4a', rx + 4, my - 8, rw - 8, 2);
     for (const px of [rx + 4, rx + rw - 6]) { rect(g, '#05060f', px - 1, my - 62, 5, 55); rect(g, '#7a6a5a', px, my - 61, 3, 53); rect(g, '#4a5a8a', px - 1, my - 64, 5, 6); }
     line(g, '#9a8a6a', rx + 6, my - 56, rx + rw - 6, my - 50); line(g, '#9a8a6a', rx + 6, my - 40, rx + rw / 2, my - 28); line(g, '#9a8a6a', rx + rw / 2, my - 28, rx + rw - 6, my - 36); line(g, '#9a8a6a', rx + 6, my - 22, rx + rw - 6, my - 22);
     // posters of a champion nobody remembers
-    poster(g, 120, 112, 52, 72, '#1f2a4a', '검은 파도', { figure: 1, top: '1994' });
+    poster(g, 120, 112, 52, 72, '#1f2a4a', '역조', { figure: 1, top: '1994' });
     poster(g, 182, 124, 40, 56, '#4a1f2a', '방어전', { figure: 1, top: '9차' });
     // the belt in a dusty glass case
     rect(g, '#120c1e', 604, 168, 70, 60); rect(g, '#2a2232', 606, 170, 66, 56); rect(g, 'rgba(200,220,255,.10)', 608, 172, 62, 52);

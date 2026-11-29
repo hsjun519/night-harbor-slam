@@ -42,6 +42,8 @@ export const BALANCE = {
   // captain shrug it off sooner), and the share of the stun gauge it drains (officers, the two at the top, anybody else)
   oceanHp: .85, oceanStun: .8, tideCost: 30, tideOff: 10, tideOffBoss: 5, tideStun: .35, tideStunBoss: .18, tideStunPlain: .2,
   evolvedPower: 2,
+  // what 역조 teaches (스몰 패키지, 혹등고래 낙하; 역류 has its own numbers above): against 선항 레슬링 it goes through 대양의 가호
+  tideMoves: ['smallPackage', 'fBlackwave'], tideMoveHp: 1.6, tideMoveStun: 1.4,
   ladderSideReach: 70,   // pulling a climber down: anywhere beside the ladder, either side
   ladderH: 118, ladderSpread: 32, ladderPrizeY: 166, ladderClimb: 2.5, ladderSet: 1.4, ladderFoldCd: 4, ladderFoldCost: 25,
   // blows up there slip you a step down (a punch, a kick, a strike from the floor); you come off near the bottom, or after

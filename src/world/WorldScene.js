@@ -39,7 +39,7 @@ import { Cutscene } from './Cutscene.js';
 import { ceremonyCine, warningCine, invasionCine, specialTalk, afterSpecialCine, boardCine, haemuGate, haemuTalk, haemuDownCine, departureCine } from './wave1.js';
 import { proposalCine, secondWaveCine, letterSteps, cageCine, GATE_LINES, SWAEPA_TALK, BAEGAN_TALK, AFTER_LINES, vipTalkCine, heugikStory, BAEGAN_BREAK, rescueCine, retreatTwoCine, welcomeCine } from './wave2.js';
 import { cabinCine, pastCine, finalWaveCine, MUKHAE_GATE, MUKHAE_TALK, SIMYEON_EX_TALK, simyeonLeaves, SIMYEON_TALK, SIMYEON_GATE, simyeonDownCine, godongTalk, GODONG_TALK, godongDownCine, escapeCine, sinkingCine, fatesCine } from './wave3.js';
-import { domeWrecked } from './ocean.js';
+import { domeWrecked, yeokjoKnown } from './ocean.js';
 import { OCEAN, FLOOR_PLAN, oceanState, waveOf, stateAtLeast, oceanDue, oceanStep, oceanSpecial, oceanWin, oceanOf, floorOpen, floorDone, maxFloor, nextNeed, hasTicket, canBoard, ticketPrice, giveTicket, chainOf, chainWin, chainReset, cleared, bossMissing } from './ocean.js';
 import { FLOORS, SHIP_MATCH, matchStep, shipLoc, floorOfLoc, ESCAPE_X, SHIP_FREE, SHIP_DINER, SHIP_VIP, SHIP_PROPS, PROP_NAMES, tauntDue, tauntMark, shipFloorName } from './leviathan.js';
 import { SHIP_GANGWAY } from './shipView.js';
@@ -80,6 +80,7 @@ export class WorldScene {
   enter(id, x, instant) {
     const L = LOCATIONS[id];
     if (!L.bg) bakeLocation(id);
+    NPCS.beggar.name = yeokjoKnown(this.c.d) ? '역조' : '골목 영감';   // his name in talk and over his head
     this.loc = id; this.c.d.loc = id; this.player.x = clamp(x, 30, L.w - 30); this.player.y = FLOOR; this.player.vx = 0; this.player.vy = 0;
     const r = new RNG(this.c.d.day * 13 + id.length);
     this.npcs = peopleAt(id, this.c).map((p, i) => { const N = NPCS[p.id]; const a = new Actor(N.look, { x: p.x, face: p.face, stance: p.stance || N.stance, id: p.id, y: p.y || 0, wander: p.wander }); a.idx = i + 1; a.t = r.next() * 4; return a; });
@@ -708,8 +709,8 @@ export class WorldScene {
       case 'fish': this.say([{ who: 'boss', text: '그 물고기들 이름은 다 전 챔피언 이름일세. 저 큰 놈이 "백파"야.' }]); break;
       case 'pojang': this.openFood(); break;
       case 'oldRing': this.say([{ who: null, name: '낡은 링', text: '로프가 늘어지고 매트는 꺼졌다. 그래도 누군가 매일 닦는지 먼지 한 톨 없다.' }]); break;
-      case 'oldPoster': this.say([{ who: null, name: '빛바랜 포스터', text: '"검은 파도 마덕구 — 9차 방어 성공". 사진 속 얼굴은… 골목 영감이다.' }]); break;
-      case 'oldBelt': this.say([{ who: null, name: '먼지 쌓인 벨트', text: '"검은 파도". 어느 먼 항구 이름이 새겨진 낡은 챔피언 벨트. 먼지 아래로 금박이 아직 빛난다.' }]); break;
+      case 'oldPoster': this.say([{ who: null, name: '빛바랜 포스터', text: '"혹등고래 역조 — 9차 방어 성공". 등에 고래 문신을 한 젊은 챔피언. 사진 속 얼굴은… 골목 영감이다.' }]); break;
+      case 'oldBelt': this.say([{ who: null, name: '먼지 쌓인 벨트', text: '"역조". 어느 먼 항구 이름이 새겨진 낡은 챔피언 벨트. 먼지 아래로 금박이 아직 빛난다.' }]); break;
       case 'plaza': this.say(this.plazaLines()); break;
       case 'fountain': if (c.pay(500)) { A.sfx('coin'); this.say([{ who: 'me', text: '동전을 던졌다. "챔피언이 되게 해 주세요."' }]); d.flags.wish = (d.flags.wish || 0) + 1; } break;
       case 'job': this.say(talk('foreman', c, this)); break;

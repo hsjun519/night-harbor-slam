@@ -44,5 +44,23 @@ function reversal(foe, tide, fin = 100) {
   Bg.lessons = 4; check(nextLesson(d).tide === 1 && BEGGAR.lessons.length === 5, 'the fifth is 역류');
   d.flags.reverseTide = 1; check(c.entrant('human').reverseTide === true, 'and the player walks into matches with it');
 }
+// what 역조 teaches bites through 대양의 가호: 스몰 패키지 and 혹등고래 낙하 on 선항 레슬링 (B.tideMoves), and his name once known
+{
+  const { yeokjoKnown } = await import('../src/world/ocean.js');
+  const hit = (foe, moveId) => {
+    const m = mk(foe), h = m.fighters[0], v = m.fighters[1]; let bite = 0; m.on('tideBite', () => bite++);
+    for (let i = 0; i < 20; i++) m.update(1 / 60);
+    v.x = h.x + 30; h.face = 1; v.face = -1; v.set('IDLE', { force: true }); h.stats.crit = 0;
+    const hp0 = v.hp; m.wrestle.start(h, v, moveId, { noReverse: true, noCrit: true });
+    for (let i = 0; i < 260 && h.link; i++) m.update(1 / 60);
+    return { took: hp0 - v.hp, bite };
+  };
+  for (const id of ['smallPackage', 'fBlackwave']) {
+    const sea = hit('haemu', id), land = hit('taesan', id);
+    check(sea.bite === 1 && land.bite === 0 && sea.took > land.took * 1.25, `${id} on 선항: ${sea.took.toFixed(1)} vs ${land.took.toFixed(1)} on anybody else, through the blessing`, JSON.stringify({ sea, land }));
+  }
+  const plain = hit('haemu', 'bodySlam'); check(plain.bite === 0, 'other moves still meet 대양의 가호');
+  check(!yeokjoKnown({ ow: { state: 'FIRST_RETREAT' } }) && yeokjoKnown({ ow: { state: 'FIRST_RETREAT', past: 9 } }) && yeokjoKnown({ ow: { state: 'PORT_RECONSTRUCTION' } }), '골목 영감 is called 역조 once his past is told, or after the sinking');
+}
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');
 process.exit(fails ? 1 : 0);

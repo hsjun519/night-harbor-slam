@@ -3,6 +3,7 @@
 // history, THE KING OF THE OCEAN and the five-minute iron man; the defeat, the escape, the sinking, what became of
 // them all. The quoted lines of the design are used as written.
 import { oceanStep, oceanOf } from './ocean.js';
+import { NPCS } from './npcs.js';
 import { harborBegin } from './harbor.js';
 import { ESCAPE_X } from './leviathan.js';
 
@@ -53,12 +54,12 @@ export function pastCine(W) {
     { dark: .2 }, { spawn: 'beggar', x: 812, face: 1, stance: 'elder' }, { cam: 520, dur: 2 },
     { caption: '그리고 어느 날, 등대가 있는 이 항구의 좁은 골목 앞에 앉았다.', dur: 3.2 },
     { dark: 1 }, back, { cam: null }, { dark: 0 }, { spawn: 'beggar', x: x - 50, face: 1, stance: 'elder' }, { face: 'me', dir: 'beggar' },
+    { act: () => { oceanOf(d).past = d.day; NPCS.beggar.name = '역조'; c.save(); } },
     { say: [
       { who: 'beggar', text: '고동을 만나는 날이 오더라도 나를 위해 경기할 필요는 없네.' },
       { who: 'beggar', text: '자네가 무엇을 위해 레슬링하는지는 자네가 정할 일이야.' },
     ] },
     { walk: 'beggar', to: x - 260, speed: 40 }, { bars: 0 },
-    { act: () => { oceanOf(d).past = d.day; c.save(); } },
   ];
 }
 // THE FINAL INVASION: the whole building shakes, a heavier horn; the armoured ship with the blue whale on its side;
@@ -222,7 +223,7 @@ export function fatesCine(W) {
     { caption: '다음 날 아침. 구명정들이 하나둘 부두에 닿았다. 선원도, 관중도, 간부들도 모두 무사했다.', dur: 3.6 },
     ...F.flatMap(([id, , t], i) => [{ spawn: id, x: 2300 + i * 6, face: -1 }, { walk: id, to: x0 - 120 + i * 44, speed: 140 }, { caption: `${CHARS[id] || ''} — ${t}`, dur: 2.4 }]),
     { spawn: 'heugik', x: 2310, face: -1 }, { walk: 'heugik', to: x0 + 260, speed: 120 }, { spawn: 'beggar', x: x0 + 420, face: -1, stance: 'elder' }, { walk: 'beggar', to: x0 + 300, speed: 40 },
-    { say: [{ who: 'heugik', text: '……역조?', expr: 'sad' }, { who: 'beggar', text: '오랜만이군, 흑익. …무사해서 다행일세.' }] },
+    { say: [{ who: 'heugik', text: '……역조?', expr: 'sad' }, { act: () => { NPCS.beggar.name = '역조'; } }, { who: 'beggar', text: '오랜만이군, 흑익. …무사해서 다행일세.' }] },
     { caption: '흑익 — 오래전의 동료, 역조와 다시 만났다.', dur: 3 },
     { spawn: 'godongOld', x: 2320, face: -1, stance: 'calm' }, { walk: 'godongOld', to: x0 + 160, speed: 60 },
     { caption: '고동 — 선장의 자리에서 물러나, 자신의 지난 항해를 돌아보기로 했다.', dur: 3.4 },
