@@ -172,7 +172,7 @@ function talk0(id, c, W) {
     }
     case 'trainer': {
       const weak = Object.entries(d.lv).sort((a, b) => a[1] - b[1])[0][0];
-      const names = { hp: '체력', stun: '기절 저항', atk: '공격력', grp: '레슬링 기술', spd: '속도', jump: '점프', rec: '기술 회복', down: '다운 회복', kbr: '넉백 저항', fin: '피니셔 충전' };
+      const names = { hp: '체력', stun: '기절 저항', atk: '공격력', grp: '레슬링 기술', spd: '속도', jump: '점프', rec: '기술 회복', tough: '맷집', fin: '피니셔 충전', agi: '민첩성', crit: '크리티컬', brk: '스턴 브레이커' };
       const first = !c.rel('trainer').seen; c.rel('trainer').seen = 1;
       return [
         ...(first ? [S('네가 새로 온 애구나. 백 관장이다. 링 위에선 근육보다 기본기가 먼저야. 근육은 거짓말을 해도 기본기는 안 하거든.'), S('벤치프레스는 힘, 줄넘기는 발, 미트는 손기술, 목 브릿지는 맷집. 기구 앞에서 {y}E{/}를 눌러. 훈련 한 번에 시간이 한 칸 지나고, 돈도 조금 든다. 공짜 땀은 없어.')] : []),

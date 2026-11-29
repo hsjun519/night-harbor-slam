@@ -674,6 +674,7 @@ const SKINS = {
   brown: ['#37193a', '#5f3039', '#8c5240', '#b5784f', '#dba56f'],
   dark: ['#24122f', '#422336', '#64393b', '#8a5947', '#b5825b'],
   ash: ['#2b2644', '#56506f', '#86819a', '#b3b0bd', '#dedbd8'],
+  burlap: ['#3a2a1a', '#6a4e30', '#9a7a52', '#c4a57a', '#e2caa0'],   // the practice dummy's canvas
 };
 const skinPacked = {};
 function skinRamp(name) {
@@ -2567,6 +2568,7 @@ __m["data/looks.js"] = (function () {
 // Appearance data for wrestlers and townspeople. Pure data: renderers read it, nothing here draws.
 const LOOKS = {
   // ---- wrestlers ----
+  dummy: { build: 'athletic', scale: 1, skin: 'burlap', head: { face: 'round', hair: 'bald', mask: { full: 1, kind: 'plain', c1: '#c4a57a', c2: '#6a4e30', noMouth: 1, rim: '#3a2a1a' } }, top: { kind: 'tank', c1: '#8a6a44', c2: '#d8cfb8', stripe: 1 }, bottom: { kind: 'trunks', c1: '#6a4e30' }, boots: { c1: '#4a3a2a', c2: '#d8cfb8', h: .3 }, wrist: { c: '#d8cfb8', len: .6 }, knee: '#d8cfb8', elbow: '#d8cfb8' },
   rookie: { build: 'athletic', scale: 1, skin: 'tan', head: { face: 'square', hair: 'side', hairCol: '#2b3350', browTilt: .5 }, top: { kind: 'none' }, bottom: { kind: 'tights', c1: '#157f8c', c2: '#ffb347', pat: 'side' }, boots: { c1: '#22294d', c2: '#ffb347', h: .75 }, wrist: { c: '#f2efe4', len: .34 }, elbow: null, knee: '#22294d' },
   taesan: { build: 'power', scale: 1.06, skin: 'tan', head: { face: 'jaw', hair: 'buzz', hairCol: '#2a2030', beard: 'chops', hat: 'bandana', hatCol: '#ff8a2b', browW: 1.9 }, top: { kind: 'xstrap', c1: '#ff8a2b', c2: '#ffd65a' }, bottom: { kind: 'shorts', c1: '#2d3348', c2: '#ffc233', pat: 'bands' }, boots: { c1: '#7a4a28', c2: '#ffc233', h: .7 }, wrist: { c: '#7a4a28', len: .3 }, knee: null, emblem: null },
   haneul: { build: 'fem', scale: .95, skin: 'light', head: { face: 'slim', hair: 'slick', hairCol: '#e8eef7', lashes: 1, eye: '#1d7fc4', mask: { full: 1, kind: 'gull', c1: '#eef3fb', c2: '#3aa6e8', c3: '#ff9a2e' } }, top: { kind: 'crop', c1: '#eef3fb', c2: '#3aa6e8' }, bottom: { kind: 'tights', c1: '#eef3fb', c2: '#3aa6e8', pat: 'flame' }, boots: { c1: '#ff9a2e', c2: '#eef3fb', h: .6 }, wrist: { c: '#3aa6e8', len: .5 }, tails: [{ at: 'head', n: 5, len: 5.2, w: 2.6, c: '#3aa6e8' }, { at: 'head', n: 5, len: 4.6, w: 2.2, c: '#ffffff' }] },
@@ -2676,6 +2678,15 @@ const STYLES = {
   all: { name: '올라운더', desc: '균형 잡힌 능력' },
 };
 const CHARACTERS = {
+  // 백 관장's practice dummy: it takes everything and gives nothing back (the gym's practice ring, the 시너지 lessons)
+  dummy: {
+    name: '연습용 더미', nick: '백 관장 체육관 비품', style: 'all', look: LOOKS.dummy, stance: 'std', color: '#c4a57a', thug: 1, dummy: 1,
+    stats: { hp: 100, stun: 100, atk: .9, grp: .9, spd: .9, jump: .9, rec: 1, down: 1, fin: 1, weight: 96, lift: 1.3, kbr: 1 },
+    chain: ['jab', 'cross', 'hook'], run: 'lariat', air: 'dropkick', dive: 'diveElbow', ground: 'stomp',
+    moves: { front: front('bodySlam', 'irishWhip', 'suplex', 'powerbomb', 'ddt'), rear: front('german', 'ringOut', 'backdropDriver', 'atomic', 'bulldog'), catch: 'backBody', counter: 'hipToss' },
+    finisher: 'dawn', taunt: 'taunt', win: 'win', ai: { aggr: .4, air: .2, grab: .4, def: .5, rope: .2, taunt: 0, dirty: 0 }, voice: .6,
+    lines: { intro: '……', win: '……', lose: '……' },
+  },
   rookie: {
     name: '신인', nick: '이름 없는 파도', style: 'all', look: LOOKS.rookie, stance: 'std', color: '#3fe0d0',
     stats: { hp: 100, stun: 100, atk: 1, grp: 1, spd: 1, jump: 1, rec: 1, down: 1, fin: 1, weight: 96, lift: 1.3, kbr: 1 },
@@ -2984,7 +2995,7 @@ const CHARACTERS = {
   },
 };
 for (const id in CHARACTERS) CHARACTERS[id].id = id;
-const ROSTER_IDS = Object.keys(CHARACTERS).filter(i => i !== 'rookie');
+const ROSTER_IDS = Object.keys(CHARACTERS).filter(i => i !== 'rookie' && !CHARACTERS[i].dummy);
 const STAT_INFO = [
   ['hp', '최대 체력'], ['stun', '최대 기절 저항'], ['atk', '기본 공격력'], ['grp', '스킬 공격력'], ['spd', '이동 속도'], ['jump', '점프력'], ['rec', '기술 회복'], ['down', '다운 회복'], ['fin', '피니셔 충전'], ['weight', '무게'],
 ];
@@ -3013,13 +3024,15 @@ const BALANCE = {
   // getting up another chair only rocks you
   chairDownTime: .9, chairImmune: 3,
   // stun gauge
-  stunRegenDelay: 1.8, stunRegen: 8.5, stunAfterDown: .92, stunAfterDownLoss: .05, stunAfterDownMin: .7, stunAfterMove: .62,
+  stunRegenDelay: 2.0, stunRegen: 5.95,   // (was 8.5: 30% slower) · no regen for 2 s after taking any damage
+  stunAfterDown: .92, stunAfterDownLoss: .05, stunAfterDownMin: .7, stunAfterMove: .62,
   // down state: seconds for the 1st, 2nd ... knock-down, then the cap
   downTimes: [2.0, 3.0, 4.0, 5.0, 6.0], moveDownTime: 1.9, moveChainMax: 3, moveChainScale: .82,
   // moves allowed per down and how long the body stays down after the last one, by the victim's down count:
   // the first down lets in one move and the victim is back up quickly, so one knockdown cannot decide a match
   moveChainByDown: [1, 2, 2, 3], moveDownTimes: [1.05, 1.4, 1.7, 1.9],
-  getUpProtect: .95, hitGetUpProtect: .5, mashDown: .07,
+  getUpProtect: .665, hitGetUpProtect: .35, getUpInv: .42, dazeAfterFin: 1.2,   // getting up: 30% shorter than it was (.95 / .5 / .6)
+  mashDown: .07,
   // every wrestler's health is multiplied by this (tuned with tests/sim.mjs so single matches are not over in a minute)
   hpScale: 1.5,
   // injury taken from a match is multiplied by this (raised 20% on 2026-11-26; treatment got cheaper and stronger)
@@ -5571,7 +5584,7 @@ function standUp(f, wait = 0, lie) {
   const wasDown = f.st === 'DOWN' || f.st === 'PINNED';
   if (wasDown && f.chairDazed) { f.chairDazed = false; f.stun = Math.max(f.stun, f.maxStun * .6); f.chairImm = B.chairImmune; }   // for a moment another chair only rocks them
   f.set('GET_UP', { force: true });
-  f.inv = Math.max(f.inv, .6);
+  f.inv = Math.max(f.inv, B.getUpInv);
   if (wasDown) { f.stun = Math.max(f.stun, f.maxStun * Math.max(B.stunAfterDownMin, B.stunAfterDown - B.stunAfterDownLoss * (f.downs - 1))); f.grabImm = 0; f.combo.n = 0; f.grabCount = 0; f.postMove = false; f.moveChain = 0; }
 }
 
@@ -5899,7 +5912,8 @@ class CombatSystem {
     const real = Math.min(v.hp, hp);
     v.hp = Math.max(0, v.hp - hp); v.dmgTaken += real;
     if (a) { a.dmgDealt += real; v.lastHitBy = a; }
-    if (stun > 0) { v.stun -= stun; v.regenDelay = B.stunRegenDelay; }
+    if (stun > 0) v.stun -= stun;
+    if (stun > 0 || real > 0) v.regenDelay = Math.max(v.regenDelay || 0, B.stunRegenDelay);   // any damage stops the gauge from coming back for a while
     if (real > 0) this.addFin(v, real * B.finTaken);
     if (v.hp <= 0 && !o.noKO) this.m.onZeroHp(v, a);
   }
@@ -6314,6 +6328,7 @@ class WrestlingMoveSystem {
   begin(a, v, parts, o = {}) {
     const m = this.m, mv = MOVES[parts[0]];
     if (!mv || !v.alive || v.link && v.link.kind === 'move') return false;
+    const dazed = v.st === 'DOWN' && v.stun <= 0 && !v.postMove && !v.chairDazed, dazeLeft = dazed ? Math.max(0, (v.downTime || 0) - (v.downClock || 0)) : 0;   // stunned (the gauge broken), and for how much longer
     if (v.link) m.grapple.breakLink(v.link, 'move');
     if (!a.fsm.is(o.state || 'WRESTLING_MOVE') && !a.set(o.state || 'WRESTLING_MOVE', { force: a.fsm.is('GRAB', 'IDLE', 'MOVE', 'FINISHER', 'COUNTER', 'DODGE', 'GUARD') })) return false;
     v.dropRag(); v.atk = null;
@@ -6326,6 +6341,7 @@ class WrestlingMoveSystem {
       power: a.stats.grp * stale * (o.power || 1) * (o.fin ? 1 : Math.pow(B.moveChainScale, v.moveChain || 0)), stunAlive: v.stun > 0, released: false, x0: a.x, shift: 0, rev: { tried: false, done: false }, swept: new Set(), front: false, mirror: o.mirror, follow: !!o.follow,
     };
     L.crit = !o.noCrit && m.combat.rollCrit(a);   // one roll for the whole move
+    if (dazed && o.fin) { L.dazed = true; L.dazeLeft = dazeLeft; }
     L.whipCatch = !!o.whipCatch;
     a.link = v.link = L;
     m.links.push(L);
@@ -6582,6 +6598,7 @@ class WrestlingMoveSystem {
       const broke = L.stunAlive && v.stun <= 0;
       v.downClock = 0;
       if (broke && !L.fin) { v.downs++; v.downTime = m.stun.downTime(v); v.grabImm = 0; v.postMove = false; }
+      else if (L.fin && L.dazed) { v.stun = 0; v.downTime = Math.max(B.dazeAfterFin, L.dazeLeft); v.grabImm = 0; v.postMove = false; v.moveChain = 0; v.downs++; }   // still stunned after the finisher
       else {
         // one down can carry a short chain of moves; after the last one the body is left alone until it stands
         v.postMove = true; v.moveChain = (v.moveChain || 0) + 1;
@@ -8202,6 +8219,14 @@ const { PropSystem } = __m["combat/Props.js"];
 const { ComboSystem } = __m["combat/ComboSystem.js"];
 const { SpecialRules, specialRules } = __m["combat/SpecialRules.js"];
 const { MatchEvents } = __m["combat/MatchEvents.js"];
+const { MOVES } = __m["data/moves.js"];
+// a rumble or a battle royal is won by throwing people over the top rope: everybody in one must have a throw that does it
+// in a grab slot (the base K or any of the others). The computer's wrestlers get one; a career's player equips their own.
+const isThrow = id => !!(MOVES[id] && (MOVES[id].tags || []).includes('ringout'));
+const hasThrow = mv => !!(mv && mv.front && Object.values(mv.front).some(isThrow));
+const THROW_SLOTS = ['fk', 'q', 'e', 'r', 'd'];
+function giveThrow(f) { if (!f.moves || !f.moves.front || hasThrow(f.moves)) return; const F = f.moves.front, s = THROW_SLOTS.find(k => !F[k]) || 'd'; F[s] = 'ringOut'; }
+
 const MODES = {
   single: { name: '싱글 매치', desc: '1대1. 상대의 체력을 0으로 만들면 KO 승리.', rules: { ko: true, pin: false, ringOut: 'count', time: 300 } },
   pin: { name: '핀폴 매치', desc: '다운된 상대를 S로 눌러 3카운트를 세면 승리. 체력이 0이 되어도 끝나지 않는다.', rules: { ko: false, pin: true, ringOut: 'count', time: 360 } },
@@ -8248,6 +8273,7 @@ class MatchManager extends Emitter {
     const f = new Fighter(this, c, Object.assign({ idx: this.fighters.length, team: e.team != null ? e.team : i }, e, pos));
     if (f.ctrl === 'ai' || f.ctrl === 'dummy') f.ai = new AIController(f, e.difficulty || 'normal', this.rng);
     this.fighters.push(f);
+    if (this.rules.ringOut === 'elim' && this.arena.hasRing && !(f.ctrl === 'human' && this.cfg.career)) giveThrow(f);
     this.anim.solo(f, 0);
     if (e.reverseTide) f.reverseTide = true;   // the player learned 역류 from 역조
     if (e.downed) f.downedAtStart = true;
@@ -8677,7 +8703,7 @@ class MatchManager extends Emitter {
   }
 }
 
-return { MatchManager, MODES };
+return { MatchManager, isThrow, hasThrow, MODES };
 })();
 // ---- scenes/TitleScene.js
 __m["scenes/TitleScene.js"] = (function () {
@@ -8784,8 +8810,10 @@ class TitleScene {
     drawText(u, 'NIGHT  HARBOR  SLAM', 320, 96 + bob, { align: 'c', color: '#49d6ff', bold: true, outline: '#05060f' });
     drawText(u, '항구 도시 프로레슬링 커리어', 320, 112 + bob, { size: 11, align: 'c', color: '#c9d4ff', outline: '#05060f' });
     const it = this.items();
-    panel(u, 236, 196, 168, it.length * 18 + 14, { alpha: .88, accent: '#ff5fa2' });
-    menuList(u, it, this.sel, 250, 204, { w: 140, lh: 18 });
+    // with a save there are nine lines: tighter rows, and the box moves up so the last one (조작법) is never cut off
+    const lh = it.length > 8 ? 16 : 18, ph = it.length * lh + 14, top = Math.min(196, 340 - ph);
+    panel(u, 236, top, 168, ph, { alpha: .88, accent: '#ff5fa2' });
+    menuList(u, it, this.sel, 250, top + 8, { w: 140, lh });
     drawText(u, '↑↓ 선택 · Enter 결정', 320, 348, { size: 11, align: 'c', color: UI.dim, outline: '#05060f' });
     drawText(u, 'v0.9 · 오리지널 게임', 634, 348, { size: 11, align: 'r', color: UI.faint });
   }
@@ -11628,8 +11656,9 @@ const SEASON_DAYS = 28;
 // Growth per trained level (levels go 0..20).
 // 기본 공격력: J strings, running strikes, dives, punches in a hold. 스킬 공격력: every move and finisher (and the grip in a
 // tie-up). 민첩성: one stat for speed and the jump (AGI). 크리티컬 확률: a chance on every hit and move (B.crit*).
-const STAT_GROWTH = { hp: [2.6, '최대 체력'], stun: [2.3, '최대 기절 저항'], atk: [.022, '기본 공격력'], grp: [.022, '스킬 공격력'], agi: [.012, '민첩성'], crit: [.0075, '크리티컬 확률'], rec: [.02, '기술 회복'], down: [.02, '기절·다운 회복'], kbr: [.022, '넉백 저항'], fin: [.025, '피니셔 충전'], brk: [.03, '스턴 브레이커'] };
+const STAT_GROWTH = { hp: [2.6, '최대 체력'], stun: [2.3, '최대 기절 저항'], atk: [.022, '기본 공격력'], grp: [.022, '스킬 공격력'], agi: [.012, '민첩성'], crit: [.0075, '크리티컬 확률'], rec: [.02, '기술 회복'], tough: [.018, '맷집'], fin: [.025, '피니셔 충전'], brk: [.03, '스턴 브레이커'] };
 const AGI = { spd: .012, jump: .016 };   // one level of 민첩성: +1.2% speed and +1.6% jump
+const TOUGH = { down: .018, kbr: .02 };   // one level of 맷집: +1.8% getting up (and the stun gauge back) and +2% against knockback
 const STYLE_BASE = {
   all: { label: '올라운더', stats: { hp: 100, stun: 100, atk: 1, grp: 1, spd: 1, jump: 1, rec: 1, down: 1, fin: 1, weight: 94, lift: 1.3, kbr: 1 }, chain: ['jab', 'cross', 'hook'], run: 'lariat', air: 'dropkick', dive: 'diveElbow', stance: 'std', finisher: 'dawn', moves: { front: { n: 'bodySlam', f: 'irishWhip', b: 'suplex', u: 'powerbomb', d: 'ddt' }, rear: { n: 'german', f: 'ringOut', b: 'backdropDriver', u: 'atomic', d: 'bulldog' }, catch: 'backBody', counter: 'hipToss' }, build: 'athletic' },
   power: { label: '파워하우스', stats: { hp: 112, stun: 104, atk: 1.06, grp: 1.08, spd: .92, jump: .9, rec: .96, down: .96, fin: .96, weight: 116, lift: 1.9, kbr: 1.15 }, chain: ['palm', 'elbow', 'overhand'], run: 'shoulder', air: 'flyingElbow', dive: 'diveSplash', stance: 'power', finisher: 'container', moves: { front: { n: 'bodySlam', f: 'irishWhip', b: 'backbreaker', u: 'powerbomb', d: 'chokeslam' }, rear: { n: 'german', f: 'ringOut', b: 'giantSwing', u: 'atomic', d: 'backdropDriver' }, catch: 'spinebuster', counter: 'hipToss' }, build: 'power' },
@@ -11761,7 +11790,7 @@ class Career {
     const S = STYLE_BASE[setup.style] || STYLE_BASE.all;
     Object.assign(c.d, {
       saveSlot: n, name: setup.name || '신인', style: setup.style || 'all', look: setup.look, created: Date.now(),
-      lv: { hp: 0, stun: 0, atk: 0, grp: 0, agi: 0, crit: 0, rec: 0, down: 0, kbr: 0, fin: 0, brk: 0 },
+      lv: { hp: 0, stun: 0, atk: 0, grp: 0, agi: 0, crit: 0, rec: 0, tough: 0, fin: 0, brk: 0 },
       moves: deepClone(S.moves), known: Array.from(new Set(Object.values(S.moves.front).concat(Object.values(S.moves.rear), [S.moves.catch, S.moves.counter]))), finisher: S.finisher,
     });
     c.d.league = c.newLeague(1);
@@ -11784,7 +11813,7 @@ class Career {
   }
   // old saves: 이동 속도 + 점프력 become 민첩성 (the larger level; the smaller one comes back as points), 크리티컬 starts at 0
   migrate() { if (!this.d.flags.champion && this.d.champ === 'fogking') this.d.champ = null;   // 안개왕 is 야항's king now: the harbour title stands empty
-    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
+    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.lv && this.d.lv.tough == null) { const L = this.d.lv, a = L.down || 0, b2 = L.kbr || 0; L.tough = Math.max(a, b2); this.d.points = (this.d.points || 0) + Math.floor(Math.min(a, b2)); delete L.down; delete L.kbr; }   /* 기절·다운 회복 + 넉백 저항 → 맷집: the higher of the two, the other back as points */ if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
   // rear grabs are gone: the moves from the old rear slots go to Q/E/R + K once those are open (and stay known)
   frontOnly() { const M = this.d.moves; if (!M || !M.front) return; M.career = 1; const R = M.rear || {}; for (const [s, r] of [['q', 'n'], ['e', 'b'], ['r', 'u']]) { if (M.front[s] === undefined) M.front[s] = null; if (!M.front[s] && R[r] && slotOpen(this.d, s) && !Object.values(M.front).includes(R[r])) M.front[s] = R[r]; } if (M.front.fk === undefined) M.front.fk = null; }
   // careers from before the story log: the first match, win and loss from the history if it still holds them all
@@ -11849,7 +11878,8 @@ class Career {
   get stats() {
     const S = STYLE_BASE[this.d.style] || STYLE_BASE.all, b = Object.assign({}, S.stats), L = this.d.lv;
     b.hp += L.hp * STAT_GROWTH.hp[0]; b.stun += L.stun * STAT_GROWTH.stun[0];
-    for (const k of ['atk', 'grp', 'rec', 'down', 'kbr', 'fin']) b[k] *= 1 + (L[k] || 0) * STAT_GROWTH[k][0];
+    for (const k of ['atk', 'grp', 'rec', 'fin']) b[k] *= 1 + (L[k] || 0) * STAT_GROWTH[k][0];
+    b.down *= 1 + (L.tough || 0) * TOUGH.down; b.kbr *= 1 + (L.tough || 0) * TOUGH.kbr;   // 맷집
     b.spd *= 1 + (L.agi || 0) * AGI.spd; b.jump *= 1 + (L.agi || 0) * AGI.jump;
     b.crit = B.critBase + (L.crit || 0) * STAT_GROWTH.crit[0];
     b.brk = 1 + (L.brk || 0) * STAT_GROWTH.brk[0];
@@ -11971,7 +12001,7 @@ class Career {
     // BLACK ROPE: their special match (a rematch after a raid or a run-in, otherwise a challenge every few days)
     { const bo = brOffer(this, mk); if (bo && !out.some(o => o.opp === bo.opp)) out.unshift(bo); }
     // events
-    if (d.day >= 10 && d.day <= 14 && !d.events['rumble' + d.season]) out.unshift({ opp: 'rumble', oppName: '만선 럼블', mode: 'rumble', arena: 'hall', reward: 280000 + (d.season - 1) * 50000, fame: 22, kind: 'event', day: 14, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: '10인 로얄럼블. 21초마다 새 선수가 들어온다. 톱로프 너머로 떨어지면 탈락.', event: 'rumble' + d.season });
+    if (d.day >= 10 && d.day <= 14 && !d.events['rumble' + d.season]) out.unshift({ opp: 'rumble', oppName: '만선 럼블', mode: 'rumble', arena: 'hall', reward: 280000 + (d.season - 1) * 50000, fame: 22, kind: 'event', day: 14, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: '10인 로얄럼블. 톱로프 너머로 떨어지면 탈락. 참가 조건: 상대를 던지는 기술(링아웃 던지기)을 잡기 칸에 장착.', event: 'rumble' + d.season });
     if (d.day >= 18 && d.day <= 21 && !d.events['tag' + d.season]) out.unshift({ opp: 'tag', oppName: '항구 태그 대전', mode: 'tag', arena: 'pier', reward: 210000 + (d.season - 1) * 40000, fame: 15, kind: 'event', day: 21, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: '2대2 태그 매치. 파트너는 서도현.', event: 'tag' + d.season });
     if (!d.flags.champion && d.day >= 6 && d.day <= 10 && !d.events['mitb' + d.season] && !d.mitb) { const foe = this.mitbFoe(); out.unshift({ opp: 'mitb', oppName: '머니 인 더 뱅크', mode: 'single', special: 'ladder', arena: this.titleVenue.arena, reward: 240000 + (d.season - 1) * 40000, fame: 18, kind: 'event', day: 10, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: `1:1 래더 매치 · 상대 ${CHARACTERS[foe].name}. 가방을 따면 7일 안에 원하는 때 챔피언에게 도전할 수 있다. 지면 상대가 가방을 들고 네가 챔피언일 때 노린다.`, event: 'mitb' + d.season, mitb: 1, mitbFoe: foe }); }
     if (d.flags.champion && !d.contract && (d.day % 3 === 0 || !d.flags.lastDefense)) { const ch = others[0] || { id: 'dohyun' }; out.unshift(mk(ch, 'official', { title: 1, defense: 1, arena: this.titleVenue.arena, fame: 14, reward: Math.round((120000 + d.season * 40000) / 1000) * 1000, desc: '챔피언 방어전. 지면 벨트를 내준다.', day: d.day + 2, falls: 0 })); }
@@ -12159,7 +12189,7 @@ class Career {
   swapMove(from, to) { const mv = this.d.moves; for (const pos of ['front', 'rear']) for (const s in mv[pos]) if (mv[pos][s] === from) mv[pos][s] = to; }
 }
 
-return { hasCareer, anyCareer, slotInfo, latestSlot, deleteCareer, Career, SLOT_NAMES, SEASON_DAYS, STAT_GROWTH, AGI, STYLE_BASE, LEARNABLE, SHOP_ITEMS, saleOn, merchantOn, salePrice, RARE_ITEMS, BUFF_NAMES, GANG, OW, SLOTS, OLD_FREE, weeklyOn, SLOT_OF, SLOT_UNLOCK, SLOT_KEY, slotOpen, moveSlotName, learnedText, moveLabel };
+return { hasCareer, anyCareer, slotInfo, latestSlot, deleteCareer, Career, SLOT_NAMES, SEASON_DAYS, STAT_GROWTH, AGI, TOUGH, STYLE_BASE, LEARNABLE, SHOP_ITEMS, saleOn, merchantOn, salePrice, RARE_ITEMS, BUFF_NAMES, GANG, OW, SLOTS, OLD_FREE, weeklyOn, SLOT_OF, SLOT_UNLOCK, SLOT_KEY, slotOpen, moveSlotName, learnedText, moveLabel };
 })();
 // ---- world/beggar.js
 __m["world/beggar.js"] = (function () {
@@ -12710,7 +12740,7 @@ const PAINTERS = {
     drawText(g, '육대 갑판장', 558, 170, { size: 11, align: 'c', color: T.trim });
     // the arcade: card suits, a marquee, four cabinets
     neon(g, '갑판 오락실', 830, 50, '#ff5fa2', { scale: 2, align: 'c' });
-    for (const [x, s] of [[700, '♠'], [780, '♥'], [880, '♦'], [960, '♣']]) drawText(g, s, x, 100, { scale: 2, align: 'c', color: s === '♥' || s === '♦' ? '#ff5f7a' : '#e6e9f2' });
+    for (const [x, k] of [[700, 'spade'], [780, 'heart'], [880, 'diamond'], [960, 'club']]) suit(g, k, x, 104, k === 'heart' || k === 'diamond' ? '#ff5f7a' : '#e6e9f2');
     for (const [i, x] of [680, 760, 840, 920].entries()) { const c = ['#2d63b8', '#c2333f', '#35a07a', '#7c5ab8'][i]; rect(g, '#05060f', x - 18, 196, 36, 104); rect(g, c, x - 17, 197, 34, 102); rect(g, shade(c, -.4), x - 13, 206, 26, 22); rect(g, '#0a0a14', x - 11, 208, 22, 18); rect(g, shade(c, .3), x - 17, 197, 34, 4); rect(g, '#ffd65a', x - 6, 244, 4, 4); rect(g, '#ff5f7a', x + 2, 244, 4, 4); drawText(g, ['리듬', '타이밍', '기억', '점수'][i], x, 262, { size: 11, align: 'c', color: '#ffffff', outline: '#05060f' }); }
     // the prop shop
     neon(g, '닻과 의자', 1150, 52, '#ffb347', { scale: 1, align: 'c' }); drawText(g, '경기용 소품 상점', 1150, 72, { size: 11, align: 'c', color: T.trim });
@@ -12805,6 +12835,13 @@ const PAINTERS = {
     stairs(g, 56, T, false, '9층');
   },
 };
+// card suits for the arcade's wall (the pixel font has only the heart)
+function suit(g, k, x, y, col) {
+  if (k === 'heart') { ellipse(g, col, x - 4, y - 3, 4, 4); ellipse(g, col, x + 4, y - 3, 4, 4); poly(g, col, [[x - 8, y - 2], [x + 8, y - 2], [x, y + 8]]); }
+  else if (k === 'diamond') poly(g, col, [[x, y - 9], [x + 7, y], [x, y + 9], [x - 7, y]]);
+  else if (k === 'spade') { poly(g, col, [[x, y - 10], [x + 8, y], [x - 8, y]]); ellipse(g, col, x - 4, y + 1, 4, 4); ellipse(g, col, x + 4, y + 1, 4, 4); rect(g, col, x - 1, y + 2, 3, 7); rect(g, col, x - 4, y + 8, 9, 2); }
+  else { ellipse(g, col, x, y - 5, 4, 4); ellipse(g, col, x - 5, y + 1, 4, 4); ellipse(g, col, x + 5, y + 1, 4, 4); rect(g, col, x - 1, y, 3, 8); rect(g, col, x - 4, y + 7, 9, 2); }
+}
 // the captain's cabin (cutscenes only): charts, a lamp, a window on the night sea, a chair too big for anyone else
 function paintBridge(g, L) {
   const T = SHIP_THEME[10], W = L.w;
@@ -12856,7 +12893,7 @@ function registerShip() {
     const F = FLOORS[n], T = SHIP_THEME[n], id = shipLoc(n);
     const doors = [n === 1 ? { x: 56, to: 'street', at: SHIP_GANGWAY - 20, label: '부두로 내리기', lock: 'shipOff' } : { x: 56, to: shipLoc(n - 1), at: FLOORS[n - 1].w - 90, label: `${n - 1}층 계단`, lock: 'shipDown' }];
     if (n < 10) doors.push({ x: F.w - 56, to: shipLoc(n + 1), at: 90, label: `${n + 1}층 계단`, lock: 'ship' + (n + 1) });
-    LOCATIONS[id] = { name: `리바이어던 ${F.name}`, w: F.w, music: n >= 8 ? 'boss' : 'ship', rim: T.light, light: n >= 7 ? -.04 : 0, ship: n, doors,
+    LOCATIONS[id] = { name: `리바이어던 ${n}층`, full: `리바이어던 ${F.name}`, w: F.w, music: n >= 8 ? 'boss' : 'ship', rim: T.light, light: n >= 7 ? -.04 : 0, ship: n, doors,
       objects: OBJ[n].concat([{ x: F.gate, w: F.gw, act: 'shipRing', label: n >= 3 ? `${F.name.split(' · ')[1]} — 경기장` : `${n}층 경기장` }]),
       paint: (g, L) => PAINTERS[n](g, L, T), live: shipLive(n) };
   }
@@ -13171,7 +13208,7 @@ function talk0(id, c, W) {
     }
     case 'trainer': {
       const weak = Object.entries(d.lv).sort((a, b) => a[1] - b[1])[0][0];
-      const names = { hp: '체력', stun: '기절 저항', atk: '공격력', grp: '레슬링 기술', spd: '속도', jump: '점프', rec: '기술 회복', down: '다운 회복', kbr: '넉백 저항', fin: '피니셔 충전' };
+      const names = { hp: '체력', stun: '기절 저항', atk: '공격력', grp: '레슬링 기술', spd: '속도', jump: '점프', rec: '기술 회복', tough: '맷집', fin: '피니셔 충전', agi: '민첩성', crit: '크리티컬', brk: '스턴 브레이커' };
       const first = !c.rel('trainer').seen; c.rel('trainer').seen = 1;
       return [
         ...(first ? [S('네가 새로 온 애구나. 백 관장이다. 링 위에선 근육보다 기본기가 먼저야. 근육은 거짓말을 해도 기본기는 안 하거든.'), S('벤치프레스는 힘, 줄넘기는 발, 미트는 손기술, 목 브릿지는 맷집. 기구 앞에서 {y}E{/}를 눌러. 훈련 한 번에 시간이 한 칸 지나고, 돈도 조금 든다. 공짜 땀은 없어.')] : []),
@@ -13587,7 +13624,9 @@ const { BALANCE: B } = __m["data/balance.js"];
 const { DIFFICULTY } = __m["combat/AIController.js"];
 const { J, JN, Joints } = __m["anim/skeleton.js"];
 const { drawPortrait } = __m["render/head.js"];const { MOVES } = __m["data/moves.js"];
+const { SYNERGY } = __m["data/synergy.js"];
 const MOVES_NAME = id => (MOVES[id] ? MOVES[id].name : id);
+const SYN_A = id => (SYNERGY[id] ? SYNERGY[id].a : null);
 const HOW = { interrupted: '경기 중단', exhibition: '시범 경기', downs: '다운', nocontest: '노 콘테스트 (난입)', ko: 'K.O.', pin: '핀폴', countout: '링아웃 카운트', ringout: '링아웃 탈락', decision: '판정', time: '시간 종료', 'double countout': '양자 링아웃', ladder: '가방 획득', escape: '철창 탈출', iron: '아이언맨 폴 판정', falls: '폴 판정' };
 class MatchScene {
   constructor(game, cfg, onEnd) {
@@ -13615,6 +13654,19 @@ class MatchScene {
     { const SP0 = this.m.special; this.ar.setScreen(this.titleText(), (SP0 && SP0.type ? SPECIAL[SP0.type].name : MODES[this.m.mode].name) + (SP0 && SP0.falls ? ' · 3판 2선승' : SP0 && SP0.iron ? ' · 아이언맨' : ''), '#ffd65a'); }
     if (cfg.ruleText) setTimeout(() => this.hud.toast('규칙: ' + cfg.ruleText, '#ffd65a'), 600);
     { const hm = this.m.human, bf = this.m.fighters.find(f => f.char.br && (!hm || f.team !== hm.team)); if (bf) { this.ar.setScreen('BLACK ROPE', `${bf.name} — ${bf.char.nick}`, '#b066d8', true); this.game.screen.flash(.7, .3, 1, .3); } }   // their entrance: the crew's name on the board, purple light
+  }
+  // a lesson in the gym ring: what to do, at the bottom where it hides nothing (the grab menu is up top); the first
+  // 시너지 lesson ticks its steps off one by one
+  drawLesson(u) {
+    const L = this.lesson, S = L.steps && L.tutor ? L.steps : null, h = S ? 58 : 32, y = 318 - h;
+    rect(u, 'rgba(5,6,15,.84)', 0, y, VIEW_W, h); rect(u, this.lessonDone ? '#6be38a' : '#ffd65a', 0, y, VIEW_W, 1);
+    drawText(u, `백 관장: ${L.name} — ${L.how}`, VIEW_W / 2, y + 3, { size: 11, align: 'c', color: this.lessonDone ? '#6be38a' : '#ffd65a' });
+    if (S) {   // the step to do now, big; the ones done ticked off beside it
+      const st = Math.min(S.length, this.lessonDone ? S.length : this.lessonStep || 0), marks = S.map((_, i) => (i < st ? '✓' : i === st ? '▶' : '·')).join(' ');
+      drawText(u, marks, 40, y + 20, { size: 11, color: '#6be38a' });
+      drawText(u, st >= S.length ? '세 단계를 모두 해냈다!' : `단계 ${st + 1}/${S.length}: ${S[st]}`, VIEW_W / 2 + 20, y + 20, { size: 11, align: 'c', color: '#ffffff', bold: true });
+    }
+    drawText(u, this.lessonDone ? '그거다! 몸이 기억했다.' : '더미에게 한 번 제대로 이어 보자 · Esc: 그만두기', VIEW_W / 2, y + h - 14, { size: 11, align: 'c', color: '#c9d4ff' });
   }
   // a line said in the ring, over somebody's head (who: a character id, or 'me')
   sayLine(who, text, life = 2.6) {
@@ -13648,6 +13700,7 @@ class MatchScene {
     m.on('crit', e => { fx.word('크리티컬!', e.x, e.y - 24, '#ffd65a', 2); fx.spark(e.x, e.y, 1.6, '#ffd65a'); S.flash(1, .85, .3, .3); S.shake(.22); A.sfx('counter'); cheer(.7); });
     m.on('slamBonus', e => { fx.word('링 충격!', e.v.x, e.v.y - 60, '#ff9a3a', 1); });
     m.on('synergy', e => { const H = this.human, own = H && e.a === H; fx.word(e.kind === 'chain' ? '연계!' : '시너지!', e.v.x, e.v.y - 110, e.kind === 'chain' ? '#49d6ff' : '#ffd65a', 2); if (own && !SIGNATURES.some(g => g.name === e.name)) hud.push(e.name, { col: '#ffd65a', y: 120, life: 1.6, sub: e.kind === 'chain' ? '연계' : e.kind === 'special' ? '특수 시너지' : '시너지' }); if (this.lesson && own && e.id === this.lesson.id && !this.lessonDone) { this.lessonDone = this.m.time; A.sfx('good'); } });
+    m.on('moveStart', e => { if (this.lesson && this.lesson.tutor && e.a === this.human && SYN_A(this.lesson.id) === e.mv.id) this.lessonStep = Math.max(this.lessonStep || 0, 2); });
     m.on('moveStart', e => { const L = this.lesson; if (L && L.move && !this.lessonDone && e.a === this.human && (e.mv.id === L.move || (e.L && e.L.parts && e.L.parts.includes(L.move)))) { this.lessonDone = this.m.time; A.sfx('good'); } });
     m.on('beltRef', e => { if (e.f) fx.word('벨트를 심판에게', e.f.x, e.f.y - 112, '#ffd65a', 1); });
     m.on('beltTo', e => { if (e.f && e.title) { fx.word(e.changed ? '새 챔피언!' : '벨트를 지켰다!', e.f.x, e.f.y - 124, '#ffd65a', 2); cheer(1.2); } });
@@ -13665,7 +13718,7 @@ class MatchScene {
     m.on('revFail', e => { if (isH(e.v)) fx.word('너무 일찍!', e.v.x, e.v.y - 100, '#9aa6d6', 1); });
     m.on('chairShrug', e => { fx.word('버텼다!', e.v.x, e.v.y - 100, '#ffd65a', 2); });
     m.on('down', e => { if (!e.quiet) { A.sfx('down'); cheer(.6); if (e.n >= 2 && isH(e.a) && !e.chair) hud.toast(`${e.f.name} 다운 ${e.n}회 — 다음 다운이 더 길다`, '#ffb347'); } });
-    m.on('grab', e => { A.sfx('grip'); });
+    m.on('grab', e => { A.sfx('grip'); if (this.lesson && this.lesson.tutor && e.a === this.human && !(this.lessonStep > 0)) this.lessonStep = 1; });
     m.on('escape', e => { fx.word('탈출!', e.v.x, e.v.y - 100, '#6be38a', 2); A.sfx('whoosh'); });
     m.on('switch', () => A.sfx('grip'));
     m.on('grabStrike', e => { fx.spark(e.v.x, e.v.y - 50, .6); A.sfx('kick1'); });
@@ -14019,7 +14072,7 @@ class MatchScene {
     this.hud.draw(u, m, cam, { hide: m.phase === 'intro' && false });
     this.drawBubbles(u, cam);
     if (this.tut && !this.paused) this.tut.draw(u);
-    if (this.lesson && !this.paused) { const L = this.lesson; rect(u, 'rgba(5,6,15,.82)', 0, 92, VIEW_W, 34); drawText(u, `백 관장: ${L.name} — ${L.how}`, VIEW_W / 2, 96, { size: 11, align: 'c', color: this.lessonDone ? '#6be38a' : '#ffd65a' }); drawText(u, this.lessonDone ? '그거다! 몸이 기억했다.' : '더미에게 한 번 제대로 이어 보자 · Esc: 그만두기', VIEW_W / 2, 110, { size: 11, align: 'c', color: '#c9d4ff' }); }
+    if (this.lesson && !this.paused) this.drawLesson(u);
     if (this.talk) this.talk.draw(u);
     if (m.phase === 'intro') { drawText(u, `${this.game.input.label('confirm')} 건너뛰기`, 632, 346, { size: 11, align: 'r', color: UI.dim, outline: '#05060f' }); }
     if (this.online) {
@@ -15398,8 +15451,8 @@ const GAMES = {
   bench: { name: '벤치프레스', kind: '타이밍', stats: ['atk', 'hp'], pose: 'bench', x: 420, desc: '바늘이 초록 칸에 들어왔을 때 {y}J{/}(또는 Space·E·Enter). 8번 들어 올리자. 세 번 놓치면 끝.' },
   rope: { name: '줄넘기', kind: '리듬', stats: ['agi'], pose: 'rope', x: 546, desc: '원이 줄어들어 고리에 닿는 순간 {y}W{/}(또는 J·Space). 박자를 타자.' },
   mitt: { name: '미트 치기', kind: '순서 기억', stats: ['grp', 'rec', 'brk'], pose: 'mitt', x: 668, desc: '관장님이 보여 주는 방향 순서를 기억했다가 {y}W A S D{/}(또는 방향키)로 똑같이.' },
-  bridge: { name: '목 브릿지', kind: '균형', stats: ['stun', 'kbr'], pose: 'bridge', x: 790, desc: '흔들리는 바늘을 {y}A D{/}(또는 ←→)로 가운데에 붙잡아 두자. 10초.' },
-  breath: { name: '호흡 훈련', kind: '타이밍', stats: ['fin', 'down'], pose: 'calm', x: 410, desc: '{y}J{/}(또는 Space)를 누르고 있으면 숨이 찬다. 초록 띠에서 손을 떼자. 5번.' },
+  bridge: { name: '목 브릿지', kind: '균형', stats: ['stun', 'tough'], pose: 'bridge', x: 790, desc: '흔들리는 바늘을 {y}A D{/}(또는 ←→)로 가운데에 붙잡아 두자. 10초.' },
+  breath: { name: '호흡 훈련', kind: '타이밍', stats: ['fin', 'tough'], pose: 'calm', x: 410, desc: '{y}J{/}(또는 Space)를 누르고 있으면 숨이 찬다. 초록 띠에서 손을 떼자. 5번.' },
   cleanup: { name: '로비 정리', kind: '타이밍', stats: [], pose: 'carry', x: 600, mech: 'job', desc: '부서진 가구 조각을 상자에 차곡차곡. 바로 위에 왔을 때 {y}J{/}(또는 Space·E·Enter). 8개.' },
   scrap: { name: '고물 정리 돕기', kind: '타이밍', stats: [], pose: 'carry', x: 812, mech: 'job', desc: '영감이 주워 온 고물을 수레에 차곡차곡. 바로 위에 왔을 때 {y}J{/}(또는 Space·E·Enter). 8개.' },
   fish: { name: '부두 낚시', kind: '타이밍', stats: [], pose: 'calm', x: 1736, mech: 'fish', desc: '찌가 쑥 들어가는 순간 {y}J{/}(또는 Space·E·Enter). 다섯 번 던진다. 너무 일찍 당기면 놓친다.' },
@@ -16505,8 +16558,7 @@ const STAT_HELP = {
   agi: '이동 속도와 점프 높이가 함께 오른다.',
   crit: '공격이 크게 들어갈 확률. 크리티컬은 피해 2배에 짧은 기절까지 준다.',
   rec: '기술을 쓴 뒤 다시 움직일 수 있을 때까지가 짧아진다.',
-  down: '쓰러지거나 기절했을 때 일어나는 속도.',
-  kbr: '맞고 밀려나는 거리가 줄어든다.',
+  tough: '맷집. 쓰러지거나 기절했을 때 더 빨리 일어나고 기절 게이지가 빨리 돌아온다. 맞고 밀려나는 거리도 줄어든다.',
   fin: '피니셔 게이지가 차는 속도.',
   brk: '상대를 기절시키는 힘. 가드 위로도 기절 게이지를 더 깎는다.',
 };
@@ -16517,6 +16569,7 @@ function statVal(s, k, long) {
   if (k === 'hp' || k === 'stun') return String(Math.round(s[k]));
   if (k === 'agi') return long ? `속도 ${Math.round(s.spd * 100)}% · 점프 ${Math.round(s.jump * 100)}%` : `${Math.round(s.spd * 100)}%`;
   if (k === 'crit') return `${(s.crit * 100).toFixed(1)}%`;
+  if (k === 'tough') return long ? `기상 ${Math.round(s.down * 100)}% · 넉백 저항 ${Math.round(s.kbr * 100)}%` : `${Math.round(s.down * 100)}%`;
   return `${Math.round(s[k] * 100)}%`;
 }
 // cut a line to w pixels with an ellipsis
@@ -17264,9 +17317,10 @@ const { OCEAN, FLOOR_PLAN, oceanState, waveOf, stateAtLeast, oceanDue, oceanStep
 const { FLOORS, SHIP_MATCH, matchStep, shipLoc, floorOfLoc, ESCAPE_X, SHIP_FREE, SHIP_DINER, SHIP_VIP, SHIP_PROPS, PROP_NAMES, tauntDue, tauntMark, shipFloorName } = __m["world/leviathan.js"];
 const { SHIP_GANGWAY } = __m["world/shipView.js"];
 const { LOOKS } = __m["data/looks.js"];
+const { hasThrow, isThrow } = __m["combat/MatchManager.js"];
 const { beggarState, beggarTalk, thanksSteps, lessonReady } = __m["world/beggar.js"];
 const { Dialogue } = __m["world/Dialogue.js"];
-const { SLOT_NAMES, saleOn, merchantOn, BUFF_NAMES, GANG, LEARNABLE, learnedText, OW } = __m["world/CareerManager.js"];
+const { SLOT_NAMES, saleOn, merchantOn, BUFF_NAMES, GANG, LEARNABLE, learnedText, OW, SLOT_KEY, slotOpen } = __m["world/CareerManager.js"];
 const Menus = __m["world/menus.js"];
 const { Training } = __m["world/Training.js"];
 const { Actor } = __m["world/Actor.js"];
@@ -17357,6 +17411,7 @@ class WorldScene {
     const due = !instant && !this.oceanBusy ? oceanDue(d, id) : null;
     if (due) { this.oceanBeat(due); return; }
     if (!instant && floorOfLoc(id) && this.onBoard(id)) return;
+    if (!instant && d.flags.synTutorDue && !d.flags.synTutor && (id === 'lobby' || id === 'gym' || id === 'street') && this.synTutorCome()) return;
     // the pier: the fund is full (A NEW WAVE), then 구만석 사장 brings the invitation to the world stage
     if ((id === 'street' || id === 'lobby') && !instant && !this.endBusy && !d.ending) {
       if (harborFull(d)) { this.endBusy = true; this.playCine(newWaveCine(this), { onEnd: () => { this.endBusy = false; } }); return; }
@@ -17485,6 +17540,7 @@ class WorldScene {
   // Start a match: kind official|free|practice|event|title|spar|dojo
   startMatch(kind, offer) {
     const c = this.c, d = c.d;
+    if (offer && offer.mode === 'rumble' && !hasThrow(d.moves)) { this.say(this.rumbleGate(kind, offer)); return; }   // no throw, no rumble
     if (d.ow && d.ow.chain && !(kind === 'ship' && offer && offer.key === d.ow.chain.key)) chainReset(d);   // two in a row means two in a row
     const go = () => {
       const cfg = this.matchConfig(kind, offer);
@@ -17538,8 +17594,8 @@ class WorldScene {
     if (kind === 'questSpar') return { mode: 'single', arena: 'basement', entrants: [me, foe(o.opp)], career: 1, title: '연습 상대', skipIntro: false, introTime: 2.4, music: 'gym' };
     if (kind === 'questTeach') return { mode: 'practice', arena: 'gym', entrants: [Object.assign(me, { fin: 100 }), { char: o.opp, ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { move: o.move, name: '기술 알려 주기', how: `${CHARACTERS[o.opp].name}에게 '${MOVES[o.move].name}'을(를) 걸어 주자 (잡고 그 칸의 키)` } };
     // a 시너지 lesson: the gym ring, the dummy, the moves lent to the slots for the hour
-    if (kind === 'synLesson') { const S = SYNERGY[o.syn], mv = JSON.parse(JSON.stringify(c.d.moves)); if (MOVES[S.a] && MOVES[S.a].pos !== 'dash' && !Object.values(mv.front).includes(S.a)) mv.front.n = S.a; if (S.seq && !Object.values(mv.front).includes('irishWhip')) mv.front.f = 'irishWhip'; if (S.seq) mv.catch = S.a; const L = Object.assign(me, { moves: mv, synergies: (c.d.syn || []).concat([o.syn]), fin: 100 }); if (MOVES[S.a] && MOVES[S.a].pos === 'dash') L.char = Object.assign({}, L.char, { dashSig: S.a }); return { mode: 'practice', arena: 'gym', entrants: [L, { char: 'dohyun', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { id: o.syn, name: S.name, how: S.how } }; }
-    if (kind === 'practice' || kind === 'spar') return { mode: 'practice', arena: 'gym', entrants: [me, { char: o && o.opp || 'dohyun', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym' };
+    if (kind === 'synLesson') { const S = SYNERGY[o.syn], mv = JSON.parse(JSON.stringify(c.d.moves)); if (MOVES[S.a] && MOVES[S.a].pos !== 'dash' && !Object.values(mv.front).includes(S.a)) mv.front.n = S.a; if (S.seq && !Object.values(mv.front).includes('irishWhip')) mv.front.f = 'irishWhip'; if (S.seq) mv.catch = S.a; const L = Object.assign(me, { moves: mv, synergies: (c.d.syn || []).concat([o.syn]), fin: 100 }); if (MOVES[S.a] && MOVES[S.a].pos === 'dash') L.char = Object.assign({}, L.char, { dashSig: S.a }); return { mode: 'practice', arena: 'gym', entrants: [L, { char: 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { id: o.syn, name: S.name, how: S.how, tutor: !!o.tutor, steps: synSteps(S, this.game.input) } }; }
+    if (kind === 'practice' || kind === 'spar') return { mode: 'practice', arena: 'gym', entrants: [me, { char: o && o.opp || 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym' };
     if (o && o.mitb) { const id = o.mitbFoe && CHARACTERS[o.mitbFoe] ? o.mitbFoe : this.c.mitbFoe(); return { entrances: c.entranceOpt(kind, o, this.game.settings), mode: 'single', special: 'ladder', arena: 'dome', entrants: [me, foe(id)], career: 1, title: '머니 인 더 뱅크', music: 'rumble', introTime: 3.6, dda: d.dda }; }
     if (o && o.mode === 'rumble') { const pool = ['taesan', 'haneul', 'neon', 'mandeok', 'dongsu', 'bokja', 'dueok', 'palcho', 'baeksang', 'bjorn', 'baekpa', 'dohyun'], r = new RNG(d.day * 31); return { mode: 'rumble', arena: 'hall', entrants: [me, ...r.shuffle(pool).slice(0, 9).map(foe)], career: 1, title: '만선 럼블' }; }
     if (o && o.mode === 'tag') return { mode: 'tag', arena: o.arena || 'pier', entrants: [me, { char: 'dohyun', ctrl: 'ai', difficulty: 'hard' }, foe('dueok'), foe('baeksang')], career: 1, title: '항구 태그 대전' };
@@ -17559,7 +17615,7 @@ class WorldScene {
     if (res.quit && kind === 'practice') { this.toast('연습을 마쳤다.'); return; }
     if (kind === 'questSpar') { this.finishQuest('spar', res.won ? QUEST.sparWin : 0); c.spendSlot(1).forEach(m => this.toast(m, '#ffb347')); c.save(); return; }
     if (kind === 'questTeach') { if (res.lesson) this.finishQuest('teach'); else this.toast('아직 기술을 보여 주지 못했다.', '#c9d4ff'); c.save(); return; }
-    if (kind === 'synLesson') { const S = SYNERGY[offer.syn]; if (res.lesson) { c.learnSynergy(offer.syn); c.save(); this.game.audio.sfx('good'); this.toast(`시너지 습득: ${S.name}`, '#6be38a'); this.lesson = [{ who: 'trainer', text: `그거다. ${S.name}. 몸이 기억할 때까지 링에서 써 봐라.` }]; } else this.toast('수업을 끝내지 못했다. 다시 오면 수업료 없이 가르쳐 준다.', '#c9d4ff'); return; }
+    if (kind === 'synLesson') { const S = SYNERGY[offer.syn]; if (res.lesson) { c.learnSynergy(offer.syn); if (offer.tutor || c.d.flags.synTutorDue === offer.syn) { c.d.flags.synTutor = 1; c.d.flags.synTutorDue = null; } c.save(); this.game.audio.sfx('good'); this.toast(`시너지 습득: ${S.name}`, '#6be38a'); this.lesson = offer.tutor ? [{ who: 'trainer', text: `그거다! ${S.name}. 시너지는 그렇게 잇는 거다.` }, { who: 'trainer', text: '다른 조합은 사전(Tab → 시너지)에 다 나와 있다. 두 기술을 갖추면 노랗게 뜬다. 그땐 수업료 들고 와라. 하하!' }] : [{ who: 'trainer', text: `그거다. ${S.name}. 몸이 기억할 때까지 링에서 써 봐라.` }]; } else this.toast('수업을 끝내지 못했다. 다시 오면 수업료 없이 가르쳐 준다.', '#c9d4ff'); return; }
     const sum = c.applyResult(kind === 'spar' ? 'practice' : kind, res, { offer });
     // the official match cut short: the harbour, the ship, the dark hall, and three sailors in the ring
     if (res.result && res.result.interrupted) { c.save(); this.oceanBusy = true; const was = offer && CHARACTERS[offer.opp] ? offer.opp : null; this.playCine(invasionCine(this, () => { this.oceanBusy = false; this.startMatch('oceanSpecial', { opp: 'owchief', oppName: '선항 레슬링', kind: 'oceanSpecial', reward: OCEAN.special.money, fame: OCEAN.special.fame, difficulty: c.d.season >= 2 ? 'expert' : 'hard', was }); })); return; }
@@ -17666,7 +17722,7 @@ class WorldScene {
     this.guide = this.findGuide();
     if (this.overlays.length) { this.overlays[this.overlays.length - 1].update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.dialog) { this.dialog.update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
-    if (this.c.d.synNews && this.c.d.synNews.length && !fading) { const k = this.c.d.synNews.shift(), S = SYNERGY[k]; if (S) this.toast(`시너지가 추가되었습니다: ${needMoves(S).map(synName).join(' + ')} → ${S.name} (${S.kind === 'syn' ? '백 관장' : '파식대 학원'})`, '#ffd65a'); }
+    if (this.c.d.synNews && this.c.d.synNews.length && !fading) { const k = this.c.d.synNews.shift(), S = SYNERGY[k], d1 = this.c.d; if (S && S.kind === 'syn' && !d1.flags.synTutor && !d1.flags.synTutorDue) { d1.flags.synTutorDue = k; this.c.save(); this.synTutorCome(); } if (S) this.toast(`시너지가 추가되었습니다: ${needMoves(S).map(synName).join(' + ')} → ${S.name} (${S.kind === 'syn' ? '백 관장' : '파식대 학원'})`, '#ffd65a'); }
     if (this.c.d.flags.seasonEnd && !fading) { this.c.d.flags.seasonEnd = false; this.open(new Menus.SeasonEndMenu(this)); return; }
     if (!fading && !this.escaping && this.loc === 'ship10' && oceanState(this.c.d) === 'ESCAPE_SEQUENCE' && p.x >= ESCAPE_X - 50) { this.escaping = true; this.playCine(escapeCine(this), { onEnd: () => { this.escaping = false; } }); return; }
     let mx = (inp.down('right') ? 1 : 0) - (inp.down('left') ? 1 : 0);
@@ -17794,7 +17850,7 @@ class WorldScene {
     const o = pr.o;
     switch (o.act) {
       case 'train': this.startTraining(o.game); break;
-      case 'spar': this.say([{ who: 'trainer', text: '연습 링이다. 상대 행동, 체력을 바꿔 가며 기술을 시험해 봐. 기록도 부상도 남지 않아.' }, { choice: [{ label: '연습 경기 시작', act: () => this.startMatch('practice', { opp: 'dohyun' }) }, { label: '그만두기', go: [] }] }]); break;
+      case 'spar': this.say([{ who: 'trainer', text: '연습 링이다. 상대 행동, 체력을 바꿔 가며 기술을 시험해 봐. 기록도 부상도 남지 않아.' }, { choice: [{ label: '연습 경기 시작', act: () => this.startMatch('practice', { opp: 'dummy' }) }, { label: '그만두기', go: [] }] }]); break;
       case 'vending': A.sfx('ui'); this.open(new Menus.VendingMenu(this)); break;
       case 'schedule': this.say(this.scheduleLines()); break;
       case 'ranking': this.open(new Menus.RankMenu(this)); break;
@@ -17881,12 +17937,37 @@ class WorldScene {
     const d = this.c.d, first = !d.synBook;
     if (first) { d.synBook = 1; this.c.save(); }
     this.say([
+      ...(d.flags.synTutorDue && !d.flags.synTutor && SYNERGY[d.flags.synTutorDue] ? [{ who: 'trainer', text: `아, 그리고 ${SYNERGY[d.flags.synTutorDue].name}. 첫 수업은 공짜라고 했지? 수업 목록에서 무료로 골라라.` }] : []),
       ...(first ? [{ who: 'trainer', text: '기술은 하나씩 따로 놀면 반쪽이다. 서로 다른 둘을 이으면 {y}시너지{/}, 같은 기술을 한 번 더 걸면 {y}연계{/}라고 한다.' }, { who: 'trainer', text: '이 {y}시너지 사전{/}을 줄 테니 봐 둬. 네가 가진 기술로 이을 수 있는 게 노랗게 뜬다. (Tab → 시너지)' }, { act: () => this.toast('시너지 사전을 받았다 (Tab → 시너지)', '#ffd65a') }] : []),
       { who: 'trainer', text: '두 기술을 다 가졌다고 저절로 이어지진 않아. 수업료를 내면 연습 링에서 더미로 몸에 붙여 주마. 연계와 특별한 건 부두의 {y}파식대 학원{/}에서 판다.' },
       { choice: [{ label: '시너지 수업 받기', act: () => this.open(new Menus.SynergyMenu(this, 'trainer')) }, { label: '시너지 사전 보기', act: () => this.openInfo(4) }, { label: '그만두기', go: [] }] },
     ]);
   }
-  synLesson(id) { const S = SYNERGY[id]; this.say([{ who: 'trainer', text: `좋아, ${S.name}. ${S.how}. 더미한테 한 번 제대로 이어 봐라.` }, { act: () => this.startMatch('synLesson', { syn: id, kind: 'synLesson' }) }]); }
+  synLesson(id, o = {}) { const S = SYNERGY[id]; this.say([{ who: 'trainer', text: `좋아, ${S.name}. ${S.how}. 더미한테 한 번 제대로 이어 봐라.` }, { act: () => this.startMatch('synLesson', { syn: id, kind: 'synLesson', tutor: !!o.tutor }) }]); }
+  // the first 시너지 you could use: 백 관장 walks over (or is already there in the gym), explains, and teaches it free
+  synTutorCome() {
+    const d = this.c.d, k = d.flags.synTutorDue;
+    if (!k || d.flags.synTutor || !SYNERGY[k] || this.synTutorBusy || !['lobby', 'gym', 'street'].includes(this.loc)) return false;
+    this.synTutorBusy = true;
+    let a = this.npcs.find(n => n.id === 'trainer');
+    if (!a) { const N = NPCS.trainer; a = new Actor(N.look, { x: Math.max(40, this.player.x - 240), face: 1, stance: 'hips', id: 'trainer' }); a.idx = this.npcs.length + 1; a.cine = true; this.npcs.push(a); }
+    this.approach(a, () => { this.synTutorBusy = false; this.say(this.synTutorSteps(k)); }, { range: 2000, speed: 130, near: 52 });
+    return true;
+  }
+  synTutorSteps(k) {
+    const c = this.c, d = c.d, S = SYNERGY[k], A = MOVES[S.a], Bm = MOVES[S.b];
+    return [
+      { who: 'trainer', text: `어이, 거기! 방금 네 기술 목록 봤다. ${A ? A.name : '앞 기술'}에 ${Bm ? Bm.name : '뒤 기술'}까지, 둘 다 몸에 붙었더군.` },
+      { who: 'trainer', text: '서로 다른 기술 둘을 끊지 않고 이으면 {y}시너지{/}라고 한다. 따로 쓸 때보다 훨씬 세게 들어가지. 관중도 좋아하고.' },
+      { who: 'trainer', text: `네 경우엔 이거다. {y}${S.name}{/} — ${S.how}.` },
+      { who: 'trainer', text: '두 기술을 다 가졌다고 저절로 이어지진 않아. 몸이 기억해야지. 첫 번째는 공짜로 가르쳐 주마. 다음부터는 수업료를 받는다!' },
+      { act: () => { if (!d.synBook) d.synBook = 1; d.synPaid = d.synPaid || {}; d.synPaid[k] = 1; c.save(); this.toast('시너지 사전을 받았다 (Tab → 시너지) · 첫 시너지 수업 무료', '#ffd65a'); } },
+      { prompt: '백 관장의 시너지 수업', choice: [
+        { label: '지금 배운다 (무료 · 훈련장 연습 링)', act: () => this.startMatch('synLesson', { syn: k, kind: 'synLesson', tutor: 1 }) },
+        { label: '나중에', go: [{ who: 'trainer', text: '그래. 훈련장에 오면 말해라. 첫 수업은 언제든 공짜다.' }] },
+      ] },
+    ];
+  }
   academyTalk() {
     const d = this.c.d;
     if (d.day < 3 && d.season === 1) { this.say([{ who: null, name: '파식대 학원', text: '"연계·시너지 전문 — 3일차부터 개강". 창문 너머로 칠판에 기술 이름들이 빼곡하다.' }]); return; }
@@ -17984,6 +18065,20 @@ class WorldScene {
     ] }]);
   }
 
+  // 만선 럼블: you need a throw over the top rope in a grab slot to be let in (the base K or any other slot)
+  rumbleGate(kind, offer) {
+    const c = this.c, d = c.d, F = d.moves.front || {}, known = d.known.filter(isThrow), id = known[0];
+    const open = ['q', 'e', 'r', 'fk'].find(s => slotOpen(d, s) && !F[s]);
+    const go = s => { c.equipMove('front', s, id); c.save(); this.toast(`${MOVES[id].name} → ${SLOT_KEY[s]} 칸에 장착`, '#6be38a'); this.startMatch(kind, offer); };
+    const L = [{ who: 'staff', text: '잠깐만요! 로열럼블은 상대를 톱로프 너머로 던져야 끝나는 경기예요.' }, { who: 'staff', text: '상대를 던지는 기술(링아웃 던지기)을 잡기 칸(K)이나 추가 칸에 넣어야 참가할 수 있어요.' }];
+    if (!id) return L.concat([{ who: 'staff', text: '던지는 기술을 아직 모르시네요. 백 관장님께 먼저 배워 오세요.' }]);
+    const opts = [];
+    if (open) opts.push({ label: `빈 칸(${SLOT_KEY[open]})에 '${MOVES[id].name}' 넣고 참가`, act: () => go(open) });
+    opts.push({ label: `${SLOT_KEY.d} 칸(${MOVES[F.d] ? MOVES[F.d].name : '비어 있음'})을 '${MOVES[id].name}'로 바꾸고 참가`, act: () => go('d') });
+    opts.push({ label: '직접 장착하기 (Tab → 기술)', act: () => this.openInfo(2) });
+    opts.push({ label: '그만두기', go: [] });
+    return L.concat([{ prompt: '로열럼블 참가 조건', choice: opts }]);
+  }
   // ==================================================================== 선항 레슬링 — THE THREE WAVES
   oceanBeat(due) {
     const done = () => { this.oceanBusy = false; }, play = s => this.playCine(s, { onEnd: done });
@@ -18199,6 +18294,7 @@ class WorldScene {
       w.drawImage(this.farCache[key], Math.round(-cam * .4), 0);
     } else rect(w, '#05060f', 0, 0, VIEW_W, VIEW_H);
     drawWindows(w, L, cam, sl);
+    if (L.back) L.back(w, this.c, cam, this);   // behind the place's own picture (the LEVIATHAN behind the street)
     w.drawImage(L.bg, -cam, 0);
     if (L.live) L.live(w, this.c, cam, this);   // what changes with the career (posters, trophies, banners)
     drawWindows.after && drawWindows.after(w);
@@ -18304,6 +18400,14 @@ class WorldScene {
 const SHIP_TALK = { haemu: haemuTalk, whiteivory: SWAEPA_TALK, baegan: BAEGAN_TALK, mukhae: MUKHAE_TALK, godong: GODONG_TALK };
 const SHIP_PRE = { simyeonEx: () => SIMYEON_EX_TALK(), simyeon: (d, step) => (step ? null : SIMYEON_TALK()), godong: d => godongTalk(d) };
 const BAEGAN_BREAK_OR = key => (key === 'baegan' ? BAEGAN_BREAK() : [{ who: key, text: '첫 경기는 네 것이다. 하지만 아직 끝나지 않았다.' }]);
+// the steps of a 시너지 lesson, for the first one 백 관장 walks you through: grab, the first move, then the follow-up
+function synSteps(S, inp) {
+  const K = inp ? inp.label('grab') : 'K', J = inp ? inp.label('atk') : 'J', A = MOVES[S.a], Bm = MOVES[S.b];
+  if (S.run === 'catch') return [`${K}로 더미를 잡는다`, `${A ? A.name : '아이리시 휩'}으로 로프에 보낸다`, `튕겨 돌아오는 더미 앞에서 ${K} → ${Bm ? Bm.name : ''}`];
+  const how = S.how || '', key = /직후 J/.test(how) ? J : K;
+  if (A && A.pos === 'dash') return [`같은 방향 두 번 + 꾹 눌러 돌진`, `돌진하다 ${K}: ${A.name}`, `기술이 끝나자마자 ${key} → ${Bm ? Bm.name : ''}`];
+  return [`${K}로 더미를 잡는다`, `${A ? A.name : '첫 기술'}을 건다 (${K})`, `기술이 끝나자마자 ${key} → ${Bm ? Bm.name : ''}`];
+}
 // a lighter version of somebody (해무's sailors, the special match's two deckhands)
 function scaled(id, k) { const S = CHARACTERS[id].stats; return { hp: S.hp * k, stun: S.stun * k, atk: S.atk * (.6 + .4 * k), grp: S.grp * (.6 + .4 * k) }; }
 // a prop that went into a match: worn down, kept, or broken

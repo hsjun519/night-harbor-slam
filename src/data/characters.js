@@ -14,6 +14,15 @@ export const STYLES = {
   all: { name: '올라운더', desc: '균형 잡힌 능력' },
 };
 export const CHARACTERS = {
+  // 백 관장's practice dummy: it takes everything and gives nothing back (the gym's practice ring, the 시너지 lessons)
+  dummy: {
+    name: '연습용 더미', nick: '백 관장 체육관 비품', style: 'all', look: LOOKS.dummy, stance: 'std', color: '#c4a57a', thug: 1, dummy: 1,
+    stats: { hp: 100, stun: 100, atk: .9, grp: .9, spd: .9, jump: .9, rec: 1, down: 1, fin: 1, weight: 96, lift: 1.3, kbr: 1 },
+    chain: ['jab', 'cross', 'hook'], run: 'lariat', air: 'dropkick', dive: 'diveElbow', ground: 'stomp',
+    moves: { front: front('bodySlam', 'irishWhip', 'suplex', 'powerbomb', 'ddt'), rear: front('german', 'ringOut', 'backdropDriver', 'atomic', 'bulldog'), catch: 'backBody', counter: 'hipToss' },
+    finisher: 'dawn', taunt: 'taunt', win: 'win', ai: { aggr: .4, air: .2, grab: .4, def: .5, rope: .2, taunt: 0, dirty: 0 }, voice: .6,
+    lines: { intro: '……', win: '……', lose: '……' },
+  },
   rookie: {
     name: '신인', nick: '이름 없는 파도', style: 'all', look: LOOKS.rookie, stance: 'std', color: '#3fe0d0',
     stats: { hp: 100, stun: 100, atk: 1, grp: 1, spd: 1, jump: 1, rec: 1, down: 1, fin: 1, weight: 96, lift: 1.3, kbr: 1 },
@@ -322,7 +331,7 @@ export const CHARACTERS = {
   },
 };
 for (const id in CHARACTERS) CHARACTERS[id].id = id;
-export const ROSTER_IDS = Object.keys(CHARACTERS).filter(i => i !== 'rookie');
+export const ROSTER_IDS = Object.keys(CHARACTERS).filter(i => i !== 'rookie' && !CHARACTERS[i].dummy);
 export const STAT_INFO = [
   ['hp', '최대 체력'], ['stun', '최대 기절 저항'], ['atk', '기본 공격력'], ['grp', '스킬 공격력'], ['spd', '이동 속도'], ['jump', '점프력'], ['rec', '기술 회복'], ['down', '다운 회복'], ['fin', '피니셔 충전'], ['weight', '무게'],
 ];

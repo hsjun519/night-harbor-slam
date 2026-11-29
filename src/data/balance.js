@@ -9,13 +9,15 @@ export const BALANCE = {
   // getting up another chair only rocks you
   chairDownTime: .9, chairImmune: 3,
   // stun gauge
-  stunRegenDelay: 1.8, stunRegen: 8.5, stunAfterDown: .92, stunAfterDownLoss: .05, stunAfterDownMin: .7, stunAfterMove: .62,
+  stunRegenDelay: 2.0, stunRegen: 5.95,   // (was 8.5: 30% slower) · no regen for 2 s after taking any damage
+  stunAfterDown: .92, stunAfterDownLoss: .05, stunAfterDownMin: .7, stunAfterMove: .62,
   // down state: seconds for the 1st, 2nd ... knock-down, then the cap
   downTimes: [2.0, 3.0, 4.0, 5.0, 6.0], moveDownTime: 1.9, moveChainMax: 3, moveChainScale: .82,
   // moves allowed per down and how long the body stays down after the last one, by the victim's down count:
   // the first down lets in one move and the victim is back up quickly, so one knockdown cannot decide a match
   moveChainByDown: [1, 2, 2, 3], moveDownTimes: [1.05, 1.4, 1.7, 1.9],
-  getUpProtect: .95, hitGetUpProtect: .5, mashDown: .07,
+  getUpProtect: .665, hitGetUpProtect: .35, getUpInv: .42, dazeAfterFin: 1.2,   // getting up: 30% shorter than it was (.95 / .5 / .6)
+  mashDown: .07,
   // every wrestler's health is multiplied by this (tuned with tests/sim.mjs so single matches are not over in a minute)
   hpScale: 1.5,
   // injury taken from a match is multiplied by this (raised 20% on 2026-11-26; treatment got cheaper and stronger)

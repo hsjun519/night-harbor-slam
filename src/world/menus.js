@@ -505,8 +505,7 @@ const STAT_HELP = {
   agi: '이동 속도와 점프 높이가 함께 오른다.',
   crit: '공격이 크게 들어갈 확률. 크리티컬은 피해 2배에 짧은 기절까지 준다.',
   rec: '기술을 쓴 뒤 다시 움직일 수 있을 때까지가 짧아진다.',
-  down: '쓰러지거나 기절했을 때 일어나는 속도.',
-  kbr: '맞고 밀려나는 거리가 줄어든다.',
+  tough: '맷집. 쓰러지거나 기절했을 때 더 빨리 일어나고 기절 게이지가 빨리 돌아온다. 맞고 밀려나는 거리도 줄어든다.',
   fin: '피니셔 게이지가 차는 속도.',
   brk: '상대를 기절시키는 힘. 가드 위로도 기절 게이지를 더 깎는다.',
 };
@@ -517,6 +516,7 @@ function statVal(s, k, long) {
   if (k === 'hp' || k === 'stun') return String(Math.round(s[k]));
   if (k === 'agi') return long ? `속도 ${Math.round(s.spd * 100)}% · 점프 ${Math.round(s.jump * 100)}%` : `${Math.round(s.spd * 100)}%`;
   if (k === 'crit') return `${(s.crit * 100).toFixed(1)}%`;
+  if (k === 'tough') return long ? `기상 ${Math.round(s.down * 100)}% · 넉백 저항 ${Math.round(s.kbr * 100)}%` : `${Math.round(s.down * 100)}%`;
   return `${Math.round(s[k] * 100)}%`;
 }
 // cut a line to w pixels with an ellipsis

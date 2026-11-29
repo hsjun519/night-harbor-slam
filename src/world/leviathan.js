@@ -238,7 +238,7 @@ const PAINTERS = {
     drawText(g, '육대 갑판장', 558, 170, { size: 11, align: 'c', color: T.trim });
     // the arcade: card suits, a marquee, four cabinets
     neon(g, '갑판 오락실', 830, 50, '#ff5fa2', { scale: 2, align: 'c' });
-    for (const [x, s] of [[700, '♠'], [780, '♥'], [880, '♦'], [960, '♣']]) drawText(g, s, x, 100, { scale: 2, align: 'c', color: s === '♥' || s === '♦' ? '#ff5f7a' : '#e6e9f2' });
+    for (const [x, k] of [[700, 'spade'], [780, 'heart'], [880, 'diamond'], [960, 'club']]) suit(g, k, x, 104, k === 'heart' || k === 'diamond' ? '#ff5f7a' : '#e6e9f2');
     for (const [i, x] of [680, 760, 840, 920].entries()) { const c = ['#2d63b8', '#c2333f', '#35a07a', '#7c5ab8'][i]; rect(g, '#05060f', x - 18, 196, 36, 104); rect(g, c, x - 17, 197, 34, 102); rect(g, shade(c, -.4), x - 13, 206, 26, 22); rect(g, '#0a0a14', x - 11, 208, 22, 18); rect(g, shade(c, .3), x - 17, 197, 34, 4); rect(g, '#ffd65a', x - 6, 244, 4, 4); rect(g, '#ff5f7a', x + 2, 244, 4, 4); drawText(g, ['리듬', '타이밍', '기억', '점수'][i], x, 262, { size: 11, align: 'c', color: '#ffffff', outline: '#05060f' }); }
     // the prop shop
     neon(g, '닻과 의자', 1150, 52, '#ffb347', { scale: 1, align: 'c' }); drawText(g, '경기용 소품 상점', 1150, 72, { size: 11, align: 'c', color: T.trim });
@@ -333,6 +333,13 @@ const PAINTERS = {
     stairs(g, 56, T, false, '9층');
   },
 };
+// card suits for the arcade's wall (the pixel font has only the heart)
+function suit(g, k, x, y, col) {
+  if (k === 'heart') { ellipse(g, col, x - 4, y - 3, 4, 4); ellipse(g, col, x + 4, y - 3, 4, 4); poly(g, col, [[x - 8, y - 2], [x + 8, y - 2], [x, y + 8]]); }
+  else if (k === 'diamond') poly(g, col, [[x, y - 9], [x + 7, y], [x, y + 9], [x - 7, y]]);
+  else if (k === 'spade') { poly(g, col, [[x, y - 10], [x + 8, y], [x - 8, y]]); ellipse(g, col, x - 4, y + 1, 4, 4); ellipse(g, col, x + 4, y + 1, 4, 4); rect(g, col, x - 1, y + 2, 3, 7); rect(g, col, x - 4, y + 8, 9, 2); }
+  else { ellipse(g, col, x, y - 5, 4, 4); ellipse(g, col, x - 5, y + 1, 4, 4); ellipse(g, col, x + 5, y + 1, 4, 4); rect(g, col, x - 1, y, 3, 8); rect(g, col, x - 4, y + 7, 9, 2); }
+}
 // the captain's cabin (cutscenes only): charts, a lamp, a window on the night sea, a chair too big for anyone else
 function paintBridge(g, L) {
   const T = SHIP_THEME[10], W = L.w;
@@ -384,7 +391,7 @@ export function registerShip() {
     const F = FLOORS[n], T = SHIP_THEME[n], id = shipLoc(n);
     const doors = [n === 1 ? { x: 56, to: 'street', at: SHIP_GANGWAY - 20, label: '부두로 내리기', lock: 'shipOff' } : { x: 56, to: shipLoc(n - 1), at: FLOORS[n - 1].w - 90, label: `${n - 1}층 계단`, lock: 'shipDown' }];
     if (n < 10) doors.push({ x: F.w - 56, to: shipLoc(n + 1), at: 90, label: `${n + 1}층 계단`, lock: 'ship' + (n + 1) });
-    LOCATIONS[id] = { name: `리바이어던 ${F.name}`, w: F.w, music: n >= 8 ? 'boss' : 'ship', rim: T.light, light: n >= 7 ? -.04 : 0, ship: n, doors,
+    LOCATIONS[id] = { name: `리바이어던 ${n}층`, full: `리바이어던 ${F.name}`, w: F.w, music: n >= 8 ? 'boss' : 'ship', rim: T.light, light: n >= 7 ? -.04 : 0, ship: n, doors,
       objects: OBJ[n].concat([{ x: F.gate, w: F.gw, act: 'shipRing', label: n >= 3 ? `${F.name.split(' · ')[1]} — 경기장` : `${n}층 경기장` }]),
       paint: (g, L) => PAINTERS[n](g, L, T), live: shipLive(n) };
   }

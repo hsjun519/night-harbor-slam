@@ -28,7 +28,9 @@ import { J, JN, Joints } from '../anim/skeleton.js';
 import { drawPortrait } from '../render/head.js';
 
 import { MOVES } from '../data/moves.js';
+import { SYNERGY } from '../data/synergy.js';
 const MOVES_NAME = id => (MOVES[id] ? MOVES[id].name : id);
+const SYN_A = id => (SYNERGY[id] ? SYNERGY[id].a : null);
 const HOW = { interrupted: '경기 중단', exhibition: '시범 경기', downs: '다운', nocontest: '노 콘테스트 (난입)', ko: 'K.O.', pin: '핀폴', countout: '링아웃 카운트', ringout: '링아웃 탈락', decision: '판정', time: '시간 종료', 'double countout': '양자 링아웃', ladder: '가방 획득', escape: '철창 탈출', iron: '아이언맨 폴 판정', falls: '폴 판정' };
 export class MatchScene {
   constructor(game, cfg, onEnd) {
@@ -56,6 +58,19 @@ export class MatchScene {
     { const SP0 = this.m.special; this.ar.setScreen(this.titleText(), (SP0 && SP0.type ? SPECIAL[SP0.type].name : MODES[this.m.mode].name) + (SP0 && SP0.falls ? ' · 3판 2선승' : SP0 && SP0.iron ? ' · 아이언맨' : ''), '#ffd65a'); }
     if (cfg.ruleText) setTimeout(() => this.hud.toast('규칙: ' + cfg.ruleText, '#ffd65a'), 600);
     { const hm = this.m.human, bf = this.m.fighters.find(f => f.char.br && (!hm || f.team !== hm.team)); if (bf) { this.ar.setScreen('BLACK ROPE', `${bf.name} — ${bf.char.nick}`, '#b066d8', true); this.game.screen.flash(.7, .3, 1, .3); } }   // their entrance: the crew's name on the board, purple light
+  }
+  // a lesson in the gym ring: what to do, at the bottom where it hides nothing (the grab menu is up top); the first
+  // 시너지 lesson ticks its steps off one by one
+  drawLesson(u) {
+    const L = this.lesson, S = L.steps && L.tutor ? L.steps : null, h = S ? 58 : 32, y = 318 - h;
+    rect(u, 'rgba(5,6,15,.84)', 0, y, VIEW_W, h); rect(u, this.lessonDone ? '#6be38a' : '#ffd65a', 0, y, VIEW_W, 1);
+    drawText(u, `백 관장: ${L.name} — ${L.how}`, VIEW_W / 2, y + 3, { size: 11, align: 'c', color: this.lessonDone ? '#6be38a' : '#ffd65a' });
+    if (S) {   // the step to do now, big; the ones done ticked off beside it
+      const st = Math.min(S.length, this.lessonDone ? S.length : this.lessonStep || 0), marks = S.map((_, i) => (i < st ? '✓' : i === st ? '▶' : '·')).join(' ');
+      drawText(u, marks, 40, y + 20, { size: 11, color: '#6be38a' });
+      drawText(u, st >= S.length ? '세 단계를 모두 해냈다!' : `단계 ${st + 1}/${S.length}: ${S[st]}`, VIEW_W / 2 + 20, y + 20, { size: 11, align: 'c', color: '#ffffff', bold: true });
+    }
+    drawText(u, this.lessonDone ? '그거다! 몸이 기억했다.' : '더미에게 한 번 제대로 이어 보자 · Esc: 그만두기', VIEW_W / 2, y + h - 14, { size: 11, align: 'c', color: '#c9d4ff' });
   }
   // a line said in the ring, over somebody's head (who: a character id, or 'me')
   sayLine(who, text, life = 2.6) {
@@ -89,6 +104,7 @@ export class MatchScene {
     m.on('crit', e => { fx.word('크리티컬!', e.x, e.y - 24, '#ffd65a', 2); fx.spark(e.x, e.y, 1.6, '#ffd65a'); S.flash(1, .85, .3, .3); S.shake(.22); A.sfx('counter'); cheer(.7); });
     m.on('slamBonus', e => { fx.word('링 충격!', e.v.x, e.v.y - 60, '#ff9a3a', 1); });
     m.on('synergy', e => { const H = this.human, own = H && e.a === H; fx.word(e.kind === 'chain' ? '연계!' : '시너지!', e.v.x, e.v.y - 110, e.kind === 'chain' ? '#49d6ff' : '#ffd65a', 2); if (own && !SIGNATURES.some(g => g.name === e.name)) hud.push(e.name, { col: '#ffd65a', y: 120, life: 1.6, sub: e.kind === 'chain' ? '연계' : e.kind === 'special' ? '특수 시너지' : '시너지' }); if (this.lesson && own && e.id === this.lesson.id && !this.lessonDone) { this.lessonDone = this.m.time; A.sfx('good'); } });
+    m.on('moveStart', e => { if (this.lesson && this.lesson.tutor && e.a === this.human && SYN_A(this.lesson.id) === e.mv.id) this.lessonStep = Math.max(this.lessonStep || 0, 2); });
     m.on('moveStart', e => { const L = this.lesson; if (L && L.move && !this.lessonDone && e.a === this.human && (e.mv.id === L.move || (e.L && e.L.parts && e.L.parts.includes(L.move)))) { this.lessonDone = this.m.time; A.sfx('good'); } });
     m.on('beltRef', e => { if (e.f) fx.word('벨트를 심판에게', e.f.x, e.f.y - 112, '#ffd65a', 1); });
     m.on('beltTo', e => { if (e.f && e.title) { fx.word(e.changed ? '새 챔피언!' : '벨트를 지켰다!', e.f.x, e.f.y - 124, '#ffd65a', 2); cheer(1.2); } });
@@ -106,7 +122,7 @@ export class MatchScene {
     m.on('revFail', e => { if (isH(e.v)) fx.word('너무 일찍!', e.v.x, e.v.y - 100, '#9aa6d6', 1); });
     m.on('chairShrug', e => { fx.word('버텼다!', e.v.x, e.v.y - 100, '#ffd65a', 2); });
     m.on('down', e => { if (!e.quiet) { A.sfx('down'); cheer(.6); if (e.n >= 2 && isH(e.a) && !e.chair) hud.toast(`${e.f.name} 다운 ${e.n}회 — 다음 다운이 더 길다`, '#ffb347'); } });
-    m.on('grab', e => { A.sfx('grip'); });
+    m.on('grab', e => { A.sfx('grip'); if (this.lesson && this.lesson.tutor && e.a === this.human && !(this.lessonStep > 0)) this.lessonStep = 1; });
     m.on('escape', e => { fx.word('탈출!', e.v.x, e.v.y - 100, '#6be38a', 2); A.sfx('whoosh'); });
     m.on('switch', () => A.sfx('grip'));
     m.on('grabStrike', e => { fx.spark(e.v.x, e.v.y - 50, .6); A.sfx('kick1'); });
@@ -460,7 +476,7 @@ export class MatchScene {
     this.hud.draw(u, m, cam, { hide: m.phase === 'intro' && false });
     this.drawBubbles(u, cam);
     if (this.tut && !this.paused) this.tut.draw(u);
-    if (this.lesson && !this.paused) { const L = this.lesson; rect(u, 'rgba(5,6,15,.82)', 0, 92, VIEW_W, 34); drawText(u, `백 관장: ${L.name} — ${L.how}`, VIEW_W / 2, 96, { size: 11, align: 'c', color: this.lessonDone ? '#6be38a' : '#ffd65a' }); drawText(u, this.lessonDone ? '그거다! 몸이 기억했다.' : '더미에게 한 번 제대로 이어 보자 · Esc: 그만두기', VIEW_W / 2, 110, { size: 11, align: 'c', color: '#c9d4ff' }); }
+    if (this.lesson && !this.paused) this.drawLesson(u);
     if (this.talk) this.talk.draw(u);
     if (m.phase === 'intro') { drawText(u, `${this.game.input.label('confirm')} 건너뛰기`, 632, 346, { size: 11, align: 'r', color: UI.dim, outline: '#05060f' }); }
     if (this.online) {

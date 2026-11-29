@@ -102,8 +102,10 @@ export class TitleScene {
     drawText(u, 'NIGHT  HARBOR  SLAM', 320, 96 + bob, { align: 'c', color: '#49d6ff', bold: true, outline: '#05060f' });
     drawText(u, '항구 도시 프로레슬링 커리어', 320, 112 + bob, { size: 11, align: 'c', color: '#c9d4ff', outline: '#05060f' });
     const it = this.items();
-    panel(u, 236, 196, 168, it.length * 18 + 14, { alpha: .88, accent: '#ff5fa2' });
-    menuList(u, it, this.sel, 250, 204, { w: 140, lh: 18 });
+    // with a save there are nine lines: tighter rows, and the box moves up so the last one (조작법) is never cut off
+    const lh = it.length > 8 ? 16 : 18, ph = it.length * lh + 14, top = Math.min(196, 340 - ph);
+    panel(u, 236, top, 168, ph, { alpha: .88, accent: '#ff5fa2' });
+    menuList(u, it, this.sel, 250, top + 8, { w: 140, lh });
     drawText(u, '↑↓ 선택 · Enter 결정', 320, 348, { size: 11, align: 'c', color: UI.dim, outline: '#05060f' });
     drawText(u, 'v0.9 · 오리지널 게임', 634, 348, { size: 11, align: 'r', color: UI.faint });
   }

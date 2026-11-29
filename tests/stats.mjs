@@ -21,9 +21,13 @@ for (const k of ['save2', 'save2.chk']) Save.del(k);
   check(Math.abs(base.crit - B.critBase) < 1e-9, `the crit chance starts at ${B.critBase * 100}%`);
   d.lv.crit = 20; check(Math.abs(c.stats.crit - (B.critBase + 20 * STAT_GROWTH.crit[0])) < 1e-9, `and grows to ${((B.critBase + 20 * STAT_GROWTH.crit[0]) * 100).toFixed(1)}% at level 20`);
   // an old save
-  const old = Career.create(2, { name: '옛 선수', style: 'all', look }); old.d.lv = { hp: 2, stun: 1, atk: 3, grp: 2, spd: 6.5, jump: 4.2, rec: 0, down: 0, kbr: 0, fin: 0, brk: 1 }; old.d.points = 1; old.save();
+  const old = Career.create(2, { name: '옛 선수', style: 'all', look }); old.d.lv = { hp: 2, stun: 1, atk: 3, grp: 2, spd: 6.5, jump: 4.2, rec: 0, down: 0, kbr: 0, fin: 0, brk: 1 }; old.d.points = 1; old.save();   // (from before 민첩성 and 맷집)
   const k = Career.load(2);
   check(k.d.lv.agi === 6.5 && k.d.points === 1 + 4 && !k.d.lv.spd && !k.d.lv.jump && k.d.lv.crit === 0, 'an old save: 민첩성 takes the higher of speed and jump, the other comes back as points', JSON.stringify({ agi: k.d.lv.agi, pts: k.d.points }));
+  { const o2 = Career.create(2, { name: '옛 선수', style: 'all', look }); o2.d.lv = { hp: 0, stun: 0, atk: 0, grp: 0, agi: 0, crit: 0, rec: 0, down: 5.5, kbr: 3.2, fin: 0, brk: 0 }; o2.d.points = 0; o2.save(); const k2 = Career.load(2);
+    check(k2.d.lv.tough === 5.5 && k2.d.points === 3 && k2.d.lv.down == null && k2.d.lv.kbr == null, 'an old save: 맷집 takes the higher of 기절·다운 회복 and 넉백 저항, the other comes back as points', JSON.stringify({ t: k2.d.lv.tough, p: k2.d.points }));
+    const S0 = Career.create(2, { name: '새 선수', style: 'all', look }), s0 = S0.stats; S0.d.lv.tough = 10; const s1 = S0.stats;
+    check(s1.down > s0.down * 1.15 && s1.kbr > s0.kbr * 1.15 && STAT_GROWTH.tough && !STAT_GROWTH.down && !STAT_GROWTH.kbr, '맷집 raises getting up and knockback resistance together'); }
   const e = k.entrant('human');
   check(Number.isFinite(e.stats.spd) && Number.isFinite(e.stats.jump) && Number.isFinite(e.stats.crit) && Number.isFinite(e.stats.hp), 'and its fighter has every stat');
 }

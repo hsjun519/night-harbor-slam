@@ -43,9 +43,10 @@ import { OCEAN, FLOOR_PLAN, oceanState, waveOf, stateAtLeast, oceanDue, oceanSte
 import { FLOORS, SHIP_MATCH, matchStep, shipLoc, floorOfLoc, ESCAPE_X, SHIP_FREE, SHIP_DINER, SHIP_VIP, SHIP_PROPS, PROP_NAMES, tauntDue, tauntMark, shipFloorName } from './leviathan.js';
 import { SHIP_GANGWAY } from './shipView.js';
 import { LOOKS } from '../data/looks.js';
+import { hasThrow, isThrow } from '../combat/MatchManager.js';
 import { beggarState, beggarTalk, thanksSteps, lessonReady } from './beggar.js';
 import { Dialogue } from './Dialogue.js';
-import { SLOT_NAMES, saleOn, merchantOn, BUFF_NAMES, GANG, LEARNABLE, learnedText, OW } from './CareerManager.js';
+import { SLOT_NAMES, saleOn, merchantOn, BUFF_NAMES, GANG, LEARNABLE, learnedText, OW, SLOT_KEY, slotOpen } from './CareerManager.js';
 import * as Menus from './menus.js';
 import { Training } from './Training.js';
 import { Actor } from './Actor.js';
@@ -137,6 +138,7 @@ export class WorldScene {
     const due = !instant && !this.oceanBusy ? oceanDue(d, id) : null;
     if (due) { this.oceanBeat(due); return; }
     if (!instant && floorOfLoc(id) && this.onBoard(id)) return;
+    if (!instant && d.flags.synTutorDue && !d.flags.synTutor && (id === 'lobby' || id === 'gym' || id === 'street') && this.synTutorCome()) return;
     // the pier: the fund is full (A NEW WAVE), then 구만석 사장 brings the invitation to the world stage
     if ((id === 'street' || id === 'lobby') && !instant && !this.endBusy && !d.ending) {
       if (harborFull(d)) { this.endBusy = true; this.playCine(newWaveCine(this), { onEnd: () => { this.endBusy = false; } }); return; }
@@ -265,6 +267,7 @@ export class WorldScene {
   // Start a match: kind official|free|practice|event|title|spar|dojo
   startMatch(kind, offer) {
     const c = this.c, d = c.d;
+    if (offer && offer.mode === 'rumble' && !hasThrow(d.moves)) { this.say(this.rumbleGate(kind, offer)); return; }   // no throw, no rumble
     if (d.ow && d.ow.chain && !(kind === 'ship' && offer && offer.key === d.ow.chain.key)) chainReset(d);   // two in a row means two in a row
     const go = () => {
       const cfg = this.matchConfig(kind, offer);
@@ -318,8 +321,8 @@ export class WorldScene {
     if (kind === 'questSpar') return { mode: 'single', arena: 'basement', entrants: [me, foe(o.opp)], career: 1, title: '연습 상대', skipIntro: false, introTime: 2.4, music: 'gym' };
     if (kind === 'questTeach') return { mode: 'practice', arena: 'gym', entrants: [Object.assign(me, { fin: 100 }), { char: o.opp, ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { move: o.move, name: '기술 알려 주기', how: `${CHARACTERS[o.opp].name}에게 '${MOVES[o.move].name}'을(를) 걸어 주자 (잡고 그 칸의 키)` } };
     // a 시너지 lesson: the gym ring, the dummy, the moves lent to the slots for the hour
-    if (kind === 'synLesson') { const S = SYNERGY[o.syn], mv = JSON.parse(JSON.stringify(c.d.moves)); if (MOVES[S.a] && MOVES[S.a].pos !== 'dash' && !Object.values(mv.front).includes(S.a)) mv.front.n = S.a; if (S.seq && !Object.values(mv.front).includes('irishWhip')) mv.front.f = 'irishWhip'; if (S.seq) mv.catch = S.a; const L = Object.assign(me, { moves: mv, synergies: (c.d.syn || []).concat([o.syn]), fin: 100 }); if (MOVES[S.a] && MOVES[S.a].pos === 'dash') L.char = Object.assign({}, L.char, { dashSig: S.a }); return { mode: 'practice', arena: 'gym', entrants: [L, { char: 'dohyun', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { id: o.syn, name: S.name, how: S.how } }; }
-    if (kind === 'practice' || kind === 'spar') return { mode: 'practice', arena: 'gym', entrants: [me, { char: o && o.opp || 'dohyun', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym' };
+    if (kind === 'synLesson') { const S = SYNERGY[o.syn], mv = JSON.parse(JSON.stringify(c.d.moves)); if (MOVES[S.a] && MOVES[S.a].pos !== 'dash' && !Object.values(mv.front).includes(S.a)) mv.front.n = S.a; if (S.seq && !Object.values(mv.front).includes('irishWhip')) mv.front.f = 'irishWhip'; if (S.seq) mv.catch = S.a; const L = Object.assign(me, { moves: mv, synergies: (c.d.syn || []).concat([o.syn]), fin: 100 }); if (MOVES[S.a] && MOVES[S.a].pos === 'dash') L.char = Object.assign({}, L.char, { dashSig: S.a }); return { mode: 'practice', arena: 'gym', entrants: [L, { char: 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { id: o.syn, name: S.name, how: S.how, tutor: !!o.tutor, steps: synSteps(S, this.game.input) } }; }
+    if (kind === 'practice' || kind === 'spar') return { mode: 'practice', arena: 'gym', entrants: [me, { char: o && o.opp || 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym' };
     if (o && o.mitb) { const id = o.mitbFoe && CHARACTERS[o.mitbFoe] ? o.mitbFoe : this.c.mitbFoe(); return { entrances: c.entranceOpt(kind, o, this.game.settings), mode: 'single', special: 'ladder', arena: 'dome', entrants: [me, foe(id)], career: 1, title: '머니 인 더 뱅크', music: 'rumble', introTime: 3.6, dda: d.dda }; }
     if (o && o.mode === 'rumble') { const pool = ['taesan', 'haneul', 'neon', 'mandeok', 'dongsu', 'bokja', 'dueok', 'palcho', 'baeksang', 'bjorn', 'baekpa', 'dohyun'], r = new RNG(d.day * 31); return { mode: 'rumble', arena: 'hall', entrants: [me, ...r.shuffle(pool).slice(0, 9).map(foe)], career: 1, title: '만선 럼블' }; }
     if (o && o.mode === 'tag') return { mode: 'tag', arena: o.arena || 'pier', entrants: [me, { char: 'dohyun', ctrl: 'ai', difficulty: 'hard' }, foe('dueok'), foe('baeksang')], career: 1, title: '항구 태그 대전' };
@@ -339,7 +342,7 @@ export class WorldScene {
     if (res.quit && kind === 'practice') { this.toast('연습을 마쳤다.'); return; }
     if (kind === 'questSpar') { this.finishQuest('spar', res.won ? QUEST.sparWin : 0); c.spendSlot(1).forEach(m => this.toast(m, '#ffb347')); c.save(); return; }
     if (kind === 'questTeach') { if (res.lesson) this.finishQuest('teach'); else this.toast('아직 기술을 보여 주지 못했다.', '#c9d4ff'); c.save(); return; }
-    if (kind === 'synLesson') { const S = SYNERGY[offer.syn]; if (res.lesson) { c.learnSynergy(offer.syn); c.save(); this.game.audio.sfx('good'); this.toast(`시너지 습득: ${S.name}`, '#6be38a'); this.lesson = [{ who: 'trainer', text: `그거다. ${S.name}. 몸이 기억할 때까지 링에서 써 봐라.` }]; } else this.toast('수업을 끝내지 못했다. 다시 오면 수업료 없이 가르쳐 준다.', '#c9d4ff'); return; }
+    if (kind === 'synLesson') { const S = SYNERGY[offer.syn]; if (res.lesson) { c.learnSynergy(offer.syn); if (offer.tutor || c.d.flags.synTutorDue === offer.syn) { c.d.flags.synTutor = 1; c.d.flags.synTutorDue = null; } c.save(); this.game.audio.sfx('good'); this.toast(`시너지 습득: ${S.name}`, '#6be38a'); this.lesson = offer.tutor ? [{ who: 'trainer', text: `그거다! ${S.name}. 시너지는 그렇게 잇는 거다.` }, { who: 'trainer', text: '다른 조합은 사전(Tab → 시너지)에 다 나와 있다. 두 기술을 갖추면 노랗게 뜬다. 그땐 수업료 들고 와라. 하하!' }] : [{ who: 'trainer', text: `그거다. ${S.name}. 몸이 기억할 때까지 링에서 써 봐라.` }]; } else this.toast('수업을 끝내지 못했다. 다시 오면 수업료 없이 가르쳐 준다.', '#c9d4ff'); return; }
     const sum = c.applyResult(kind === 'spar' ? 'practice' : kind, res, { offer });
     // the official match cut short: the harbour, the ship, the dark hall, and three sailors in the ring
     if (res.result && res.result.interrupted) { c.save(); this.oceanBusy = true; const was = offer && CHARACTERS[offer.opp] ? offer.opp : null; this.playCine(invasionCine(this, () => { this.oceanBusy = false; this.startMatch('oceanSpecial', { opp: 'owchief', oppName: '선항 레슬링', kind: 'oceanSpecial', reward: OCEAN.special.money, fame: OCEAN.special.fame, difficulty: c.d.season >= 2 ? 'expert' : 'hard', was }); })); return; }
@@ -446,7 +449,7 @@ export class WorldScene {
     this.guide = this.findGuide();
     if (this.overlays.length) { this.overlays[this.overlays.length - 1].update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.dialog) { this.dialog.update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
-    if (this.c.d.synNews && this.c.d.synNews.length && !fading) { const k = this.c.d.synNews.shift(), S = SYNERGY[k]; if (S) this.toast(`시너지가 추가되었습니다: ${needMoves(S).map(synName).join(' + ')} → ${S.name} (${S.kind === 'syn' ? '백 관장' : '파식대 학원'})`, '#ffd65a'); }
+    if (this.c.d.synNews && this.c.d.synNews.length && !fading) { const k = this.c.d.synNews.shift(), S = SYNERGY[k], d1 = this.c.d; if (S && S.kind === 'syn' && !d1.flags.synTutor && !d1.flags.synTutorDue) { d1.flags.synTutorDue = k; this.c.save(); this.synTutorCome(); } if (S) this.toast(`시너지가 추가되었습니다: ${needMoves(S).map(synName).join(' + ')} → ${S.name} (${S.kind === 'syn' ? '백 관장' : '파식대 학원'})`, '#ffd65a'); }
     if (this.c.d.flags.seasonEnd && !fading) { this.c.d.flags.seasonEnd = false; this.open(new Menus.SeasonEndMenu(this)); return; }
     if (!fading && !this.escaping && this.loc === 'ship10' && oceanState(this.c.d) === 'ESCAPE_SEQUENCE' && p.x >= ESCAPE_X - 50) { this.escaping = true; this.playCine(escapeCine(this), { onEnd: () => { this.escaping = false; } }); return; }
     let mx = (inp.down('right') ? 1 : 0) - (inp.down('left') ? 1 : 0);
@@ -574,7 +577,7 @@ export class WorldScene {
     const o = pr.o;
     switch (o.act) {
       case 'train': this.startTraining(o.game); break;
-      case 'spar': this.say([{ who: 'trainer', text: '연습 링이다. 상대 행동, 체력을 바꿔 가며 기술을 시험해 봐. 기록도 부상도 남지 않아.' }, { choice: [{ label: '연습 경기 시작', act: () => this.startMatch('practice', { opp: 'dohyun' }) }, { label: '그만두기', go: [] }] }]); break;
+      case 'spar': this.say([{ who: 'trainer', text: '연습 링이다. 상대 행동, 체력을 바꿔 가며 기술을 시험해 봐. 기록도 부상도 남지 않아.' }, { choice: [{ label: '연습 경기 시작', act: () => this.startMatch('practice', { opp: 'dummy' }) }, { label: '그만두기', go: [] }] }]); break;
       case 'vending': A.sfx('ui'); this.open(new Menus.VendingMenu(this)); break;
       case 'schedule': this.say(this.scheduleLines()); break;
       case 'ranking': this.open(new Menus.RankMenu(this)); break;
@@ -661,12 +664,37 @@ export class WorldScene {
     const d = this.c.d, first = !d.synBook;
     if (first) { d.synBook = 1; this.c.save(); }
     this.say([
+      ...(d.flags.synTutorDue && !d.flags.synTutor && SYNERGY[d.flags.synTutorDue] ? [{ who: 'trainer', text: `아, 그리고 ${SYNERGY[d.flags.synTutorDue].name}. 첫 수업은 공짜라고 했지? 수업 목록에서 무료로 골라라.` }] : []),
       ...(first ? [{ who: 'trainer', text: '기술은 하나씩 따로 놀면 반쪽이다. 서로 다른 둘을 이으면 {y}시너지{/}, 같은 기술을 한 번 더 걸면 {y}연계{/}라고 한다.' }, { who: 'trainer', text: '이 {y}시너지 사전{/}을 줄 테니 봐 둬. 네가 가진 기술로 이을 수 있는 게 노랗게 뜬다. (Tab → 시너지)' }, { act: () => this.toast('시너지 사전을 받았다 (Tab → 시너지)', '#ffd65a') }] : []),
       { who: 'trainer', text: '두 기술을 다 가졌다고 저절로 이어지진 않아. 수업료를 내면 연습 링에서 더미로 몸에 붙여 주마. 연계와 특별한 건 부두의 {y}파식대 학원{/}에서 판다.' },
       { choice: [{ label: '시너지 수업 받기', act: () => this.open(new Menus.SynergyMenu(this, 'trainer')) }, { label: '시너지 사전 보기', act: () => this.openInfo(4) }, { label: '그만두기', go: [] }] },
     ]);
   }
-  synLesson(id) { const S = SYNERGY[id]; this.say([{ who: 'trainer', text: `좋아, ${S.name}. ${S.how}. 더미한테 한 번 제대로 이어 봐라.` }, { act: () => this.startMatch('synLesson', { syn: id, kind: 'synLesson' }) }]); }
+  synLesson(id, o = {}) { const S = SYNERGY[id]; this.say([{ who: 'trainer', text: `좋아, ${S.name}. ${S.how}. 더미한테 한 번 제대로 이어 봐라.` }, { act: () => this.startMatch('synLesson', { syn: id, kind: 'synLesson', tutor: !!o.tutor }) }]); }
+  // the first 시너지 you could use: 백 관장 walks over (or is already there in the gym), explains, and teaches it free
+  synTutorCome() {
+    const d = this.c.d, k = d.flags.synTutorDue;
+    if (!k || d.flags.synTutor || !SYNERGY[k] || this.synTutorBusy || !['lobby', 'gym', 'street'].includes(this.loc)) return false;
+    this.synTutorBusy = true;
+    let a = this.npcs.find(n => n.id === 'trainer');
+    if (!a) { const N = NPCS.trainer; a = new Actor(N.look, { x: Math.max(40, this.player.x - 240), face: 1, stance: 'hips', id: 'trainer' }); a.idx = this.npcs.length + 1; a.cine = true; this.npcs.push(a); }
+    this.approach(a, () => { this.synTutorBusy = false; this.say(this.synTutorSteps(k)); }, { range: 2000, speed: 130, near: 52 });
+    return true;
+  }
+  synTutorSteps(k) {
+    const c = this.c, d = c.d, S = SYNERGY[k], A = MOVES[S.a], Bm = MOVES[S.b];
+    return [
+      { who: 'trainer', text: `어이, 거기! 방금 네 기술 목록 봤다. ${A ? A.name : '앞 기술'}에 ${Bm ? Bm.name : '뒤 기술'}까지, 둘 다 몸에 붙었더군.` },
+      { who: 'trainer', text: '서로 다른 기술 둘을 끊지 않고 이으면 {y}시너지{/}라고 한다. 따로 쓸 때보다 훨씬 세게 들어가지. 관중도 좋아하고.' },
+      { who: 'trainer', text: `네 경우엔 이거다. {y}${S.name}{/} — ${S.how}.` },
+      { who: 'trainer', text: '두 기술을 다 가졌다고 저절로 이어지진 않아. 몸이 기억해야지. 첫 번째는 공짜로 가르쳐 주마. 다음부터는 수업료를 받는다!' },
+      { act: () => { if (!d.synBook) d.synBook = 1; d.synPaid = d.synPaid || {}; d.synPaid[k] = 1; c.save(); this.toast('시너지 사전을 받았다 (Tab → 시너지) · 첫 시너지 수업 무료', '#ffd65a'); } },
+      { prompt: '백 관장의 시너지 수업', choice: [
+        { label: '지금 배운다 (무료 · 훈련장 연습 링)', act: () => this.startMatch('synLesson', { syn: k, kind: 'synLesson', tutor: 1 }) },
+        { label: '나중에', go: [{ who: 'trainer', text: '그래. 훈련장에 오면 말해라. 첫 수업은 언제든 공짜다.' }] },
+      ] },
+    ];
+  }
   academyTalk() {
     const d = this.c.d;
     if (d.day < 3 && d.season === 1) { this.say([{ who: null, name: '파식대 학원', text: '"연계·시너지 전문 — 3일차부터 개강". 창문 너머로 칠판에 기술 이름들이 빼곡하다.' }]); return; }
@@ -764,6 +792,20 @@ export class WorldScene {
     ] }]);
   }
 
+  // 만선 럼블: you need a throw over the top rope in a grab slot to be let in (the base K or any other slot)
+  rumbleGate(kind, offer) {
+    const c = this.c, d = c.d, F = d.moves.front || {}, known = d.known.filter(isThrow), id = known[0];
+    const open = ['q', 'e', 'r', 'fk'].find(s => slotOpen(d, s) && !F[s]);
+    const go = s => { c.equipMove('front', s, id); c.save(); this.toast(`${MOVES[id].name} → ${SLOT_KEY[s]} 칸에 장착`, '#6be38a'); this.startMatch(kind, offer); };
+    const L = [{ who: 'staff', text: '잠깐만요! 로열럼블은 상대를 톱로프 너머로 던져야 끝나는 경기예요.' }, { who: 'staff', text: '상대를 던지는 기술(링아웃 던지기)을 잡기 칸(K)이나 추가 칸에 넣어야 참가할 수 있어요.' }];
+    if (!id) return L.concat([{ who: 'staff', text: '던지는 기술을 아직 모르시네요. 백 관장님께 먼저 배워 오세요.' }]);
+    const opts = [];
+    if (open) opts.push({ label: `빈 칸(${SLOT_KEY[open]})에 '${MOVES[id].name}' 넣고 참가`, act: () => go(open) });
+    opts.push({ label: `${SLOT_KEY.d} 칸(${MOVES[F.d] ? MOVES[F.d].name : '비어 있음'})을 '${MOVES[id].name}'로 바꾸고 참가`, act: () => go('d') });
+    opts.push({ label: '직접 장착하기 (Tab → 기술)', act: () => this.openInfo(2) });
+    opts.push({ label: '그만두기', go: [] });
+    return L.concat([{ prompt: '로열럼블 참가 조건', choice: opts }]);
+  }
   // ==================================================================== 선항 레슬링 — THE THREE WAVES
   oceanBeat(due) {
     const done = () => { this.oceanBusy = false; }, play = s => this.playCine(s, { onEnd: done });
@@ -979,6 +1021,7 @@ export class WorldScene {
       w.drawImage(this.farCache[key], Math.round(-cam * .4), 0);
     } else rect(w, '#05060f', 0, 0, VIEW_W, VIEW_H);
     drawWindows(w, L, cam, sl);
+    if (L.back) L.back(w, this.c, cam, this);   // behind the place's own picture (the LEVIATHAN behind the street)
     w.drawImage(L.bg, -cam, 0);
     if (L.live) L.live(w, this.c, cam, this);   // what changes with the career (posters, trophies, banners)
     drawWindows.after && drawWindows.after(w);
@@ -1084,6 +1127,14 @@ export class WorldScene {
 const SHIP_TALK = { haemu: haemuTalk, whiteivory: SWAEPA_TALK, baegan: BAEGAN_TALK, mukhae: MUKHAE_TALK, godong: GODONG_TALK };
 const SHIP_PRE = { simyeonEx: () => SIMYEON_EX_TALK(), simyeon: (d, step) => (step ? null : SIMYEON_TALK()), godong: d => godongTalk(d) };
 const BAEGAN_BREAK_OR = key => (key === 'baegan' ? BAEGAN_BREAK() : [{ who: key, text: '첫 경기는 네 것이다. 하지만 아직 끝나지 않았다.' }]);
+// the steps of a 시너지 lesson, for the first one 백 관장 walks you through: grab, the first move, then the follow-up
+function synSteps(S, inp) {
+  const K = inp ? inp.label('grab') : 'K', J = inp ? inp.label('atk') : 'J', A = MOVES[S.a], Bm = MOVES[S.b];
+  if (S.run === 'catch') return [`${K}로 더미를 잡는다`, `${A ? A.name : '아이리시 휩'}으로 로프에 보낸다`, `튕겨 돌아오는 더미 앞에서 ${K} → ${Bm ? Bm.name : ''}`];
+  const how = S.how || '', key = /직후 J/.test(how) ? J : K;
+  if (A && A.pos === 'dash') return [`같은 방향 두 번 + 꾹 눌러 돌진`, `돌진하다 ${K}: ${A.name}`, `기술이 끝나자마자 ${key} → ${Bm ? Bm.name : ''}`];
+  return [`${K}로 더미를 잡는다`, `${A ? A.name : '첫 기술'}을 건다 (${K})`, `기술이 끝나자마자 ${key} → ${Bm ? Bm.name : ''}`];
+}
 // a lighter version of somebody (해무's sailors, the special match's two deckhands)
 function scaled(id, k) { const S = CHARACTERS[id].stats; return { hp: S.hp * k, stun: S.stun * k, atk: S.atk * (.6 + .4 * k), grp: S.grp * (.6 + .4 * k) }; }
 // a prop that went into a match: worn down, kept, or broken

@@ -24,6 +24,7 @@ export class WrestlingMoveSystem {
   begin(a, v, parts, o = {}) {
     const m = this.m, mv = MOVES[parts[0]];
     if (!mv || !v.alive || v.link && v.link.kind === 'move') return false;
+    const dazed = v.st === 'DOWN' && v.stun <= 0 && !v.postMove && !v.chairDazed, dazeLeft = dazed ? Math.max(0, (v.downTime || 0) - (v.downClock || 0)) : 0;   // stunned (the gauge broken), and for how much longer
     if (v.link) m.grapple.breakLink(v.link, 'move');
     if (!a.fsm.is(o.state || 'WRESTLING_MOVE') && !a.set(o.state || 'WRESTLING_MOVE', { force: a.fsm.is('GRAB', 'IDLE', 'MOVE', 'FINISHER', 'COUNTER', 'DODGE', 'GUARD') })) return false;
     v.dropRag(); v.atk = null;
@@ -36,6 +37,7 @@ export class WrestlingMoveSystem {
       power: a.stats.grp * stale * (o.power || 1) * (o.fin ? 1 : Math.pow(B.moveChainScale, v.moveChain || 0)), stunAlive: v.stun > 0, released: false, x0: a.x, shift: 0, rev: { tried: false, done: false }, swept: new Set(), front: false, mirror: o.mirror, follow: !!o.follow,
     };
     L.crit = !o.noCrit && m.combat.rollCrit(a);   // one roll for the whole move
+    if (dazed && o.fin) { L.dazed = true; L.dazeLeft = dazeLeft; }
     L.whipCatch = !!o.whipCatch;
     a.link = v.link = L;
     m.links.push(L);
@@ -292,6 +294,7 @@ export class WrestlingMoveSystem {
       const broke = L.stunAlive && v.stun <= 0;
       v.downClock = 0;
       if (broke && !L.fin) { v.downs++; v.downTime = m.stun.downTime(v); v.grabImm = 0; v.postMove = false; }
+      else if (L.fin && L.dazed) { v.stun = 0; v.downTime = Math.max(B.dazeAfterFin, L.dazeLeft); v.grabImm = 0; v.postMove = false; v.moveChain = 0; v.downs++; }   // still stunned after the finisher
       else {
         // one down can carry a short chain of moves; after the last one the body is left alone until it stands
         v.postMove = true; v.moveChain = (v.moveChain || 0) + 1;

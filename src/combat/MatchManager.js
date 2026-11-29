@@ -18,6 +18,14 @@ import { PropSystem } from './Props.js';
 import { ComboSystem } from './ComboSystem.js';
 import { SpecialRules, specialRules } from './SpecialRules.js';
 import { MatchEvents } from './MatchEvents.js';
+import { MOVES } from '../data/moves.js';
+
+// a rumble or a battle royal is won by throwing people over the top rope: everybody in one must have a throw that does it
+// in a grab slot (the base K or any of the others). The computer's wrestlers get one; a career's player equips their own.
+export const isThrow = id => !!(MOVES[id] && (MOVES[id].tags || []).includes('ringout'));
+export const hasThrow = mv => !!(mv && mv.front && Object.values(mv.front).some(isThrow));
+const THROW_SLOTS = ['fk', 'q', 'e', 'r', 'd'];
+function giveThrow(f) { if (!f.moves || !f.moves.front || hasThrow(f.moves)) return; const F = f.moves.front, s = THROW_SLOTS.find(k => !F[k]) || 'd'; F[s] = 'ringOut'; }
 
 export const MODES = {
   single: { name: '싱글 매치', desc: '1대1. 상대의 체력을 0으로 만들면 KO 승리.', rules: { ko: true, pin: false, ringOut: 'count', time: 300 } },
@@ -65,6 +73,7 @@ export class MatchManager extends Emitter {
     const f = new Fighter(this, c, Object.assign({ idx: this.fighters.length, team: e.team != null ? e.team : i }, e, pos));
     if (f.ctrl === 'ai' || f.ctrl === 'dummy') f.ai = new AIController(f, e.difficulty || 'normal', this.rng);
     this.fighters.push(f);
+    if (this.rules.ringOut === 'elim' && this.arena.hasRing && !(f.ctrl === 'human' && this.cfg.career)) giveThrow(f);
     this.anim.solo(f, 0);
     if (e.reverseTide) f.reverseTide = true;   // the player learned 역류 from 역조
     if (e.downed) f.downedAtStart = true;

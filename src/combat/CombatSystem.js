@@ -223,7 +223,8 @@ export class CombatSystem {
     const real = Math.min(v.hp, hp);
     v.hp = Math.max(0, v.hp - hp); v.dmgTaken += real;
     if (a) { a.dmgDealt += real; v.lastHitBy = a; }
-    if (stun > 0) { v.stun -= stun; v.regenDelay = B.stunRegenDelay; }
+    if (stun > 0) v.stun -= stun;
+    if (stun > 0 || real > 0) v.regenDelay = Math.max(v.regenDelay || 0, B.stunRegenDelay);   // any damage stops the gauge from coming back for a while
     if (real > 0) this.addFin(v, real * B.finTaken);
     if (v.hp <= 0 && !o.noKO) this.m.onZeroHp(v, a);
   }

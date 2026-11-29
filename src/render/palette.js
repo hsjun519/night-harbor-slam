@@ -37,6 +37,7 @@ export const SKINS = {
   brown: ['#37193a', '#5f3039', '#8c5240', '#b5784f', '#dba56f'],
   dark: ['#24122f', '#422336', '#64393b', '#8a5947', '#b5825b'],
   ash: ['#2b2644', '#56506f', '#86819a', '#b3b0bd', '#dedbd8'],
+  burlap: ['#3a2a1a', '#6a4e30', '#9a7a52', '#c4a57a', '#e2caa0'],   // the practice dummy's canvas
 };
 const skinPacked = {};
 export function skinRamp(name) {
