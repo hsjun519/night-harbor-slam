@@ -13,6 +13,8 @@ import { MODES } from '../combat/MatchManager.js';
 import { ARENAS } from '../combat/arena.js';
 import { DIFFICULTY } from '../combat/AIController.js';
 import { FINISHERS } from '../data/moves.js';
+import { TitleArt, chapterOf, bakeLogo, drawLogo, FINAL_TAGLINE, PIER_Y, STAND_X } from './TitleArt.js';
+import { slotInfo, latestSlot } from '../world/CareerManager.js';
 
 const P = new Float32Array(16);
 // A wrestler standing in a stance, drawn outside any match (menus, title, town portraits).
@@ -32,31 +34,28 @@ export class Mannequin {
   }
 }
 
-function titleBackdrop() {
-  const [c, g] = canvas(VIEW_W, VIEW_H), r = new RNG(21);
-  bands(g, 0, 0, VIEW_W, 230, ['#070a1e', '#0c1230', '#111a42', '#18224f', '#22285c', '#2f2a62', '#43306a', '#5a356c']);
-  for (let i = 0; i < 120; i++) rect(g, r.next() < .3 ? '#ffffff' : '#9fb0ff', (r.next() * VIEW_W) | 0, (r.next() * 140) | 0, 1, 1);
-  ellipse(g, '#fff3cf', 520, 60, 16, 16); ellipse(g, '#ffe39a', 524, 57, 14, 14); ellipse(g, '#1c2456', 531, 52, 12, 12);
-  for (let x = 0; x < VIEW_W; x += 7 + (r.next() * 12 | 0)) { const h = 26 + r.next() * 70, w = 9 + (r.next() * 14 | 0); rect(g, '#121633', x, 210 - h, w, h + 20); for (let k = 0; k < h / 5; k++) if (r.next() < .45) rect(g, r.pick(['#ffd27a', '#ff8fc4', '#7fe0ff', '#ffd27a']), x + 2 + (r.next() * (w - 4) | 0), 210 - h + 3 + k * 5, 1, 2); }
-  // lighthouse on a cape
-  poly(g, '#0d1128', [[40, 230], [120, 196], [200, 230]]);
-  rect(g, '#e6e9f2', 108, 132, 14, 66); rect(g, '#c2333f', 108, 146, 14, 8); rect(g, '#c2333f', 108, 170, 14, 8); rect(g, '#2a2f4a', 104, 124, 22, 8); rect(g, '#ffe9a8', 110, 126, 10, 5);
-  // cranes and ships
-  for (const cx of [300, 410]) { rect(g, '#1d2148', cx, 110, 4, 100); rect(g, '#1d2148', cx - 50, 110, 86, 4); line(g, '#2a3066', cx - 40, 114, cx - 40, 160); rect(g, '#ff5f5f', cx - 51, 108, 2, 2); }
-  poly(g, '#161a3c', [[460, 214], [600, 214], [586, 230], [470, 230]]); rect(g, '#161a3c', 500, 196, 40, 18); rect(g, '#ffd27a', 506, 202, 3, 2); rect(g, '#ffd27a', 514, 202, 3, 2);
-  // sea
-  bands(g, 0, 230, VIEW_W, 130, ['#1a2152', '#161e4a', '#121a40', '#0f1638', '#0c1230', '#0a0e28']);
-  for (let i = 0; i < 90; i++) rect(g, r.pick(['#ff8fc4', '#7fe0ff', '#ffd27a', '#3a4688']), (r.next() * VIEW_W) | 0, 234 + (r.next() * 120 | 0), 3 + (r.next() * 9 | 0), 1);
-  // pier deck
-  rect(g, '#2a1e2c', 0, 300, VIEW_W, 60); for (let x = 0; x < VIEW_W; x += 16) rect(g, '#3a2a36', x, 300, 15, 60); rect(g, '#120c18', 0, 298, VIEW_W, 3);
-  return c;
+// letters spread out (the English line under the logo)
+function spaced(u, s, cx, y, col, gap = 4) {
+  const ws = [...s].map(ch => (ch === ' ' ? 6 : textWidth(ch, 11, 1, true))), total = ws.reduce((a, b) => a + b + gap, -gap);
+  let x = cx - total / 2;
+  [...s].forEach((ch, i) => { if (ch !== ' ') drawText(u, ch, x, y, { size: 11, color: col, bold: true, outline: '#05060f' }); x += ws[i] + gap; });
+}
+// two thin rules and a small wave between them
+function waveRule(u, cx, y, t, col) {
+  rect(u, col, cx - 132, y, 112, 1); rect(u, col, cx + 20, y, 112, 1);
+  for (let x = -14; x <= 14; x += 1) rect(u, col, cx + x, y + Math.round(Math.sin(x * .45 + t * 2.4) * 2), 1, 1);
 }
 
+// The title: the harbour at night and the one at the end of the pier facing the sea (TitleArt), the story's chapter of
+// the latest save on the horizon, the logo, a line of the story, the menu down the left.
 export class TitleScene {
   constructor(game, o = {}) {
-    this.game = game; this.t = 0; this.sel = 0; this.bg = titleBackdrop(); this.man = new Mannequin(); this.rain = []; const r = new RNG(5);
-    for (let i = 0; i < 80; i++) this.rain.push({ x: r.next() * VIEW_W, y: r.next() * VIEW_H, s: 180 + r.next() * 120 });
+    this.game = game; this.t = 0; this.sel = 0; this.man = new Mannequin();
     this.onCareer = o.onCareer; this.hasSave = o.hasSave; this.onNew = o.onNew; this.onSlots = o.onSlots;
+    this.info = this.hasSave ? slotInfo(latestSlot()) : null;
+    this.chapter = o.chapter || chapterOf(this.info);
+    this.art = new TitleArt(this.chapter); this.logo = bakeLogo();
+    this.look = (this.info && this.info.look) || CHARACTERS.rookie.look;
     game.audio.music('title');
     game.screen.resetFx();
   }
@@ -78,36 +77,50 @@ export class TitleScene {
     if (inp.pressed('up')) { this.sel = (this.sel + it.length - 1) % it.length; A.sfx('ui'); }
     if (inp.pressed('down')) { this.sel = (this.sel + 1) % it.length; A.sfx('ui'); }
     if (inp.menuPressed('confirm')) { A.init(); A.sfx('ok'); it[this.sel].act(); }
-    for (const d of this.rain) { d.y += d.s * dt; d.x -= d.s * .25 * dt; if (d.y > VIEW_H) { d.y = -6; d.x = Math.random() * (VIEW_W + 60); } }
+    this.art.update(dt);
   }
   draw(w, u) {
-    w.drawImage(this.bg, 0, 0);
-    // lighthouse beam
-    const a = this.t * .6, bx = 115, by = 128;
-    w.save(); w.globalCompositeOperation = 'lighter'; w.globalAlpha = .1 + .05 * Math.sin(this.t * 2);
-    const gr = w.createLinearGradient(bx, by, bx + Math.cos(a) * 640, by);
-    gr.addColorStop(0, '#fff6c8'); gr.addColorStop(1, 'rgba(0,0,0,0)'); w.fillStyle = gr;
-    w.beginPath(); w.moveTo(bx, by); w.lineTo(bx + Math.cos(a) * 700, by - 40 - Math.sin(a) * 30); w.lineTo(bx + Math.cos(a) * 700, by + 30 + Math.sin(a) * 30); w.closePath(); w.fill(); w.restore();
-    glow(w, bx + 4, by, 26, '#fff3c0', .7);
-    // two wrestlers on the pier
-    this.man.draw(w, CHARACTERS.rookie.look, 'std', 220, 302, 1, this.t, { env: { rim: '#ff5fa2' } });
-    this.man.draw(w, CHARACTERS.fogking.look, 'fog', 430, 302, -1, this.t, { env: { rim: '#49d6ff' }, cape: true });
-    // rain
-    w.fillStyle = 'rgba(170,200,255,.45)';
-    for (const d of this.rain) w.fillRect(Math.round(d.x), Math.round(d.y), 1, 4);
+    const t = this.t, C = this.art.C;
+    // the picture, the one at the end of the pier facing the sea, then the spray and the rain over them
+    this.art.drawBack(w);
+    this.man.draw(w, this.look, 'calm', STAND_X, PIER_Y, 1, t, { env: { rim: this.art.flash > .3 ? '#ffffff' : C.rim } });
+    this.art.drawFront(w);
+    const open = clamp(t / 1.4, 0, 1);   // out of the dark
+    if (open < 1) { w.globalAlpha = 1 - open; rect(w, '#000000', 0, 0, VIEW_W, VIEW_H); w.globalAlpha = 1; }
     u.clearRect(0, 0, VIEW_W, VIEW_H);
-    // logo
-    const bob = Math.round(Math.sin(this.t * 1.3) * 2);
-    neon(u, '밤항구 슬램', 320, 34 + bob, '#ff5fa2', { scale: 4, align: 'c' });
-    drawText(u, 'NIGHT  HARBOR  SLAM', 320, 96 + bob, { align: 'c', color: '#49d6ff', bold: true, outline: '#05060f' });
-    drawText(u, '항구 도시 프로레슬링 커리어', 320, 112 + bob, { size: 11, align: 'c', color: '#c9d4ff', outline: '#05060f' });
-    const it = this.items();
-    // with a save there are nine lines: tighter rows, and the box moves up so the last one (조작법) is never cut off
-    const lh = it.length > 8 ? 16 : 18, ph = it.length * lh + 14, top = Math.min(196, 340 - ph);
-    panel(u, 236, top, 168, ph, { alpha: .88, accent: '#ff5fa2' });
-    menuList(u, it, this.sel, 250, top + 8, { w: 140, lh });
-    drawText(u, '↑↓ 선택 · Enter 결정', 320, 348, { size: 11, align: 'c', color: UI.dim, outline: '#05060f' });
-    drawText(u, 'v0.9 · 오리지널 게임', 634, 348, { size: 11, align: 'r', color: UI.faint });
+    // the logo, a glint running across it every few seconds; the English name; a wave between two rules
+    const L = this.logo, bob = Math.round(Math.sin(t * 1.1) * 1.5), lx = Math.round(VIEW_W / 2 - L.W / 2), ly = 10 + bob, la = clamp((t - .3) / .9, 0, 1);
+    u.globalAlpha = la;
+    glow(u, VIEW_W / 2, ly + 36, 180, '#ff5fa2', .14);
+    drawLogo(u, L, lx, ly, ((t - 1.4) % 6.5) / 1.1);
+    spaced(u, 'NIGHT HARBOR SLAM', VIEW_W / 2, ly + L.H - 6, '#9fd6ff');
+    const ry = ly + L.H + 10;
+    waveRule(u, VIEW_W / 2, ry, t, 'rgba(159,214,255,.6)');
+    // the chapter of the story the latest save has reached, and a line of it (after an ending, the game's last question)
+    u.globalAlpha = clamp((t - .9) / .8, 0, 1);
+    drawText(u, `제${C.n}장 · ${C.name}`, VIEW_W / 2, ry + 8, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' });
+    const lines = this.info && this.info.seen ? [FINAL_TAGLINE] : C.lines, per = 7, k = (t % per) / per, line0 = lines[Math.floor(t / per) % lines.length];
+    u.globalAlpha *= clamp(Math.min(k / .12, (1 - k) / .12), 0, 1);
+    line0.forEach((s, i) => drawText(u, s, VIEW_W / 2, ry + 24 + i * 14, { size: 11, align: 'c', color: '#eef2ff', outline: '#05060f' }));
+    u.globalAlpha = 1;
+    // the menu down the left over a dark wash
+    const it = this.items(), lh = it.length > 8 ? 17 : 19, top = 336 - it.length * lh, ma = clamp((t - .7) / .6, 0, 1);
+    u.globalAlpha = ma;
+    const gr = u.createLinearGradient(0, 0, 270, 0); gr.addColorStop(0, 'rgba(5,6,15,.84)'); gr.addColorStop(.7, 'rgba(5,6,15,.6)'); gr.addColorStop(1, 'rgba(5,6,15,0)');
+    u.fillStyle = gr; u.fillRect(0, top - 14, 270, VIEW_H - top + 14);
+    it.forEach((m, i) => {
+      const y = top + i * lh, on = i === this.sel;
+      if (on) {
+        rect(u, '#ff5fa2', 16, y + 2, 3, 11); glow(u, 22, y + 7, 16, '#ff5fa2', .35);
+        const tw = textWidth(m.label, 14, 1, true);
+        for (let x = 0; x < tw; x += 2) rect(u, '#ff5fa2', 28 + x, y + 15 + Math.round(Math.sin(x * .35 - t * 6) * 1), 2, 1);
+      }
+      drawText(u, m.label, on ? 28 : 24, y, { color: on ? '#ffffff' : '#a9b4d8', bold: on, outline: '#05060f' });
+    });
+    drawText(u, '↑↓ 선택 · Enter 결정', 24, 344, { size: 11, color: UI.dim, outline: '#05060f' });
+    if (this.info) drawText(u, `최근 저장 · ${this.info.name} · 시즌 ${this.info.season} · ${this.info.day}일차`, 634, 330, { size: 11, align: 'r', color: '#c9d4ff', outline: '#05060f' });
+    drawText(u, 'v1.0 · 오리지널 게임', 634, 344, { size: 11, align: 'r', color: UI.faint, outline: '#05060f' });
+    u.globalAlpha = 1;
   }
 }
 

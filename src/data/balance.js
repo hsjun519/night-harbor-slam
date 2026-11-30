@@ -2,7 +2,7 @@
 export const BALANCE = {
   // movement
   gravity: 980, walk: 104, run: 196, runAfter: .85, doubleTap: .24, accel: 1250, decel: 1500, airAccel: 520, jump: 322, maxFall: 620,
-  ropeBoost: 1.1, ropeBoostTime: .75, ropeLean: .22,   // off the ropes: running speed x1.1 (2026-11-30, was 1.55)
+  ropeBoost: 1.55, ropeBoostTime: .75, ropeLean: .22,   // off the ropes: running speed x1.55 (2026-12-01: back from x1.1 at the user's word)
   moveRunHit: 1.08, moveDashHit: 1.15, moveRopeHit: 1.28,
   diveHp: .8, diveOutHp: 1.5, diveDownHp: 1.25, diveHpCap: 1.8,
   finWait: 9, finWaitReach: 14, finWaitDodge: 1.6,   // a readied finisher: how long it waits, how far past its reach it still catches the foe getting up, the computer's roll away (x its dodge)

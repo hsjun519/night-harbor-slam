@@ -12,7 +12,7 @@ let fails = 0;
 const check = (ok, what, extra = '') => { if (ok) console.log('ok  ', what); else { fails++; console.log('FAIL', what, extra); } };
 const mk = (a, b, o = {}) => { const m = new MatchManager(Object.assign({ mode: 'single', arena: 'hall', seed: 5, skipIntro: true, entrants: [{ char: a, ctrl: 'human' }, { char: b, ctrl: 'ai', difficulty: 'normal' }] }, o)); for (let i = 0; i < 20; i++) m.update(1 / 60); return m; };
 {
-  check(Math.abs(B.ropeBoost - 1.1) < 1e-9, 'off the ropes: running speed x1.1');
+  check(Math.abs(B.ropeBoost - 1.55) < 1e-9, 'off the ropes: running speed x1.55 (2026-12-01, back from x1.1)');
   const m = mk('rookie', 'dummy'), h = m.fighters[0], v = m.fighters[1]; v.ai.behavior = 'guard';
   v.x = h.x + 34; h.face = 1; v.face = -1; v.set('GUARD', { force: true }); v.stun = 1; for (let i = 0; i < 30; i++) m.update(1 / 60); v.stun = 1; v.regenDelay = 9;
   let broke = 0; m.on('guardBreak', () => broke++);

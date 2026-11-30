@@ -153,7 +153,7 @@ export function slotInfo(n) {
   const d = Save.get(saveKey(n)) || (n === 1 ? legacyNewest() : null);
   if (!d || typeof d !== 'object' || !d.name) return null;
   const rec = d.record || {};
-  return { name: d.name, look: d.look, season: d.season || 1, day: d.day || 1, level: d.level || 1, fame: d.fame || 0, w: rec.w || 0, l: rec.l || 0, champion: !!(d.flags && d.flags.champion), titles: (d.titles || []).length, over: !!d.retired || (d.injury || 0) >= 100, ending: d.ending ? d.ending.id : null, savedAt: d.savedAt || d.created || 0 };
+  return { name: d.name, look: d.look, season: d.season || 1, day: d.day || 1, level: d.level || 1, fame: d.fame || 0, w: rec.w || 0, l: rec.l || 0, champion: !!(d.flags && d.flags.champion), titles: (d.titles || []).length, over: !!d.retired || (d.injury || 0) >= 100, ending: d.ending ? d.ending.id : null, seen: !!(d.ending && d.ending.seen), ow: (d.ow && d.ow.state) || 'LOCKED', savedAt: d.savedAt || d.created || 0 };   // ow, seen: where the story is (the title screen's chapter)
 }
 // the slot played most recently (for 커리어 이어하기)
 export function latestSlot() { let best = 0, at = -1; for (let n = 1; n <= SLOTS; n++) { const I = slotInfo(n); if (I && I.savedAt > at) { at = I.savedAt; best = n; } } return best || 1; }
