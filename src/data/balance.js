@@ -55,6 +55,16 @@ export const BALANCE = {
   // the computer at the dial: on each pass of the needle over the arc it hits with caseAiHit + pick * caseAiPick (less as the
   // arc narrows), presses a beat late with err * caseAiErr, or lets it go by
   caseAiHit: .18, caseAiPick: .42, caseAiErr: .4,
+  // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
+  // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
+  // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a
+  // unyieldLead s glow, each burning unyieldLife s (biting the first unyieldBite s) over unyieldHalf px either side; a hit: hp, stun, thrown up
+  unyieldAt: 90, unyieldWakeFin: 30, unyieldCost: 10, unyieldCd: 4.5, unyieldNear: 96, unyieldFar: 330, unyieldRate: .9,
+  unyieldPillars: 8, unyieldFirst: 54, unyieldGap: 42, unyieldStep: .085, unyieldLead: .2, unyieldLife: .42, unyieldBite: .22, unyieldHalf: 18,
+  unyieldHp: 9, unyieldStun: 22, unyieldLift: 300,
+  // 흑린's barbed cage: thrown or knocked into the wall, whipped or run into it (hp, stun), the speed that counts as a
+  // knock into it, and what climbing it scratches off each second (share of health; it never knocks you out by itself)
+  barbThrownHp: 8, barbThrownStun: 16, barbRopeHp: 5, barbRopeStun: 12, barbKnockHp: 5, barbKnockStun: 10, barbSpeed: 120, barbClimb: .016,
   // the iron man's boss (고동): every ironRiseEvery s of the clock the tide rises once (up to ironRiseMax): health back, harder
   // blows, a sharper head; and when nobody has touched him for ironRegenAfter s he gets his breath back slowly (2026-11-30)
   ironRiseEvery: 60, ironRiseMax: 4, ironRiseHeal: .12, ironRiseK: 1.05, ironRegen: .0035, ironRegenAfter: 4,

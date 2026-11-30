@@ -3070,6 +3070,16 @@ const BALANCE = {
   // the computer at the dial: on each pass of the needle over the arc it hits with caseAiHit + pick * caseAiPick (less as the
   // arc narrows), presses a beat late with err * caseAiErr, or lets it go by
   caseAiHit: .18, caseAiPick: .42, caseAiErr: .4,
+  // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
+  // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
+  // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a
+  // unyieldLead s glow, each burning unyieldLife s (biting the first unyieldBite s) over unyieldHalf px either side; a hit: hp, stun, thrown up
+  unyieldAt: 90, unyieldWakeFin: 30, unyieldCost: 10, unyieldCd: 4.5, unyieldNear: 96, unyieldFar: 330, unyieldRate: .9,
+  unyieldPillars: 8, unyieldFirst: 54, unyieldGap: 42, unyieldStep: .085, unyieldLead: .2, unyieldLife: .42, unyieldBite: .22, unyieldHalf: 18,
+  unyieldHp: 9, unyieldStun: 22, unyieldLift: 300,
+  // 흑린's barbed cage: thrown or knocked into the wall, whipped or run into it (hp, stun), the speed that counts as a
+  // knock into it, and what climbing it scratches off each second (share of health; it never knocks you out by itself)
+  barbThrownHp: 8, barbThrownStun: 16, barbRopeHp: 5, barbRopeStun: 12, barbKnockHp: 5, barbKnockStun: 10, barbSpeed: 120, barbClimb: .016,
   // the iron man's boss (고동): every ironRiseEvery s of the clock the tide rises once (up to ironRiseMax): health back, harder
   // blows, a sharper head; and when nobody has touched him for ironRegenAfter s he gets his breath back slowly (2026-11-30)
   ironRiseEvery: 60, ironRiseMax: 4, ironRiseHeal: .12, ironRiseK: 1.05, ironRegen: .0035, ironRegenAfter: 4,
@@ -7772,6 +7782,92 @@ class AIController {
 
 return { AIController, DIFFICULTY };
 })();
+// ---- combat/Unyielding.js
+__m["combat/Unyielding.js"] = (function () {
+// 고동's 불굴 (UNYIELDING). With a minute and a half left in his iron man he wakes to it: standing off from his foe, he
+// spends 10 energy, brings both fists down on the deck, and pillars of fire burst up one after another toward them.
+// Each pillar glows on the mat a moment before it erupts; a jump or a roll (the dodge's invincibility) gets through it,
+// feet on the mat in its path are thrown up. Simulation only: SpecialRenderer draws the lines.
+const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
+const { startAttack } = __m["combat/CharacterController.js"];
+ATTACKS.unyieldSlam = { id: 'unyieldSlam', name: '불굴', startup: .5, active: .08, recover: .55, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: 'sp-16 hd-8 a176/20 b170/20 t12/12 u-16/12', hit: 'sp30 hd8 a70/4 b76/4 t36/30 u-30/18', sfx: 'slam' };
+
+// where pillar i stands and when it erupts (s after the fists land)
+const pillarX = (L, i) => L.x0 + L.dir * (B.unyieldFirst + i * B.unyieldGap);
+const pillarAt = i => B.unyieldLead + i * B.unyieldStep;
+
+class Unyielding {
+  constructor(m, iron) { this.m = m; this.iron = iron; this.lines = []; }
+  // the clock: at 1:30 left the boss wakes; then, apart from the foe, energy and the cooldown willing, the strike
+  update(dt) {
+    const m = this.m;
+    for (const f of m.fighters) {
+      if (!f.boss || f.charId !== 'godong' || !f.alive || f.eliminated) continue;
+      if (!f.unyield && m.phase === 'fight' && m.clock >= this.iron - B.unyieldAt) this.wake(f);
+      if (!f.unyield) continue;
+      if (f.unyieldCd > 0) f.unyieldCd -= dt;
+      const a = f.atk;
+      if (a && a.def.id === 'unyieldSlam' && !a.fired && a.t >= a.def.startup) { a.fired = true; this.fire(f); }
+      if (f.ai && m.phase === 'fight') this.think(f, dt);
+    }
+    for (const L of this.lines) this.tick(L, dt);
+    if (this.lines.some(L => L.done)) this.lines = this.lines.filter(L => !L.done);
+  }
+  wake(f) {
+    f.unyield = true; f.unyieldCd = 1.2;
+    f.fin = Math.min(B.finMax, f.fin + B.unyieldWakeFin);
+    this.m.emit('unyieldAwake', { f });
+  }
+  // the computer's choice: off from its foe (not too near, not across the ring), on the mat, free to act
+  think(f, dt) {
+    const t = f.nearestFoe(B.unyieldFar, o => o.side === f.side && o.alive && o.st !== 'KO');
+    if (!t || f.unyieldCd > 0 || f.fin < B.unyieldCost || !f.ground || f.side !== 'in' || !f.fsm.is('IDLE', 'MOVE')) return;
+    const d = Math.abs(t.x - f.x);
+    if (d < B.unyieldNear || !f.ai.rng.chance(dt * B.unyieldRate)) return;
+    this.use(f, Math.sign(t.x - f.x) || f.face);
+  }
+  // anybody may use it once they have it (the boss through think, a test through this)
+  use(f, dir = f.face) {
+    if (!f.unyield || f.fin < B.unyieldCost) return false;
+    f.face = dir; f.vx = 0;
+    if (!startAttack(f, ATTACKS.unyieldSlam)) return false;
+    f.fin -= B.unyieldCost; f.unyieldCd = B.unyieldCd;
+    this.m.emit('unyieldWind', { f });
+    return true;
+  }
+  fire(f) {
+    const m = this.m;
+    this.lines.push({ by: f, dir: f.face, x0: f.x, t: 0, hit: new Set(), done: false, side: f.side, popped: new Set() });
+    m.arena.slam(f.x + f.face * 20, 1.1);
+    m.hitstop(.06);
+    m.emit('unyieldSlam', { f, x: f.x + f.face * 24, y: m.arena.matY });
+  }
+  live(L, i) { const t = L.t - pillarAt(i); return t >= 0 && t < B.unyieldBite; }   // it bites as it bursts up; the rest is flame
+  tick(L, dt) {
+    const m = this.m, ar = m.arena;
+    L.t += dt;
+    for (let i = 0; i < B.unyieldPillars; i++) {
+      const x = pillarX(L, i);
+      if (x < ar.ropeL + 8 || x > ar.ropeR - 8) continue;   // the fire stays inside the ropes
+      if (L.t >= pillarAt(i) && !L.popped.has(i)) { L.popped.add(i); m.emit('unyieldPillar', { L, i, x, y: ar.matY }); }
+      if (!this.live(L, i)) continue;
+      for (const v of m.fighters) {
+        if (L.hit.has(v) || !v.alive || v.st === 'KO' || !L.by.isFoe(v) || v.side !== L.side || v.link) continue;
+        if (Math.abs(v.x - x) > B.unyieldHalf) continue;
+        if (!v.ground || v.inv > 0 || v.fsm.is('DODGE', 'JUMP', 'FALL', 'AIR_ATTACK')) continue;   // over it, or rolling through it
+        L.hit.add(v);
+        m.combat.damage(v, B.unyieldHp, B.unyieldStun, L.by, { src: 'fire' });
+        if (v.alive && v.st !== 'KO' && !v.link) m.combat.launch(v, L.dir * 70, -B.unyieldLift, L.dir * 2.5, L.by);
+        m.hitstop(.08);
+        m.emit('unyieldBurn', { a: L.by, v, x, y: v.y - 40 });
+      }
+    }
+    if (L.t > pillarAt(B.unyieldPillars - 1) + B.unyieldLife) L.done = true;
+  }
+}
+
+return { Unyielding, pillarX, pillarAt };
+})();
 // ---- combat/SpecialRules.js
 __m["combat/SpecialRules.js"] = (function () {
 // Special matches: the ladder match (a folding A-frame ladder and a case hanging over the ring), the steel cage (climb
@@ -7782,6 +7878,7 @@ __m["combat/SpecialRules.js"] = (function () {
 const { sgn, clamp } = __m["core/util.js"];
 const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
 const { STATES } = __m["combat/StateMachine.js"];
+const { Unyielding } = __m["combat/Unyielding.js"];
 const SPECIAL = {
   ladder: { name: '래더 매치', short: '래더', desc: '링 중앙의 접이식 사다리를 펼쳐 오르고, 꼭대기에서 타이밍을 맞춰 매달린 가방을 떼어 내면 승리.', rules: { ko: false, pin: false, ringOut: 'none', time: 480, ladder: true } },
   cage: { name: '스틸 케이지', short: '케이지', desc: '철창 안의 승부. KO·핀폴, 또는 철창 벽을 올라 꼭대기를 넘으면 승리.', rules: { ko: true, pin: true, ringOut: 'none', leave: false, ringOutThrow: false, time: 480, cage: true } },
@@ -7810,8 +7907,13 @@ class SpecialRules {
       this.ladder = { x: ar.mid, state: 'folded', k: 0, t: 0, by: null, dir: 1, foldCd: 0 };
       this.prize = { x: ar.mid, y: ar.matY - B.ladderPrizeY, hits: 0, need: B.ladderHits, sway: 0, taken: null, kind: cfg.prize || 'case', name: cfg.prize === 'key' ? '열쇠' : '가방' };
     }
-    if (this.type === 'cage') { ar.cageH = B.cageH; m.on('ropeBody', e => this.wallHit(e.f, 3, 8, 'cageHit')); }
+    if (this.type === 'cage') {
+      ar.cageH = B.cageH; this.barbed = !!cfg.barbed;   // 흑린's cage: barbed wire on the walls (B.barb*)
+      m.on('ropeBody', e => (this.barbed ? this.barb(e.f, B.barbThrownHp, B.barbThrownStun) : this.wallHit(e.f, 3, 8, 'cageHit')));
+      if (this.barbed) m.on('rope', e => this.barb(e.f, B.barbRopeHp, B.barbRopeStun));   // run or whipped into the wall
+    }
     if (this.type === 'cell') m.on('wall', e => this.wallHit(e.f, 4, 10, 'cellHit'));
+    if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron);   // 고동's 불굴 at 1:30 left
     if (this.boss) m.on('kickout', e => { if (this.boss.by.includes('kickout') && e.v.boss) this.bossUp(e.v, 'kickout'); });
   }
   get multi() { return this.falls > 0 || this.iron > 0; }
@@ -7819,7 +7921,9 @@ class SpecialRules {
   update(dt) {
     const m = this.m;
     for (const f of m.fighters) if (f.cageCd > 0) f.cageCd -= dt;
+    if (this.barbed) for (const f of m.fighters) if (f.alive && f.side === 'in' && f.touchRope && Math.abs(f.lastVx || 0) > B.barbSpeed && f.fsm.is('HITSTUN', 'STAGGER', 'MOVE', 'IDLE', 'ATTACK', 'GUARD')) this.barb(f, B.barbKnockHp, B.barbKnockStun);   // knocked or charging into it
     if (this.iron && m.phase === 'fight') this.ironTide(dt);
+    if (this.unyield) this.unyield.update(dt);
     const L = this.ladder;
     if (L) {
       this.prize.sway += dt;
@@ -7916,6 +8020,14 @@ class SpecialRules {
     this.m.emit('bossPhase', { f, phase: k, why, names: this.boss.names || null });
   }
   // ---- walls
+  // the barbs: one bite at a time (the same cooldown as any wall), sparks where it caught them
+  barb(f, hp, stun) {
+    if (!f || f.cageCd > 0 || !f.alive || f.st === 'KO') return;
+    f.cageCd = .7;
+    const ar = this.m.arena, x = f.x < ar.mid ? ar.ropeL + 6 : ar.ropeR - 6;
+    this.m.combat.damage(f, hp, stun, f.lastHitBy || null, { src: 'barb' });
+    this.m.emit('barbHit', { f, x, y: f.y - 54 });
+  }
   wallHit(f, hp, stun, ev) {
     if (!f || f.cageCd > 0 || !f.alive) return;
     f.cageCd = .7;
@@ -7993,6 +8105,7 @@ class SpecialRules {
     if (f.consume('atk')) this.climbAttack(f);
     else if (f.consume('grab')) this.climbGrab(f);
     if (f.climb !== c || !CLIMB.has(f.st)) return true;   // the attack sent them off (a dive)
+    if (this.barbed && c.kind === 'cage') { f.barbT = (f.barbT || 0) + dt; if (f.barbT >= .5) { f.barbT = 0; this.m.combat.damage(f, f.maxHp * B.barbClimb * .5, 0, null, { src: 'barb', noKO: true }); this.m.emit('barbScratch', { f }); } }   // the barbs scratch all the way
     const rate = c.kind === 'ladder' ? B.ladderClimb : B.cageClimb;
     if (c.over != null) {
       c.over += dt;
@@ -10513,6 +10626,7 @@ __m["render/SpecialRenderer.js"] = (function () {
 const { rect, line, glow } = __m["render/painter.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { J } = __m["anim/skeleton.js"];
+const { pillarX, pillarAt } = __m["combat/Unyielding.js"];
 const mk = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 const cache = new WeakMap();
 // chain link: two diagonal dot lattices
@@ -10523,8 +10637,13 @@ function mesh(g, x0, y0, x1, y1, col, step, clip) {
     for (let x = Math.floor(r[0]); x < r[1]; x++) { const a = ((x + y) % step + step) % step, b = ((x - y) % step + step) % step; if (a === 0 || b === 0) g.fillRect(x, y, 1, 1); }
   }
 }
-function bake(ar, kind) {
-  const key = kind, all = cache.get(ar) || {};
+// barbed wire along a rail: a twisted strand and a spiked knot every few pixels
+function barbs(g, x0, x1, y, col) {
+  for (let x = Math.floor(x0); x < x1; x += 2) { const k = Math.sin(x * .7) * 1.5; rect(g, col, x, y + k, 2, 1); }
+  for (let x = Math.floor(x0) + 3; x < x1; x += 9) { rect(g, '#06070e', x - 2, y - 3, 5, 5); line(g, col, x - 2, y - 3, x + 2, y + 2, 1); line(g, col, x + 2, y - 3, x - 2, y + 2, 1); rect(g, '#ff5b5b', x, y - 1, 1, 1); }
+}
+function bake(ar, kind, barbed) {
+  const key = kind + (barbed ? 'B' : ''), all = cache.get(ar) || {};
   if (all[key]) return all[key];
   const W = ar.x1 + 40, back = ar.matY - 22, front = ar.matY + 16, L = ar.ropeL, R = ar.ropeR;
   const bk = mk(W, 360), fr = mk(W, 360), gb = bk.getContext('2d'), gf = fr.getContext('2d');
@@ -10544,6 +10663,12 @@ function bake(ar, kind) {
     for (const y of [topF, Math.round((topF + front) / 2)]) { rect(gf, 'rgba(6,7,14,.8)', L - 12, y - 1, R - L + 24, 4); rect(gf, steel, L - 12, y, R - L + 24, 2); }
     for (const x of [L - 10, R + 10]) { rect(gf, '#06070e', x - 3, topF, 6, front - topF + 2); rect(gf, steel, x - 2, topF, 4, front - topF + 2); rect(gf, rail, x - 2, topF, 1, front - topF + 2); }
     line(gf, rail, L - 10, topF, L + 14, topB, 2); line(gf, rail, R + 10, topF, R - 14, topB, 2);
+    if (barbed) {   // 흑린's cage: barbed wire on every rail, rust in the mesh
+      const wire = '#b8b0a8';
+      barbs(gb, L + 12, R - 12, topB - 3, wire); barbs(gf, L - 12, R + 12, topF - 3, wire); barbs(gf, L - 12, R + 12, Math.round((topF + front) / 2) - 3, wire);
+      for (const [xb, xf] of [[L + 14, L - 10], [R - 14, R + 10]]) for (let k = .15; k < 1; k += .17) { const x = xb + (xf - xb) * k, y = topB + (front - topB) * k; rect(gb, '#06070e', x - 2, y - 2, 4, 4); rect(gb, wire, x - 1, y - 1, 2, 2); }
+      mesh(gb, L + 12, topB, R - 12, back - 1, 'rgba(150,80,60,.18)', 12);
+    }
   } else if (kind === 'cell') {
     const top = 44, x0 = ar.x0 + 6, x1 = ar.x1 - 6, wallBack = ar.matY - 70;
     mesh(gb, x0, top, x1, wallBack, 'rgba(160,60,60,.3)', 7);
@@ -10561,15 +10686,29 @@ function bake(ar, kind) {
 function drawSpecialBack(g, m, camX) {
   const S = m.special, ar = m.arena;
   if (!S || !S.type) return;
-  if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type).bk, -Math.round(camX), 0);
+  if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).bk, -Math.round(camX), 0);
   if (S.type === 'cell') { g.globalAlpha = .12; rect(g, '#3a0a14', 0, 0, 640, 360); g.globalAlpha = 1; }
   if (S.ladder) { drawCase(g, S, m, camX); drawLadder(g, S.ladder, ar, camX); }
+}
+// 고동's 불굴: a glow on the mat, then a column of fire, one after another along the line
+function drawFire(g, U, ar, camX) {
+  for (const L of U.lines) for (let i = 0; i < B.unyieldPillars; i++) {
+    const x = Math.round(pillarX(L, i) - camX), base = ar.matY, t = L.t - pillarAt(i);
+    if (pillarX(L, i) < ar.ropeL + 8 || pillarX(L, i) > ar.ropeR - 8) continue;
+    if (t < 0 && t > -B.unyieldLead - .05) { const k = 1 + t / (B.unyieldLead + .05); rect(g, '#ff8a2b', x - 10, base - 1, 20, 2); glow(g, x, base, 8 + k * 8, '#ff8a2b', .35 + k * .3); continue; }   // about to erupt
+    if (t < 0 || t > B.unyieldLife + .1) continue;
+    const k = Math.min(1, t / .08) * (t > B.unyieldLife ? Math.max(0, 1 - (t - B.unyieldLife) / .1) : 1), h = Math.round(118 * k), fl = Math.sin((L.t + i) * 40) * 2;
+    glow(g, x, base - h * .5, 26, '#ff5b1a', .5 * k);
+    rect(g, '#c2331a', x - 13, base - h, 26, h); rect(g, '#ff5b1a', x - 10 + fl, base - h + 6, 20, h - 6); rect(g, '#ffb347', x - 6 - fl, base - h + 14, 12, h - 14); rect(g, '#fff3b0', x - 2, base - h + 26, 4, Math.max(0, h - 26));
+    for (let j = 0; j < 4; j++) { const yy = base - h - 6 - ((L.t * 120 + j * 17 + i * 9) % 26); rect(g, j % 2 ? '#ffb347' : '#ff8a2b', x - 8 + ((j * 7 + i * 5) % 16), yy, 3, 3); }
+  }
 }
 // over the wrestlers
 function drawSpecialFront(g, m, camX) {
   const S = m.special, ar = m.arena;
+  if (S && S.unyield) drawFire(g, S.unyield, ar, camX);
   if (!S || !S.type) return;
-  if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type).fr, -Math.round(camX), 0);
+  if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).fr, -Math.round(camX), 0);
   // how far up the climbers are
   for (const f of m.fighters) {
     if ((f.st !== 'LADDER' && f.st !== 'CAGE_CLIMB') || !f.climb) continue;
@@ -13203,7 +13342,7 @@ const SHIP_MATCH = {
   f1: { floor: 1, opp: 'owsailor', title: '선항 1층 정규전', mode: 'single', rules: { ringOut: 'none' }, reward: 30000, fame: 3, lv: ['normal', 'hard'], props: 1, rule: 'KO 승리 · 링 밖 10카운트 없음 · 경기용 소품 허용' },
   f2: { floor: 2, opp: 'owmate', title: '2층 정식 선원전 — 핀폴 매치', mode: 'pin', rules: { ringOut: 'none' }, reward: 45000, fame: 4, lv: ['hard', 'hard'], props: 1, rule: '3카운트 핀폴로만 승리 (체력 0으로는 안 끝난다) · 링 밖 카운트 없음' },
   haemu: { floor: 3, opp: 'haemu', title: '갑판장 해무 — 안개 홀', mode: 'single', rules: { ringOut: 'none' }, reward: 120000, fame: 12, lv: ['hard', 'expert'], late: ['owsailor', 'owsailor'], watcher: 'mask', rule: '1대1로 시작 · 해무가 밀리면 선원 둘이 난입한다 · 링 밖 카운트 없음' },
-  heungnin: { floor: 4, opp: 'heungnin', title: '갑판장 흑린 — 철창 매치', special: 'cage', reward: 140000, fame: 12, lv: ['hard', 'expert'], props: 1, watcher: 'mask', rule: '철창 안 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
+  heungnin: { floor: 4, opp: 'heungnin', title: '갑판장 흑린 — 가시 철창 매치', special: 'cage', barbed: 1, reward: 140000, fame: 12, lv: ['hard', 'expert'], props: 1, watcher: 'mask', rule: '가시 철창 · 철창에 부딪히거나 내던져지면 추가 피해 · 오르는 동안 가시에 긁힌다 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
   jeokgap: { floor: 4, opp: 'jeokgap', title: '갑판장 적갑 — 정식 경기', mode: 'single', reward: 140000, fame: 12, lv: ['hard', 'expert'], watcher: 'mask', rule: '정식 1대1 · KO 승리 · 링 밖 10카운트 있음 · 소품 없음' },
   cheongchang: { floor: 5, opp: 'cheongchang', title: '상급 갑판장 청창', mode: 'single', rules: { ringOut: 'none' }, reward: 170000, fame: 14, lv: ['expert', 'expert'], aiBoost: .12, watcher: 'mask', rule: 'KO 승리 · 링 밖 카운트 없음 · 빠른 상대다' },
   whiteivory: { floor: 6, opp: 'whiteivory', title: '제6갑판장 쇄파', mode: 'single', rules: { ringOut: 'none' }, reward: 190000, fame: 15, lv: ['expert', 'expert'], watcher: 'mask', rule: 'KO 승리 · 링 밖 카운트 없음' },
@@ -14450,6 +14589,13 @@ class MatchScene {
     m.on('cageOut', e => { if (isH(e.f)) hud.toast('철창을 넘었다! 바깥 철창을 타고 바닥까지 내려가면 탈출 (S로 빨리)', '#ffd65a'); A.sfx('clang', { p: .6 }); fx.word('넘었다!', e.f.x, e.f.y - 100, '#ff8a2b', 2); cheer(1.2); });
     m.on('cagePullBack', e => { A.sfx('grip'); fx.word('다시 안으로!', e.v.x, e.v.y - 90, '#ff5fa2', 2); cheer(1.3); });
     m.on('cageEscape', e => { A.sfx('crowdBoom'); fx.word('탈출!', e.f.x, e.f.y - 100, '#ffd65a', 3); });
+    m.on('unyieldAwake', e => { A.sfx('horn'); A.sfx('charge'); S.flash(1, .55, .2, .4); S.shake(.6); hud.push(`${e.f.name} — 불굴 각성!`, { col: '#ff8a2b', sub: '남은 1분 30초 · 에너지 10으로 땅을 내려쳐 불기둥을 일으킨다 · 점프나 구르기로 피하라', y: 96, life: 2.6, scale: 2 }); this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.4; cheer(1.2); });
+    m.on('unyieldWind', e => { A.sfx('charge', { p: .7 }); fx.word('불굴!', e.f.x, e.f.y - 110, '#ff8a2b', 2); });
+    m.on('unyieldSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: .7 }); S.shake(.5); fx.dust(e.x, e.y, 1.6, '#ffb347'); });
+    m.on('unyieldPillar', e => { A.sfx('pyro', { p: .45 }); fx.spark(e.x, e.y - 30, .6, '#ffb347'); });
+    m.on('unyieldBurn', e => { A.sfx('punch3'); fx.spark(e.x, e.y, 1.5, '#ff5b1a'); fx.word('화염!', e.x, e.y - 30, '#ff8a2b', 1.6); });
+    m.on('barbHit', e => { A.sfx('clang', { p: .8 }); A.sfx('slash', { p: .6 }); S.shake(.32); fx.spark(e.x, e.y, 1.4, '#ff5b5b'); fx.spark(e.x, e.y, .8, '#e6e9f2'); fx.word('가시!', e.x, e.y - 18, '#ff8a8a', 1.6); cheer(.6); });   // 흑린's barbed cage
+    m.on('barbScratch', e => { if (Math.random() < .5) fx.spark(e.f.x, e.f.y - 60, .5, '#ff5b5b'); });
     m.on('cageHit', e => { A.sfx('clang'); S.shake(.3); fx.spark(e.f.x, e.f.y - 50, 1.2, '#c9d4ff'); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });
     m.on('upgrade', e => { A.sfx('charge'); fx.word(e.o.name, e.a.x, e.a.y - 118, e.o.cost ? '#ff8a2b' : '#ffd65a', 3); cheer(e.o.cost ? 1.2 : .7); if (e.o.cost) this.ar.setScreen(e.o.name.replace('!', ''), e.a.name, '#ff8a2b', true); });
@@ -19144,7 +19290,7 @@ class WorldScene {
       if (M.opp === 'godong') Object.assign(F, { look: LOOKS.godongMask, unmask: LOOKS.godong, name: '가면을 쓴 사내' });
       if (key === 'simyeon' && (o.step || 0) === 1) F.aiBoost = .2;
       const late = (M.late || []).map((id, i) => Object.assign(foe(id), { team: 1, late: 72 + i * 5, lateHp: .55, waitTurn: 3.6, difficulty: 'normal', stats: scaled(id, .6) }));
-      const cfg = { mode: M.mode || 'single', special: M.special || null, falls: M.falls || 0, iron: M.iron || 0, rules: Object.assign({}, M.rules || {}, M.downs ? { downs: M.downs } : {}), arena: 'ship' + n, entrants: [me, F, ...late], career: 1, boss: true, title: M.title, ruleText: M.rule, music: 'boss', introTime: 4.2, prize: M.prize || null,
+      const cfg = { mode: M.mode || 'single', special: M.special || null, barbed: M.barbed || 0, falls: M.falls || 0, iron: M.iron || 0, rules: Object.assign({}, M.rules || {}, M.downs ? { downs: M.downs } : {}), arena: 'ship' + n, entrants: [me, F, ...late], career: 1, boss: true, title: M.title, ruleText: M.rule, music: 'boss', introTime: 4.2, prize: M.prize || null,
         arenaOver: { watcher: M.watcher && !stateAtLeast(d, 'FLOOR_9_CLEARED') ? M.watcher : null, bossCage: n === 7 && bossMissing(d) ? 1 : 0 }, entrances: c.entranceOpt(kind, o, this.game.settings), talk: (SHIP_TALK[key] || (() => null))(), preTalk: (SHIP_PRE[key] || (() => null))(d, o.step || 0), events: [] };
       if (key === 'haemu') cfg.events.push({ kind: 'coachChair', when: 'foeLosing', below: .45, coachName: '선항 선원' });
       if (M.blackout) cfg.events.push({ kind: 'lightsOut', at: 34 }, { kind: 'lightsOut', at: 82 });

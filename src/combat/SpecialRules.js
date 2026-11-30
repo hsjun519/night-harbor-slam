@@ -6,6 +6,7 @@
 import { sgn, clamp } from '../core/util.js';
 import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { STATES } from './StateMachine.js';
+import { Unyielding } from './Unyielding.js';
 
 export const SPECIAL = {
   ladder: { name: '래더 매치', short: '래더', desc: '링 중앙의 접이식 사다리를 펼쳐 오르고, 꼭대기에서 타이밍을 맞춰 매달린 가방을 떼어 내면 승리.', rules: { ko: false, pin: false, ringOut: 'none', time: 480, ladder: true } },
@@ -35,8 +36,13 @@ export class SpecialRules {
       this.ladder = { x: ar.mid, state: 'folded', k: 0, t: 0, by: null, dir: 1, foldCd: 0 };
       this.prize = { x: ar.mid, y: ar.matY - B.ladderPrizeY, hits: 0, need: B.ladderHits, sway: 0, taken: null, kind: cfg.prize || 'case', name: cfg.prize === 'key' ? '열쇠' : '가방' };
     }
-    if (this.type === 'cage') { ar.cageH = B.cageH; m.on('ropeBody', e => this.wallHit(e.f, 3, 8, 'cageHit')); }
+    if (this.type === 'cage') {
+      ar.cageH = B.cageH; this.barbed = !!cfg.barbed;   // 흑린's cage: barbed wire on the walls (B.barb*)
+      m.on('ropeBody', e => (this.barbed ? this.barb(e.f, B.barbThrownHp, B.barbThrownStun) : this.wallHit(e.f, 3, 8, 'cageHit')));
+      if (this.barbed) m.on('rope', e => this.barb(e.f, B.barbRopeHp, B.barbRopeStun));   // run or whipped into the wall
+    }
     if (this.type === 'cell') m.on('wall', e => this.wallHit(e.f, 4, 10, 'cellHit'));
+    if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron);   // 고동's 불굴 at 1:30 left
     if (this.boss) m.on('kickout', e => { if (this.boss.by.includes('kickout') && e.v.boss) this.bossUp(e.v, 'kickout'); });
   }
   get multi() { return this.falls > 0 || this.iron > 0; }
@@ -44,7 +50,9 @@ export class SpecialRules {
   update(dt) {
     const m = this.m;
     for (const f of m.fighters) if (f.cageCd > 0) f.cageCd -= dt;
+    if (this.barbed) for (const f of m.fighters) if (f.alive && f.side === 'in' && f.touchRope && Math.abs(f.lastVx || 0) > B.barbSpeed && f.fsm.is('HITSTUN', 'STAGGER', 'MOVE', 'IDLE', 'ATTACK', 'GUARD')) this.barb(f, B.barbKnockHp, B.barbKnockStun);   // knocked or charging into it
     if (this.iron && m.phase === 'fight') this.ironTide(dt);
+    if (this.unyield) this.unyield.update(dt);
     const L = this.ladder;
     if (L) {
       this.prize.sway += dt;
@@ -141,6 +149,14 @@ export class SpecialRules {
     this.m.emit('bossPhase', { f, phase: k, why, names: this.boss.names || null });
   }
   // ---- walls
+  // the barbs: one bite at a time (the same cooldown as any wall), sparks where it caught them
+  barb(f, hp, stun) {
+    if (!f || f.cageCd > 0 || !f.alive || f.st === 'KO') return;
+    f.cageCd = .7;
+    const ar = this.m.arena, x = f.x < ar.mid ? ar.ropeL + 6 : ar.ropeR - 6;
+    this.m.combat.damage(f, hp, stun, f.lastHitBy || null, { src: 'barb' });
+    this.m.emit('barbHit', { f, x, y: f.y - 54 });
+  }
   wallHit(f, hp, stun, ev) {
     if (!f || f.cageCd > 0 || !f.alive) return;
     f.cageCd = .7;
@@ -218,6 +234,7 @@ export class SpecialRules {
     if (f.consume('atk')) this.climbAttack(f);
     else if (f.consume('grab')) this.climbGrab(f);
     if (f.climb !== c || !CLIMB.has(f.st)) return true;   // the attack sent them off (a dive)
+    if (this.barbed && c.kind === 'cage') { f.barbT = (f.barbT || 0) + dt; if (f.barbT >= .5) { f.barbT = 0; this.m.combat.damage(f, f.maxHp * B.barbClimb * .5, 0, null, { src: 'barb', noKO: true }); this.m.emit('barbScratch', { f }); } }   // the barbs scratch all the way
     const rate = c.kind === 'ladder' ? B.ladderClimb : B.cageClimb;
     if (c.over != null) {
       c.over += dt;

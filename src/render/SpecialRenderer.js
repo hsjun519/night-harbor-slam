@@ -3,6 +3,7 @@
 import { rect, line, glow } from './painter.js';
 import { BALANCE as B } from '../data/balance.js';
 import { J } from '../anim/skeleton.js';
+import { pillarX, pillarAt } from '../combat/Unyielding.js';
 
 const mk = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 const cache = new WeakMap();
@@ -14,8 +15,13 @@ function mesh(g, x0, y0, x1, y1, col, step, clip) {
     for (let x = Math.floor(r[0]); x < r[1]; x++) { const a = ((x + y) % step + step) % step, b = ((x - y) % step + step) % step; if (a === 0 || b === 0) g.fillRect(x, y, 1, 1); }
   }
 }
-function bake(ar, kind) {
-  const key = kind, all = cache.get(ar) || {};
+// barbed wire along a rail: a twisted strand and a spiked knot every few pixels
+function barbs(g, x0, x1, y, col) {
+  for (let x = Math.floor(x0); x < x1; x += 2) { const k = Math.sin(x * .7) * 1.5; rect(g, col, x, y + k, 2, 1); }
+  for (let x = Math.floor(x0) + 3; x < x1; x += 9) { rect(g, '#06070e', x - 2, y - 3, 5, 5); line(g, col, x - 2, y - 3, x + 2, y + 2, 1); line(g, col, x + 2, y - 3, x - 2, y + 2, 1); rect(g, '#ff5b5b', x, y - 1, 1, 1); }
+}
+function bake(ar, kind, barbed) {
+  const key = kind + (barbed ? 'B' : ''), all = cache.get(ar) || {};
   if (all[key]) return all[key];
   const W = ar.x1 + 40, back = ar.matY - 22, front = ar.matY + 16, L = ar.ropeL, R = ar.ropeR;
   const bk = mk(W, 360), fr = mk(W, 360), gb = bk.getContext('2d'), gf = fr.getContext('2d');
@@ -35,6 +41,12 @@ function bake(ar, kind) {
     for (const y of [topF, Math.round((topF + front) / 2)]) { rect(gf, 'rgba(6,7,14,.8)', L - 12, y - 1, R - L + 24, 4); rect(gf, steel, L - 12, y, R - L + 24, 2); }
     for (const x of [L - 10, R + 10]) { rect(gf, '#06070e', x - 3, topF, 6, front - topF + 2); rect(gf, steel, x - 2, topF, 4, front - topF + 2); rect(gf, rail, x - 2, topF, 1, front - topF + 2); }
     line(gf, rail, L - 10, topF, L + 14, topB, 2); line(gf, rail, R + 10, topF, R - 14, topB, 2);
+    if (barbed) {   // 흑린's cage: barbed wire on every rail, rust in the mesh
+      const wire = '#b8b0a8';
+      barbs(gb, L + 12, R - 12, topB - 3, wire); barbs(gf, L - 12, R + 12, topF - 3, wire); barbs(gf, L - 12, R + 12, Math.round((topF + front) / 2) - 3, wire);
+      for (const [xb, xf] of [[L + 14, L - 10], [R - 14, R + 10]]) for (let k = .15; k < 1; k += .17) { const x = xb + (xf - xb) * k, y = topB + (front - topB) * k; rect(gb, '#06070e', x - 2, y - 2, 4, 4); rect(gb, wire, x - 1, y - 1, 2, 2); }
+      mesh(gb, L + 12, topB, R - 12, back - 1, 'rgba(150,80,60,.18)', 12);
+    }
   } else if (kind === 'cell') {
     const top = 44, x0 = ar.x0 + 6, x1 = ar.x1 - 6, wallBack = ar.matY - 70;
     mesh(gb, x0, top, x1, wallBack, 'rgba(160,60,60,.3)', 7);
@@ -52,15 +64,29 @@ function bake(ar, kind) {
 export function drawSpecialBack(g, m, camX) {
   const S = m.special, ar = m.arena;
   if (!S || !S.type) return;
-  if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type).bk, -Math.round(camX), 0);
+  if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).bk, -Math.round(camX), 0);
   if (S.type === 'cell') { g.globalAlpha = .12; rect(g, '#3a0a14', 0, 0, 640, 360); g.globalAlpha = 1; }
   if (S.ladder) { drawCase(g, S, m, camX); drawLadder(g, S.ladder, ar, camX); }
+}
+// 고동's 불굴: a glow on the mat, then a column of fire, one after another along the line
+function drawFire(g, U, ar, camX) {
+  for (const L of U.lines) for (let i = 0; i < B.unyieldPillars; i++) {
+    const x = Math.round(pillarX(L, i) - camX), base = ar.matY, t = L.t - pillarAt(i);
+    if (pillarX(L, i) < ar.ropeL + 8 || pillarX(L, i) > ar.ropeR - 8) continue;
+    if (t < 0 && t > -B.unyieldLead - .05) { const k = 1 + t / (B.unyieldLead + .05); rect(g, '#ff8a2b', x - 10, base - 1, 20, 2); glow(g, x, base, 8 + k * 8, '#ff8a2b', .35 + k * .3); continue; }   // about to erupt
+    if (t < 0 || t > B.unyieldLife + .1) continue;
+    const k = Math.min(1, t / .08) * (t > B.unyieldLife ? Math.max(0, 1 - (t - B.unyieldLife) / .1) : 1), h = Math.round(118 * k), fl = Math.sin((L.t + i) * 40) * 2;
+    glow(g, x, base - h * .5, 26, '#ff5b1a', .5 * k);
+    rect(g, '#c2331a', x - 13, base - h, 26, h); rect(g, '#ff5b1a', x - 10 + fl, base - h + 6, 20, h - 6); rect(g, '#ffb347', x - 6 - fl, base - h + 14, 12, h - 14); rect(g, '#fff3b0', x - 2, base - h + 26, 4, Math.max(0, h - 26));
+    for (let j = 0; j < 4; j++) { const yy = base - h - 6 - ((L.t * 120 + j * 17 + i * 9) % 26); rect(g, j % 2 ? '#ffb347' : '#ff8a2b', x - 8 + ((j * 7 + i * 5) % 16), yy, 3, 3); }
+  }
 }
 // over the wrestlers
 export function drawSpecialFront(g, m, camX) {
   const S = m.special, ar = m.arena;
+  if (S && S.unyield) drawFire(g, S.unyield, ar, camX);
   if (!S || !S.type) return;
-  if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type).fr, -Math.round(camX), 0);
+  if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).fr, -Math.round(camX), 0);
   // how far up the climbers are
   for (const f of m.fighters) {
     if ((f.st !== 'LADDER' && f.st !== 'CAGE_CLIMB') || !f.climb) continue;

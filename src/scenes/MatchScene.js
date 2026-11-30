@@ -174,6 +174,13 @@ export class MatchScene {
     m.on('cageOut', e => { if (isH(e.f)) hud.toast('철창을 넘었다! 바깥 철창을 타고 바닥까지 내려가면 탈출 (S로 빨리)', '#ffd65a'); A.sfx('clang', { p: .6 }); fx.word('넘었다!', e.f.x, e.f.y - 100, '#ff8a2b', 2); cheer(1.2); });
     m.on('cagePullBack', e => { A.sfx('grip'); fx.word('다시 안으로!', e.v.x, e.v.y - 90, '#ff5fa2', 2); cheer(1.3); });
     m.on('cageEscape', e => { A.sfx('crowdBoom'); fx.word('탈출!', e.f.x, e.f.y - 100, '#ffd65a', 3); });
+    m.on('unyieldAwake', e => { A.sfx('horn'); A.sfx('charge'); S.flash(1, .55, .2, .4); S.shake(.6); hud.push(`${e.f.name} — 불굴 각성!`, { col: '#ff8a2b', sub: '남은 1분 30초 · 에너지 10으로 땅을 내려쳐 불기둥을 일으킨다 · 점프나 구르기로 피하라', y: 96, life: 2.6, scale: 2 }); this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.4; cheer(1.2); });
+    m.on('unyieldWind', e => { A.sfx('charge', { p: .7 }); fx.word('불굴!', e.f.x, e.f.y - 110, '#ff8a2b', 2); });
+    m.on('unyieldSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: .7 }); S.shake(.5); fx.dust(e.x, e.y, 1.6, '#ffb347'); });
+    m.on('unyieldPillar', e => { A.sfx('pyro', { p: .45 }); fx.spark(e.x, e.y - 30, .6, '#ffb347'); });
+    m.on('unyieldBurn', e => { A.sfx('punch3'); fx.spark(e.x, e.y, 1.5, '#ff5b1a'); fx.word('화염!', e.x, e.y - 30, '#ff8a2b', 1.6); });
+    m.on('barbHit', e => { A.sfx('clang', { p: .8 }); A.sfx('slash', { p: .6 }); S.shake(.32); fx.spark(e.x, e.y, 1.4, '#ff5b5b'); fx.spark(e.x, e.y, .8, '#e6e9f2'); fx.word('가시!', e.x, e.y - 18, '#ff8a8a', 1.6); cheer(.6); });   // 흑린's barbed cage
+    m.on('barbScratch', e => { if (Math.random() < .5) fx.spark(e.f.x, e.f.y - 60, .5, '#ff5b5b'); });
     m.on('cageHit', e => { A.sfx('clang'); S.shake(.3); fx.spark(e.f.x, e.f.y - 50, 1.2, '#c9d4ff'); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });
     m.on('upgrade', e => { A.sfx('charge'); fx.word(e.o.name, e.a.x, e.a.y - 118, e.o.cost ? '#ff8a2b' : '#ffd65a', 3); cheer(e.o.cost ? 1.2 : .7); if (e.o.cost) this.ar.setScreen(e.o.name.replace('!', ''), e.a.name, '#ff8a2b', true); });
