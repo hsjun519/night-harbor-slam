@@ -148,7 +148,7 @@ export class CombatSystem {
       v.stun -= v.maxStun * .5; v.regenDelay = B.stunRegenDelay; this.damage(v, 2, 0, a, { chip: true });
       m.hitstop(.12); m.emit('chairHit', { a, v, p: P, guarded: true, x: hx, y: hy });
       if (v.stun <= 0) { v.stun = v.maxStun * .25; this.stagger(v, B.guardBreakStagger, a); m.emit('guardBreak', { a, v }); } else { v.vx = dir * 160; m.anim.kick(v, 'guardHit', .25); }
-      if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else { m.props.release(P, -dir * 90, -180); P.x = hx; P.y = hy - 10; } }
+      if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else if (!P.keep) { m.props.release(P, -dir * 90, -180); P.x = hx; P.y = hy - 10; } }
       return 'block';
     }
     if (P && P.owned && v.st !== 'DOWN') P.uses--;
@@ -159,13 +159,14 @@ export class CombatSystem {
     this.addFin(a, 8); m.addHype(9); m.hitstop(d.stop);
     m.emit('hit', { a, v, d, x: hx, y: hy, dir, counterHit: false, hp, combo: 1 });
     m.emit('chairHit', { a, v, p: P, x: hx, y: hy });
-    if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else { m.props.release(P, -dir * 70, -200); P.x = hx; P.y = hy - 10; } }
+    if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else if (!P.keep) { m.props.release(P, -dir * 70, -200); P.x = hx; P.y = hy - 10; } }
     if (v.st === 'KO' || !v.alive) return 'ko';
     if (v.link && v.link.kind !== 'move') m.grapple.breakLink(v.link, 'hit');
     if (v.link && v.link.kind === 'move' && v.link.a === v && !v.link.committed) m.wrestle.cancel(v.link, 'hit');
     if (v.st === 'PIN') m.breakPin('hit');
     if (v.st === 'DOWN' || v.st === 'PINNED') { v.hitShake = .2; v.flash = .12; v.downClock = Math.max(0, (v.downClock || 0) - .4); m.anim.kickBody(v, dir); return 'hit'; }
     if (v.chairImm > 0) { v.hs = .45; v.hsKind = 'stand'; v.set('HITSTUN', { force: true, clip: 'hitHeavy' }); v.vx = dir * 140; m.emit('chairShrug', { v }); return 'hit'; }
+    if (K.push) { if (v.stun <= 0) { m.stun.breakStun(v, a, dir * 160 / v.stats.kbr, -100, dir); return 'hit'; } v.hs = .5; v.hsKind = 'stand'; v.set('HITSTUN', { force: true, clip: 'hitHeavy' }); v.vx = dir * B.trashPush / v.stats.kbr; m.emit('trashShove', { a, v }); return 'hit'; }   // a trash can: a shove and a dent in the gauge
     m.stun.chairDown(v, a, dir);
     return 'hit';
   }

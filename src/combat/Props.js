@@ -12,11 +12,19 @@ ATTACKS.chairPick = { id: 'chairPick', name: '의자 줍기', startup: .32, acti
 
 export const CHAIR = { uses: 3, pickR: 40, catchR: 52, throwV: 340, half: 24 };
 // what a prop does when it lands (multipliers on the chair shot): the prop shop on the LEVIATHAN sells the others
+ATTACKS.trashSwing = Object.assign({}, ATTACKS.chairShot, { id: 'trashSwing', name: '쓰레기통 내려치기', startup: .34, hp: 7, kb: 300, up: 60, sfx: 'clang' });
+ATTACKS.tableSwing = Object.assign({}, ATTACKS.chairShot, { id: 'tableSwing', name: '테이블 내려치기', startup: .4, hp: 9, reach: 60 });
+ATTACKS.ladderSwing = Object.assign({}, ATTACKS.chairShot, { id: 'ladderSwing', name: '사다리 휘두르기', startup: .44, hp: 9, reach: 70 });
 export const PROP_KINDS = {
   chair: { uses: 3, hp: 1, stun: 0, word: '깡!', name: '의자', shot: '체어샷' },
   goldChair: { uses: 4, hp: 1.15, stun: .08, word: '깡!', name: '황금 의자', shot: '골든 체어샷' },
   hammer: { uses: 5, hp: .55, stun: .35, word: '뿅!', name: '거대 뿅망치', shot: '뿅망치 내려치기' },
   wrench: { uses: 2, hp: 1.55, stun: .12, word: '쾅!', name: '대왕 스패너', shot: '스패너 내려치기' },
+  // the weapon war's stores: a trash can shoves and wears the stun gauge down (no knockdown); a table or a ladder can
+  // also be swung folded, but K puts it up (set)
+  trash: { uses: 4, hp: 1, stun: .24, word: '쿵!', name: '쓰레기통', shot: '쓰레기통 내려치기', swing: 'trashSwing', push: 1 },
+  table: { uses: 2, hp: 1, stun: .04, word: '쾅!', name: '테이블', shot: '테이블 내려치기', swing: 'tableSwing', set: 'table' },
+  ladder: { uses: 2, hp: 1, stun: .04, word: '쾅!', name: '사다리', shot: '사다리 휘두르기', swing: 'ladderSwing', set: 'ladder' },
 };
 export const propKind = p => PROP_KINDS[(p && p.kind) || 'chair'] || PROP_KINDS.chair;
 // States in which a wrestler keeps hold of a chair; any other state drops it.
@@ -46,7 +54,7 @@ export class PropSystem {
       if (p.state === 'held') {
         if (!p.holder || !p.holder.alive || p.holder.prop !== p) { this.release(p, 0, -60); continue; }
         // after a swing the chair leaves the hands: the third swing breaks it, otherwise it falls to the floor
-        if (p.swung) { const f = p.holder, a = f.atk; if (!(f.st === 'ATTACK' && a && a.def.chair && a.t < a.def.startup + a.def.active + .04)) { p.swung = false; if (p.uses <= 0) this.breakProp(p); else { this.release(p, f.face * 60, -140); m.emit('propDrop', { f, p, why: 'swing' }); } } }
+        if (p.swung) { const f = p.holder, a = f.atk; if (!(f.st === 'ATTACK' && a && a.def.chair && a.t < a.def.startup + a.def.active + .04)) { p.swung = false; if (p.uses <= 0) this.breakProp(p); else if (!p.keep) { this.release(p, f.face * 60, -140); m.emit('propDrop', { f, p, why: 'swing' }); } } }   // keep: the weapon war's, held on to
         continue;
       }
       if (p.state !== 'fly') continue;

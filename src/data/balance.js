@@ -55,6 +55,11 @@ export const BALANCE = {
   // the computer at the dial: on each pass of the needle over the arc it hits with caseAiHit + pick * caseAiPick (less as the
   // arc narrows), presses a beat late with err * caseAiErr, or lets it go by
   caseAiHit: .18, caseAiPick: .42, caseAiErr: .4,
+  // the weapon war: a store's box stands storeOff px out from the apron, used within storeR px; an unfolded table goes
+  // tableAhead px in front, tableHalf px either side of its middle; a slam onto it hits tableK times; rolling somebody
+  // back in: within rollInR px of them, them within rollInApron px of the apron, at least rollInDown s still to lie there
+  storeOff: 74, storeR: 34, tableAhead: 34, tableHalf: 30, tableK: 3, rollInR: 46, rollInApron: 80, rollInDown: .9, trashPush: 300,
+  warBackOff: 2.2,   // the computer holding a table or a ladder backs off this long (once per weapon) before swinging it instead
   // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
   // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
   // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a

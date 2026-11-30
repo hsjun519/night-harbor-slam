@@ -16,6 +16,7 @@ import { ATTACKS } from '../data/balance.js';
 import { J } from '../anim/skeleton.js';
 import { SPECIALS, COUNTERS } from '../data/combos.js';
 import { SPECIAL } from '../combat/SpecialRules.js';
+import { WEAPON_NAMES } from '../combat/WeaponWar.js';
 
 const SLOT_NAMES = { n: '', f: '→', b: '←', u: '↑', d: '↓' };
 export class HUD {
@@ -213,6 +214,7 @@ export class HUD {
     if (sv) P.push([[inp.label('grab')], '턴버클 백드롭'], [[inp.label('fin')], f.fin >= SPECIALS.superGerman ? `슈퍼 저먼 (에너지 ${SPECIALS.superGerman})` : `슈퍼 저먼: 에너지 ${SPECIALS.superGerman} 필요`], [[inp.label('atk')], '밀어 떨어뜨리기']);
     if (f.st === 'SEATED') P.push([[inp.label('atk')], '연타해서 내려오기']);
     const SP = m.special;
+    if (SP && SP.war) this.warPrompts(g, m, f, P, camX, inp);   // the weapon war: stores, tables, rolling somebody back in
     if (SP && SP.ladder) {
       const L = SP.ladder, c = f.climb, P0 = SP.prize;
       for (const o of m.fighters) {   // the other one's dial too: you can see when they are about to hit
@@ -221,7 +223,8 @@ export class HUD {
         if (M) this.caseMeter(g, o, M, P0, camX);
       }
       if (f.st === 'LADDER' && c) {
-        if (c.p >= 1) P.push([[inp.label('grab')], `타이밍! ${P0.name || '가방'} ${P0.hits}/${P0.need}`], [[inp.label('left') + '/' + inp.label('right')], '내려갈 쪽'], [[inp.label('atk')], '공격·다이빙']);
+        if (c.p >= 1 && !P0) P.push([[inp.label('atk')], '다이빙 (쓰러진 상대에게)'], [[inp.label('down')], '내려가기']);
+        else if (c.p >= 1) P.push([[inp.label('grab')], `타이밍! ${P0.name || '가방'} ${P0.hits}/${P0.need}`], [[inp.label('left') + '/' + inp.label('right')], '내려갈 쪽'], [[inp.label('atk')], '공격·다이빙']);
         else P.push([[inp.label('up')], '오르기'], [[inp.label('atk')], '주먹·발차기'], [[inp.label('grab')], '위 상대 다리 잡기']);
         if (c.meter) this.caseMeter(g, f, c.meter, P0, camX);
       } else if (f.st === 'CASE_HANG' && f.hang) { P.push([[inp.label('grab')], `매달린 채 타이밍! ${P0.hits}/${P0.need}`]); if (f.hang.meter) this.caseMeter(g, f, f.hang.meter, P0, camX); }
@@ -242,7 +245,7 @@ export class HUD {
     const swinger = !f.prop && f.nearestFoe(64, o => o.prop && o.side === f.side && o.st === 'ATTACK' && o.atk && o.atk.def.chair && o.atk.t < o.atk.def.startup + o.atk.def.active);
     if (swinger) P.push([[inp.label('grab')], '받아쳐서 뺏기!'], [[inp.label('dodge')], '타이밍 반격']);
     else if (PR.threat(f)) P.push([[inp.label('dodge')], '피하기'], [[inp.label('down')], '막기'], [[inp.label('grab')], '받기!']);
-    else if (f.prop) { const PK = propKind(f.prop); P.push([[inp.label('atk')], `${PK.shot} (남은 ${Math.max(0, f.prop.uses)}회)`], [[inp.label('grab')], g2 ? `${PK.name} 놓고 잡기` : `${PK.name} 던지기`]); }
+    else if (f.prop) { const PK = propKind(f.prop); P.push([[inp.label('atk')], `${PK.shot} (남은 ${Math.max(0, f.prop.uses)}회)`]); if (!PK.set || g2) P.push([[inp.label('grab')], g2 ? `${PK.name} 놓고 잡기` : `${PK.name} 던지기`]); }   // a table or a ladder: K puts it up (the weapon war's prompt)
     if (g2 && !f.prop) P.push([[inp.label('grab')], '잡기']);
     else if (!f.prop && PR.loose(f)) P.push([[inp.label('grab')], '의자 줍기']);
     else if (!f.prop && f.nearestFoe(52, o => o.prop && o.side === f.side)) P.push([[inp.label('grab')], '의자 뺏기']);
@@ -319,6 +322,21 @@ export class HUD {
   }
   // the round timing dial for the case, beside the climber and never off the screen: K while the needle is on the green
   // arc (red while you fumble); the pips under it count the hits the case has taken
+  // the weapon war's prompts: at a store the list (W/S to choose, E to take), a table or a ladder in the hands, somebody lying outside by the apron
+  warPrompts(g, m, f, P, camX, inp) {
+    const W = m.special.war, K = f.prop ? propKind(f.prop) : null;
+    const S = !f.prop && f.fsm.is('IDLE', 'MOVE', 'GUARD') ? W.storeAt(f) : null;
+    if (S) {
+      const kinds = W.kinds(S), sel = W.selected(f, S), x = Math.round(S.x - camX), lines = kinds.length ? kinds.length : 1, h = 12 + lines * 13, y = Math.round(f.y - 150 - h);
+      panel(g, x - 66, y, 132, h + 14, { alpha: .9 });
+      drawText(g, S.dir < 0 ? '왼쪽 보관칸' : '오른쪽 보관칸', x, y + 3, { size: 11, align: 'c', color: '#ffd65a' });
+      if (!kinds.length) drawText(g, '비었다', x, y + 17, { size: 11, align: 'c', color: UI.dim });
+      kinds.forEach((k, i) => drawText(g, `${k === sel ? '▶ ' : '  '}${WEAPON_NAMES[k]} ×${S.items[k]}`, x - 56, y + 17 + i * 13, { size: 11, color: k === sel ? '#ffffff' : UI.dim }));
+      if (kinds.length) P.push(...(kinds.length > 1 ? [[[inp.label('up') + '/' + inp.label('down')], '고르기']] : []), [[inp.label('interact')], `${WEAPON_NAMES[sel]} 꺼내기`]);
+    }
+    if (K && K.set && f.fsm.is('IDLE', 'MOVE')) { const near = m.grapple.grabTarget(f); P.push([near ? [inp.label('down'), inp.label('grab')] : [inp.label('grab')], K.set === 'table' ? '테이블 펼치기' : f.side === 'in' ? '사다리 세우기' : '사다리 세우기 (링 안에서)']); }
+    if (!f.prop && f.side === 'out' && f.fsm.is('IDLE', 'MOVE') && W.rollTarget(f)) P.push([[inp.label('grab')], '링 안으로 굴려 넣기']);
+  }
   caseMeter(g, f, M, P0, camX) {
     const s = f.climb && f.climb.side ? f.climb.side : 1, R = 15, TAU = Math.PI * 2;
     const cx = clamp(Math.round(f.x - camX) + s * 42, R + 8, 640 - R - 8), cy = clamp(Math.round(f.joints.y(J.head)) + 2, 64 + R, 292);

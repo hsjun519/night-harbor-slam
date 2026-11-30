@@ -999,7 +999,7 @@ export class WorldScene {
     const keys = FLOOR_PLAN[n].need.filter(k => !cleared(d, k)), key = who && keys.includes(who) ? who : keys[0];
     if (!key) {
       const F = SHIP_FREE[n];
-      if (F && waveOf(d)) this.say([{ who: null, name: FLOORS[n].name, text: '필수 경기는 끝났다. 링에서는 선원들이 돈을 걸고 기다린다.' }, { choice: F.map(f => ({ label: `자유 경기: ${CHARACTERS[f.opp].name} (${fmtMoney(f.reward)})`, act: () => this.startMatch('shipFree', Object.assign({ kind: 'shipFree', floor: n, oppName: CHARACTERS[f.opp].name, difficulty: f.lv }, f)) })).concat([{ label: '그만둔다', go: [] }]) }]);
+      if (F && waveOf(d)) this.say([{ who: null, name: FLOORS[n].name, text: '필수 경기는 끝났다. 링에서는 선원들이 돈을 걸고 기다린다.' }, { choice: F.map(f => ({ label: `자유 경기${f.label ? ' · ' + f.label : ''}: ${CHARACTERS[f.opp].name} (${fmtMoney(f.reward)})`, act: () => this.startMatch('shipFree', Object.assign({ kind: 'shipFree', floor: n, oppName: CHARACTERS[f.opp].name, difficulty: f.lv }, f)) })).concat([{ label: '그만둔다', go: [] }]) }]);
       else this.say([{ who: null, name: FLOORS[n].name, text: '이 층의 경기장은 조용하다. 필수 경기는 모두 끝냈다.' }]);
       return;
     }
@@ -1048,6 +1048,7 @@ export class WorldScene {
       const L = this.L, sx = clamp(Math.round(this.player.x - 450), 0, Math.max(0, L.w - 900));
       return { mode: 'street', arena: 'deck', arenaOver: { backdrop: { img: L.bg, sx }, name: L.name }, entrants: [Object.assign({}, me, { team: 0 }), Object.assign(foe(o.opp), { team: 1, difficulty: o.difficulty || lv })], career: 1, title: kind === 'shipTicket' ? '부두 위의 한 판 — 승선권을 걸고' : o.friendly ? `친선 경기 — ${L.name}` : `돌발 경기 — ${L.name}`, ruleText: 'KO 승리 · 서 있던 그 자리가 경기장이다', introTime: 2.6, music: 'rumble' };
     }
+    if (kind === 'shipFree' && o.special === 'weapons') return { mode: 'pin', special: 'weapons', arena: 'ship' + (o.floor || 1), entrants: [me, foe(o.opp)], career: 1, title: `선항 자유 경기 — 무기 소모전 · ${o.oppName}`, ruleText: '링 아래 무기를 둘이 함께 쓴다 · 테이블 위로 메치면 피해 3배 · 링 안 3카운트 핀폴만 승리', skipIntro: false, introTime: 2.6, music: 'boss' };
     if (kind === 'shipFree' || kind === 'shipJob') return { mode: o.mode || 'single', rules: { ringOut: 'none' }, arena: 'ship' + (o.floor || 1), entrants: [me, foe(o.opp)], career: 1, title: kind === 'shipJob' ? `선원장의 계약 — ${o.label || ''}` : `선항 자유 경기 — ${o.oppName}`, ruleText: o.mode === 'pin' ? '3카운트 핀폴로만 승리 · 링 밖 카운트 없음' : 'KO 승리 · 링 밖 카운트 없음', introTime: 3, music: 'ship' };
     return null;
   }

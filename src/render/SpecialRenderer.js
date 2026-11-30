@@ -1,6 +1,7 @@
 // Special-match structures: the steel cage round the ring, the cell round the whole floor, the ladder and the case
 // hanging over the ring. Mesh walls are baked once per arena; the ladder and the case are drawn every frame.
 import { rect, line, glow } from './painter.js';
+import { drawText } from './pixelfont.js';
 import { BALANCE as B } from '../data/balance.js';
 import { J } from '../anim/skeleton.js';
 import { pillarX, pillarAt } from '../combat/Unyielding.js';
@@ -60,9 +61,32 @@ function bake(ar, kind, barbed) {
   cache.set(ar, all);
   return all[key];
 }
+// the weapon war: a store under the ring (a crate with what is left in it) and the unfolded tables
+function storeIcon(g, kind, x, y) {
+  const O = '#05060f';
+  if (kind === 'chair') { rect(g, O, x - 5, y - 13, 11, 14); rect(g, '#b9c2dc', x - 4, y - 12, 9, 4); rect(g, '#b9c2dc', x - 4, y - 12, 2, 12); rect(g, '#b9c2dc', x + 3, y - 8, 2, 8); }
+  else if (kind === 'table') { rect(g, O, x - 9, y - 6, 19, 7); rect(g, '#9a6a3a', x - 8, y - 5, 17, 5); rect(g, '#c9925a', x - 8, y - 5, 17, 1); }
+  else if (kind === 'trash') { rect(g, O, x - 5, y - 13, 11, 14); rect(g, '#8a94a8', x - 4, y - 12, 9, 12); rect(g, '#c9d0dc', x - 5, y - 13, 11, 2); for (let k = -2; k <= 2; k += 2) rect(g, '#5e6884', x + k, y - 10, 1, 9); }
+  else if (kind === 'ladder') { rect(g, O, x - 5, y - 18, 11, 19); rect(g, '#c9d0dc', x - 4, y - 17, 2, 17); rect(g, '#c9d0dc', x + 3, y - 17, 2, 17); for (let k = 0; k < 4; k++) rect(g, '#c9d0dc', x - 2, y - 14 + k * 4, 5, 1); }
+}
+function drawStore(g, W, S, ar, camX) {
+  const x = Math.round(S.x - camX), y = ar.floorY;
+  rect(g, '#05060f', x - 25, y - 30, 50, 31); rect(g, '#4a2e1a', x - 24, y - 29, 48, 29); rect(g, '#6a4428', x - 24, y - 29, 48, 3); rect(g, '#2a1a0e', x - 24, y - 3, 48, 3);
+  for (const k of [-12, 12]) rect(g, '#2a1a0e', x + k, y - 26, 1, 23);
+  let ix = x - 18;
+  for (const k of ['chair', 'trash', 'table', 'ladder']) for (let n = 0; n < (S.items[k] || 0); n++) { storeIcon(g, k, ix + 6, y - 31); ix += k === 'table' ? 18 : 11; }
+  if (!W.count(S)) drawText(g, '빈 칸', x, y - 22, { size: 11, align: 'c', color: '#8a6a4a' });
+}
+function drawTable(g, T, camX) {
+  const x = Math.round(T.x - camX), y = Math.round(T.y), w = B.tableHalf, top = y - 24;
+  rect(g, '#05060f', x - w - 1, top - 1, w * 2 + 2, 7); rect(g, '#9a6a3a', x - w, top, w * 2, 5); rect(g, '#c9925a', x - w, top, w * 2, 1); rect(g, '#6a4428', x - w, top + 4, w * 2, 1);
+  for (const k of [-w + 4, w - 7]) { rect(g, '#05060f', x + k - 1, top + 5, 5, y - top - 5); rect(g, '#3a4258', x + k, top + 5, 3, y - top - 5); }
+  line(g, '#3a4258', x - w + 6, top + 6, x - 4, y - 2, 1); line(g, '#3a4258', x + w - 6, top + 6, x + 4, y - 2, 1);
+}
 // behind the wrestlers
 export function drawSpecialBack(g, m, camX) {
   const S = m.special, ar = m.arena;
+  if (S && S.war) { for (const st of S.war.stores) drawStore(g, S.war, st, ar, camX); for (const T of S.war.tables) drawTable(g, T, camX); }
   if (!S || !S.type) return;
   if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).bk, -Math.round(camX), 0);
   if (S.type === 'cell') { g.globalAlpha = .12; rect(g, '#3a0a14', 0, 0, 640, 360); g.globalAlpha = 1; }
@@ -125,6 +149,7 @@ function drawLadder(g, L, ar, camX) {
 }
 function drawCase(g, S, m, camX) {
   const P = S.prize;
+  if (!P) return;   // the weapon war's ladder has nothing hanging over it
   if (P.taken) {   // up in the winner's hands
     const f = P.taken, hx = (f.joints.x(J.hN) + f.joints.x(J.hF)) / 2 - camX, hy = Math.min(f.joints.y(J.hN), f.joints.y(J.hF));
     if (P.kind === 'key') keyAt(g, Math.round(hx), Math.round(hy) - 6); else caseAt(g, Math.round(hx), Math.round(hy) - 6);

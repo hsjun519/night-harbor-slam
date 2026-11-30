@@ -7,7 +7,7 @@ import { FINISHERS, MOVES } from '../data/moves.js';
 import { dimsFor, Joints } from '../anim/skeleton.js';
 import { Ragdoll } from '../anim/ragdoll.js';
 import { StateMachine, STATES } from './StateMachine.js';
-import { keepsProp } from './Props.js';
+import { keepsProp, propKind } from './Props.js';
 import { springboard } from './ComboSystem.js';
 
 // one hold from the front: K and four directions, plus Q/E/R/F + K. A move list from before keeps its rear moves on
@@ -23,7 +23,7 @@ export function frontSlots(mv) {
 export function ringOutSlot(front, allowed = () => true) {
   return GRAB_SLOTS.find(slot => allowed(slot) && MOVES[front?.[slot]]?.tags?.includes('ringout'));
 }
-export function newIntent() { return { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, slot: null }; }
+export function newIntent() { return { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, slot: null, use: false }; }
 const BUF_KEYS = ['jump', 'atk', 'grab', 'dodge', 'fin', 'downEdge'];
 
 export class Fighter {
@@ -127,6 +127,7 @@ export class Fighter {
     this.readIntent(dt);
     this.updateTarget();
     if (this.rag) { this.x = this.rag.cx; this.side = this.rag.side; }
+    if (this.match.special && this.match.special.pre(this, dt)) return;   // the weapon war's stores read W / S / E first
     if (this.match.combo && this.match.combo.pre(this, dt)) return;
     const fn = CONTROL[this.st];
     if (fn) fn(this, this.intent, dt);
@@ -162,7 +163,7 @@ function chooseAttack(f, I) {
   // a chair in the hands: every J is a chair shot (on a standing or a downed foe)
   if (f.prop) {
     if (dirHeld) f.face = sgn(I.mx); else { const n = f.nearestFoe(90, o => o.side === f.side); if (n && Math.abs(n.x - f.x) > 4) f.face = sgn(n.x - f.x); }
-    if (startAttack(f, ATTACKS.chairShot)) { f.vx = dirHeld ? f.face * 70 : f.vx * .3; if (f.prop) { if (!f.prop.owned) f.prop.uses--; f.prop.swung = true; } }   // every swing wears the chair: three and it is gone
+    if (startAttack(f, ATTACKS[propKind(f.prop).swing] || ATTACKS.chairShot)) { f.vx = dirHeld ? f.face * 70 : f.vx * .3; if (f.prop) { if (!f.prop.owned) f.prop.uses--; f.prop.swung = true; } }   // every swing wears the chair: three and it is gone
     return;
   }
   // a downed foe in reach and nobody standing closer: ground attack

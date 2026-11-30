@@ -72,6 +72,7 @@ export class AIController {
     if (m.rules.ringOut === 'elim' && f.side === 'in' && (!this.goal || this.goal.name !== 'knockOff') && this.planT > .05) {
       for (const o of m.fighters) { if (!f.isFoe(o) || o.eliminated) continue; const s = this.seen(o); if ((s.st === 'HANG' || s.st === 'APRON') && Math.abs(o.x - f.x) < 260) { this.planT = 0; break; } }
     }
+    if (m.special && m.special.war && m.special.war.aiInterrupt(this)) this.planT = 0;   // the weapon war: a table going up, go now
     if (this.planT <= 0 || !this.goal) this.plan();
     this.execute(dt);
   }
@@ -206,6 +207,7 @@ export class AIController {
         if (now > this.turnAt + 2.6 + this.rng.next()) this.turnAt = now + f.waitTurn * (.7 + this.rng.next() * .6);
       }
     }
+    if (m.special && m.special.war && m.special.war.aiChoose(this, t, add)) return;   // the weapon war: stores, tables, the ladder
     // chairs: swing the one in hand; otherwise fetch a loose one or take it off the foe
     if (f.prop && f.side === t.side) { if (!this.goal || this.goal.name !== 'chairSwing' || this.goal.data !== t) { this.goal = { name: 'chairSwing', data: t, t: 0 }; this.goalT = 0; } this.note = '체어샷'; return; }
     const loose = m.props.any && !f.prop ? m.props.loose(f, 260) : null;
@@ -225,7 +227,7 @@ export class AIController {
     }
     // special matches: the case over the ring, the cage wall. B.climbAiInterfere weighs stopping the other one against going up yourself
     const SP = m.special, KI = B.climbAiInterfere;
-    if (SP && SP.ladder && f.side === 'in') {
+    if (SP && SP.ladder && SP.prize && f.side === 'in') {
       const L = SP.ladder, cl = m.fighters.find(o => f.isFoe(o) && (o.st === 'LADDER' || o.st === 'CASE_HANG'));
       if (cl && cl.st === 'CASE_HANG') add('hitHanger', 10, cl);
       if (L.state === 'folded') add('setLadder', 3 + (tDown || t.st === 'STAGGER' ? 6 : 0) + (Math.abs(L.x - f.x) < 90 ? 2 : 0), null);
@@ -297,6 +299,7 @@ export class AIController {
     const f = this.f, g = this.goal, m = f.match, ar = m.arena, D = this.D;
     if (!g) return;
     g.t = (g.t || 0) + dt;
+    if (g.name.startsWith('war') && m.special && m.special.war) { m.special.war.aiExec(this, g, dt); return; }   // the weapon war's own goals
     if (g.name === 'chair') {
       const c = g.data;
       if (!c || c.gone || c.state !== 'floor' || f.prop) { this.planT = 0; this.goal = null; return; }
@@ -530,6 +533,7 @@ export class AIController {
       this.tap('grab'); this.carryPlan = null; return;
     }
     this.carryPlan = null;
+    if (m.special && m.special.war && m.special.war.aiHold(this, L)) return;   // an unfolded table near: drag them over it first
     if (!this.holdPlan) {
       const v = L.v, ar = m.arena;
       const choices = [];
@@ -586,7 +590,12 @@ export class AIController {
       if (below && this.rng.chance(.3 + D.aggr * .3)) { this.tap('atk'); this.wait = .5 + D.react; return; }
       const g = c.p < .7 ? m.fighters.find(o => f.isFoe(o) && o.alive && !o.climb && o.ground && Math.abs(o.x - f.x) < 36 && o.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK')) : null;
       if (g && this.rng.chance(.4)) { this.tap('atk'); this.wait = .6; return; }
-      if (c.kind === 'ladder' && c.p >= 1 && !foes.length && SP.prize.hits < SP.prize.need - 3) {   // somebody lying below: a big dive now and then
+      if (SP.war && c.kind === 'ladder') {   // the weapon war's ladder: up, then a dive at whoever lies below
+        const n = f.nearestFoe(320, o => !o.climb && (o.st === 'DOWN' || o.st === 'GET_UP' || o.st === 'STAGGER') && o.side === 'in' && Math.abs(o.x - f.x) > 24);
+        if (c.p >= .4 && n) { f.intent.mx = sgn(n.x - f.x); this.tap('atk'); this.wait = 1; return; }
+        if (!n) { f.intent.down = true; return; }   // nobody to dive at: back down
+      }
+      if (c.kind === 'ladder' && c.p >= 1 && !foes.length && SP.prize && SP.prize.hits < SP.prize.need - 3) {   // somebody lying below: a big dive now and then
         const n = f.nearestFoe(300, o => !o.climb && o.st === 'DOWN' && Math.abs(o.x - f.x) > 30);
         if (n && this.rng.chance(.12 * (.5 + (this.tr.air || .3)))) { f.intent.mx = sgn(n.x - f.x); this.tap('atk'); this.wait = 1; return; }
         this.wait = .5;

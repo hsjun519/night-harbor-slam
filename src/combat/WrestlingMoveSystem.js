@@ -255,9 +255,13 @@ export class WrestlingMoveSystem {
       if (L.crit && k === 'impact' && !L.critSaid) { L.critSaid = 1; m.emit('crit', { a, v, x: v.x, y: v.y - 40, move }); }
       const ck = L.crit ? B.critMul : 1, hp = move.hp * L.power * o.d * (1 + (a.mastery && a.mastery[key] || 0)) * (L.chairK || 1) * (1 + ring) * ck, st = move.stun * o.d * (L.chairK ? 1.3 : 1) * (L.crit ? B.critStun : 1) + (L.crit && k === 'impact' ? v.maxStun * B.critStunFlat * o.d : 0);
       if (L.usedTag !== tag) { L.usedTag = tag; a.moveUses[key] = (a.moveUses[key] || 0) + 1; }
-      const tide = !!(v.char && v.char.ow && B.tideMoves.includes(move.id)), tk = tide ? B.tideMoveHp : 1, tks = tide ? B.tideMoveStun : 1;   // 역조's moves on 선항 레슬링
+      const tide = !!(v.char && v.char.ow && B.tideMoves.includes(move.id)), tks = tide ? B.tideMoveStun : 1;   // 역조's moves on 선항 레슬링
+      // the weapon war: the body comes down on an unfolded table: this blow, exactly x3 health (the stun as it is), and the table is gone
+      let tk = tide ? B.tideMoveHp : 1;
+      const W = m.special && m.special.war, T = W && k === 'impact' && !L.tableHit ? W.tableUnder(v) : null;
+      if (T) { L.tableHit = true; tk *= B.tableK; W.breakTable(T, a, v); }
       if (tide && !L.tideSaid && (hp > 0 || st > 0)) { L.tideSaid = 1; m.emit('tideBite', { a, v, x: v.x, y: v.y - 50, move }); }
-      m.combat.damage(v, hp * L.momentum * tk, st * L.momentum * tks, a, { move, pierce: tide });
+      m.combat.damage(v, hp * L.momentum * tk, st * L.momentum * tks, a, { move, pierce: tide, impact: k === 'impact', table: !!T });
       if (L.hitPart !== L.part && (hp > 0 || st > 0)) {
         L.hitPart = L.part;
         m.emit('moveLand', { L, a, v, move });

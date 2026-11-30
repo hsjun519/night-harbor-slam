@@ -47,13 +47,30 @@ function toolSprite(kind) {
   SPR.set(kind, c);
   return c;
 }
+// the weapon war's weapons, upright in the hands (44x80 like the chair): a trash can, a folded table, a folded ladder
+function warSprite(kind, dent) {
+  const key = 'w' + kind + (dent | 0);
+  let c = SPR.get(key);
+  if (c) return c;
+  c = mk(44, 80);
+  const g = c.getContext('2d'), R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); }, O = '#05060f';
+  if (kind === 'trash') { R(6, 18, 32, 56, O); R(8, 20, 28, 52, dent >= 2 ? '#7a8498' : '#8a94a8'); R(8, 20, 4, 52, '#c9d0dc'); for (let x = 16; x < 34; x += 6) R(x, 24, 2, 44, '#5e6884'); R(4, 12, 36, 8, O); R(6, 13, 32, 6, '#c9d0dc'); R(16, 8, 12, 5, O); R(18, 9, 8, 3, '#8a94a8'); if (dent) { R(10, 40, 6, 3, O); R(26, 56, 5, 3, O); } }
+  else if (kind === 'table') { R(6, 0, 32, 80, O); R(8, 2, 28, 76, '#9a6a3a'); R(8, 2, 28, 2, '#c9925a'); R(8, 2, 2, 76, '#c9925a'); R(34, 2, 2, 76, '#6a4428'); for (let y = 14; y < 76; y += 16) R(10, y, 24, 1, '#7a5030'); R(12, 36, 20, 8, '#3a4258'); if (dent) { R(14, 20, 8, 2, O); R(24, 60, 6, 2, O); } }
+  else { R(6, 0, 8, 80, O); R(30, 0, 8, 80, O); R(8, 0, 4, 80, '#c9d0dc'); R(32, 0, 4, 80, '#c9d0dc'); R(8, 0, 1, 80, '#eef2ff'); for (let y = 6; y < 80; y += 12) { R(12, y, 20, 4, O); R(12, y + 1, 20, 2, '#9aa4bc'); } }
+  SPR.set(key, c);
+  return c;
+}
+const WAR = new Set(['trash', 'table', 'ladder']);
 const LYING = new Map();
 function lyingSprite(kind) {
   let c = LYING.get(kind);
   if (c) return c;
   c = mk(80, 14);
   const g = c.getContext('2d'), R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-  if (kind === 'hammer') { R(0, 0, 26, 14, '#05060f'); R(1, 1, 24, 12, '#e0403a'); R(1, 1, 24, 3, '#ff8a7a'); R(26, 4, 54, 6, '#05060f'); R(26, 5, 53, 4, '#ffd65a'); }
+  if (kind === 'trash') { R(10, 0, 56, 14, '#05060f'); R(12, 1, 52, 12, '#8a94a8'); R(12, 1, 52, 3, '#c9d0dc'); for (let x = 20; x < 62; x += 8) R(x, 4, 2, 8, '#5e6884'); R(62, 0, 6, 14, '#05060f'); R(63, 1, 4, 12, '#c9d0dc'); }
+  else if (kind === 'table') { R(0, 3, 80, 9, '#05060f'); R(1, 4, 78, 7, '#9a6a3a'); R(1, 4, 78, 1, '#c9925a'); R(1, 10, 78, 1, '#6a4428'); R(30, 6, 20, 3, '#3a4258'); }
+  else if (kind === 'ladder') { R(0, 2, 80, 4, '#05060f'); R(0, 8, 80, 4, '#05060f'); R(1, 3, 78, 2, '#c9d0dc'); R(1, 9, 78, 2, '#c9d0dc'); for (let x = 6; x < 80; x += 12) R(x, 4, 3, 6, '#9aa4bc'); }
+  else if (kind === 'hammer') { R(0, 0, 26, 14, '#05060f'); R(1, 1, 24, 12, '#e0403a'); R(1, 1, 24, 3, '#ff8a7a'); R(26, 4, 54, 6, '#05060f'); R(26, 5, 53, 4, '#ffd65a'); }
   else { R(0, 1, 20, 12, '#05060f'); R(1, 2, 18, 10, '#c9cfe0'); R(4, 5, 8, 4, '#1a1d28'); R(20, 4, 46, 6, '#05060f'); R(20, 5, 46, 4, '#b9c2dc'); R(64, 2, 16, 10, '#05060f'); R(65, 3, 14, 8, '#c9cfe0'); }
   LYING.set(kind, c);
   return c;
@@ -74,7 +91,7 @@ function foldedSprite() {
 export function drawChairAt(g, x, y, rot = 0, face = 1, dent = 0, kind = 'chair') {
   g.save(); g.translate(Math.round(x), Math.round(y)); g.rotate(rot); if (face < 0) g.scale(-1, 1);
   g.imageSmoothingEnabled = false;
-  g.drawImage(kind === 'hammer' || kind === 'wrench' ? toolSprite(kind) : chairSprite(dent | 0, kind === 'goldChair'), -22, -40);
+  g.drawImage(kind === 'hammer' || kind === 'wrench' ? toolSprite(kind) : WAR.has(kind) ? warSprite(kind, dent) : chairSprite(dent | 0, kind === 'goldChair'), -22, -40);
   g.restore();
 }
 export function drawProps(g, m, camX) {
@@ -86,7 +103,7 @@ export function drawProps(g, m, camX) {
       const gy = ar.ground(p.x, p.y + 10, p.side), k = Math.max(.25, 1 - (gy - p.y) / 160);
       g.globalAlpha = .35 * k; ellipse(g, '#04030a', Math.round(x), gy, Math.round(26 * k), 2); g.globalAlpha = 1;
     }
-    if (p.state === 'floor') { g.imageSmoothingEnabled = false; g.drawImage(p.kind === 'hammer' || p.kind === 'wrench' ? lyingSprite(p.kind) : foldedSprite(), Math.round(x - 40), Math.round(p.y)); if (p.kind === 'goldChair') { g.globalAlpha = .45; g.fillStyle = '#ffd65a'; g.fillRect(Math.round(x - 39), Math.round(p.y + 3), 78, 7); g.globalAlpha = 1; } continue; }
+    if (p.state === 'floor') { g.imageSmoothingEnabled = false; g.drawImage(p.kind === 'hammer' || p.kind === 'wrench' || WAR.has(p.kind) ? lyingSprite(p.kind) : foldedSprite(), Math.round(x - 40), Math.round(p.y)); if (p.kind === 'goldChair') { g.globalAlpha = .45; g.fillStyle = '#ffd65a'; g.fillRect(Math.round(x - 39), Math.round(p.y + 3), 78, 7); g.globalAlpha = 1; } continue; }
     drawChairAt(g, x, p.y, p.rot || 0, p.face || 1, p.dent, p.kind);
   }
 }

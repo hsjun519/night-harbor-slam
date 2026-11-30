@@ -38,7 +38,7 @@ export const SHIP_MATCH = {
   haemu: { floor: 3, opp: 'haemu', title: '갑판장 해무 — 안개 홀', mode: 'single', rules: { ringOut: 'none' }, reward: 120000, fame: 12, lv: ['hard', 'expert'], late: ['owsailor', 'owsailor'], watcher: 'mask', rule: '1대1로 시작 · 해무가 밀리면 선원 둘이 난입한다 · 링 밖 카운트 없음' },
   heungnin: { floor: 4, opp: 'heungnin', title: '갑판장 흑린 — 가시 철창 매치', special: 'cage', barbed: 1, reward: 140000, fame: 12, lv: ['hard', 'expert'], props: 1, watcher: 'mask', rule: '가시 철창 · 철창에 부딪히거나 내던져지면 추가 피해 · 오르는 동안 가시에 긁힌다 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
   jeokgap: { floor: 4, opp: 'jeokgap', title: '갑판장 적갑 — 정식 경기', mode: 'single', reward: 140000, fame: 12, lv: ['hard', 'expert'], watcher: 'mask', rule: '정식 1대1 · KO 승리 · 링 밖 10카운트 있음 · 소품 없음' },
-  cheongchang: { floor: 5, opp: 'cheongchang', title: '상급 갑판장 청창', mode: 'single', rules: { ringOut: 'none' }, reward: 170000, fame: 14, lv: ['expert', 'expert'], aiBoost: .12, watcher: 'mask', rule: 'KO 승리 · 링 밖 카운트 없음 · 빠른 상대다' },
+  cheongchang: { floor: 5, opp: 'cheongchang', title: '상급 갑판장 청창 — 무기 소모전', mode: 'pin', special: 'weapons', reward: 170000, fame: 14, lv: ['expert', 'expert'], aiBoost: .12, watcher: 'mask', rule: '링 아래 두 보관칸의 무기를 둘이 함께 쓴다 (왼쪽: 의자 2·테이블 1 / 오른쪽: 쓰레기통·사다리·테이블) · 테이블 위로 메치면 피해 3배 · 장외 카운트 없음 · 링 안 3카운트 핀폴만 승리' },
   whiteivory: { floor: 6, opp: 'whiteivory', title: '제6갑판장 쇄파', mode: 'single', rules: { ringOut: 'none' }, reward: 190000, fame: 15, lv: ['expert', 'expert'], watcher: 'mask', rule: 'KO 승리 · 링 밖 카운트 없음' },
   heugik: { floor: 6, opp: 'heugik', title: '최강 갑판장 흑익 — 3판 2선승', mode: 'single', falls: 2, reward: 220000, fame: 18, lv: ['expert', 'expert'], watcher: 'mask', rule: '먼저 두 번 이기는 쪽이 승리 (KO·핀폴)' },
   baegan: { floor: 7, opp: 'baegan', title: '제1항해사 백안', reward: 300000, fame: 25, lv: ['expert', 'expert'], watcher: 'mask', steps: [
@@ -57,7 +57,8 @@ export const SHIP_MATCH = {
 export function matchStep(key, step = 0) { const M = SHIP_MATCH[key]; if (!M) return null; const S = M.steps ? M.steps[clamp(step, 0, M.steps.length - 1)] : {}; return Object.assign({}, M, S, { steps: M.steps || null, step, key }); }
 // the free matches a ring gate keeps offering once its floor is done (a few won a day, for money)
 export const SHIP_FREE = {
-  1: [{ opp: 'owsailor', reward: 18000, fame: 1, lv: 'normal' }], 2: [{ opp: 'owmate', reward: 26000, fame: 1, lv: 'hard' }], 3: [{ opp: 'owchief', reward: 40000, fame: 2, lv: 'hard' }],
+  1: [{ opp: 'owsailor', reward: 18000, fame: 1, lv: 'normal' }], 2: [{ opp: 'owmate', reward: 26000, fame: 1, lv: 'hard' }, { opp: 'owsailor', reward: 30000, fame: 2, lv: 'normal', mode: 'pin', special: 'weapons', label: '무기 소모전' }], 3: [{ opp: 'owchief', reward: 40000, fame: 2, lv: 'hard' }],
+  5: [{ opp: 'owmate', reward: 60000, fame: 3, lv: 'hard', mode: 'pin', special: 'weapons', label: '무기 소모전' }],
 };
 // the chief's contracts on the 1st floor while the boss is missing: three matches on floors 1-3, by difficulty
 export const CHIEF_JOBS = [

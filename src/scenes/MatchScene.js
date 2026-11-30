@@ -10,6 +10,7 @@ import { UI } from '../render/palette.js';
 import { drawText, textWidth, wrapText } from '../render/pixelfont.js';
 import { drawProps, drawChairAt } from '../render/PropRenderer.js';
 import { propKind } from '../combat/Props.js';
+import { WEAPON_NAMES } from '../combat/WeaponWar.js';
 import { caseAt, drawSpecialBack, drawSpecialFront } from '../render/SpecialRenderer.js';
 import { SPECIAL } from '../combat/SpecialRules.js';
 import { Lockstep } from '../net/Lockstep.js';
@@ -179,6 +180,16 @@ export class MatchScene {
     m.on('unyieldSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: .7 }); S.shake(.5); fx.dust(e.x, e.y, 1.6, '#ffb347'); });
     m.on('unyieldPillar', e => { A.sfx('pyro', { p: .45 }); fx.spark(e.x, e.y - 30, .6, '#ffb347'); });
     m.on('unyieldBurn', e => { A.sfx('punch3'); fx.spark(e.x, e.y, 1.5, '#ff5b1a'); fx.word('화염!', e.x, e.y - 30, '#ff8a2b', 1.6); });
+    // the weapon war
+    m.on('storeSel', e => { if (isH(e.f)) A.sfx('ui'); });
+    m.on('weaponReach', e => { A.sfx('grip', { p: .6 }); });
+    m.on('weaponTake', e => { A.sfx('lift'); fx.word(`${WEAPON_NAMES[e.kind]}!`, e.f.x, e.f.y - 110, '#ffd65a', 1.6); if (isH(e.f)) hud.toast(`${WEAPON_NAMES[e.kind]}을(를) 꺼냈다 · 남은 ${e.left}개${e.kind === 'table' ? ` · [${K('grab')}] 펼치기` : e.kind === 'ladder' ? ` · 링 안에서 [${K('grab')}] 세우기` : ''}`, '#ffd65a'); cheer(.3); });
+    m.on('weaponDeny', e => { if (isH(e.f)) { A.sfx('deny'); hud.toast(e.why, '#ff8a8a'); } });
+    m.on('weaponSetStart', e => { A.sfx('lift', { p: .6 }); });
+    m.on('tableSet', e => { A.sfx('thud'); fx.dust(e.T.x, e.T.y, .7); fx.word('테이블 설치!', e.T.x, e.T.y - 50, '#c9925a', 1.6); cheer(.6); });
+    m.on('tableBreak', e => { A.sfx('crowdBoom'); A.sfx('slam'); S.shake(.8); S.flash(1, .8, .5, .25); fx.dust(e.x, e.y, 2.2, '#c9925a'); fx.spark(e.x, e.y - 14, 2, '#c9925a'); fx.word('테이블 박살!', e.x, e.y - 70, '#ffb347', 3); cheer(2); });
+    m.on('rollIn', e => { A.sfx('thud', { p: .7 }); fx.word('링 안으로!', e.v.x, e.v.y - 70, '#9fd6ff', 1.6); });
+    m.on('trashShove', e => { S.shake(.3); fx.spark(e.v.x, e.v.y - 50, 1, '#c9d0dc'); });
     m.on('barbHit', e => { A.sfx('clang', { p: .8 }); A.sfx('slash', { p: .6 }); S.shake(.32); fx.spark(e.x, e.y, 1.4, '#ff5b5b'); fx.spark(e.x, e.y, .8, '#e6e9f2'); fx.word('가시!', e.x, e.y - 18, '#ff8a8a', 1.6); cheer(.6); });   // 흑린's barbed cage
     m.on('barbScratch', e => { if (Math.random() < .5) fx.spark(e.f.x, e.f.y - 60, .5, '#ff5b5b'); });
     m.on('cageHit', e => { A.sfx('clang'); S.shake(.3); fx.spark(e.f.x, e.f.y - 50, 1.2, '#c9d4ff'); });

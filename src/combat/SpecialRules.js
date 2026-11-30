@@ -7,10 +7,12 @@ import { sgn, clamp } from '../core/util.js';
 import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { STATES } from './StateMachine.js';
 import { Unyielding } from './Unyielding.js';
+import { WeaponWar } from './WeaponWar.js';
 
 export const SPECIAL = {
   ladder: { name: '래더 매치', short: '래더', desc: '링 중앙의 접이식 사다리를 펼쳐 오르고, 꼭대기에서 타이밍을 맞춰 매달린 가방을 떼어 내면 승리.', rules: { ko: false, pin: false, ringOut: 'none', time: 480, ladder: true } },
   cage: { name: '스틸 케이지', short: '케이지', desc: '철창 안의 승부. KO·핀폴, 또는 철창 벽을 올라 꼭대기를 넘으면 승리.', rules: { ko: true, pin: true, ringOut: 'none', leave: false, ringOutThrow: false, time: 480, cage: true } },
+  weapons: { name: '무기 소모전', short: '무기전', desc: '링 아래 두 보관칸의 무기를 둘이 함께 쓴다. 장외 카운트 없음. 링 안 3카운트 핀폴만이 승리.', rules: { ko: false, pin: true, ringOut: 'none', time: 480, weapons: true } },
   cell: { name: '헬 인 어 셀', short: '셀', desc: '링 밖 바닥까지 덮은 거대한 철창. 장외 카운트가 없다. KO나 핀폴만이 끝.', rules: { ko: true, pin: true, ringOut: 'none', time: 480, cell: true } },
 };
 export function specialRules(cfg) {
@@ -41,6 +43,7 @@ export class SpecialRules {
       m.on('ropeBody', e => (this.barbed ? this.barb(e.f, B.barbThrownHp, B.barbThrownStun) : this.wallHit(e.f, 3, 8, 'cageHit')));
       if (this.barbed) m.on('rope', e => this.barb(e.f, B.barbRopeHp, B.barbRopeStun));   // run or whipped into the wall
     }
+    if (this.type === 'weapons') this.war = new WeaponWar(m);
     if (this.type === 'cell') m.on('wall', e => this.wallHit(e.f, 4, 10, 'cellHit'));
     if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron);   // 고동's 불굴 at 1:30 left
     if (this.boss) m.on('kickout', e => { if (this.boss.by.includes('kickout') && e.v.boss) this.bossUp(e.v, 'kickout'); });
@@ -53,9 +56,10 @@ export class SpecialRules {
     if (this.barbed) for (const f of m.fighters) if (f.alive && f.side === 'in' && f.touchRope && Math.abs(f.lastVx || 0) > B.barbSpeed && f.fsm.is('HITSTUN', 'STAGGER', 'MOVE', 'IDLE', 'ATTACK', 'GUARD')) this.barb(f, B.barbKnockHp, B.barbKnockStun);   // knocked or charging into it
     if (this.iron && m.phase === 'fight') this.ironTide(dt);
     if (this.unyield) this.unyield.update(dt);
+    if (this.war) this.war.update(dt);
     const L = this.ladder;
     if (L) {
-      this.prize.sway += dt;
+      if (this.prize) this.prize.sway += dt;
       if (L.foldCd > 0) L.foldCd -= dt;
       if (L.state === 'rising') {
         L.t += dt; L.k = Math.min(1, L.t / B.ladderSet);
@@ -163,6 +167,8 @@ export class SpecialRules {
     this.m.combat.damage(f, hp, stun, f.lastHitBy || null, { src: 'wall' });
     this.m.emit(ev, { f });
   }
+  // before a fighter's state reads its input (the weapon war's stores)
+  pre(f, dt) { return this.war ? this.war.pre(f, dt) : false; }
   // somebody is getting away with it: the one on the floor finds the strength to get up sooner
   rally(f) {
     if (!this.type) return 1;
@@ -247,7 +253,7 @@ export class SpecialRules {
       c.p = Math.min(1, c.p + dt / rate * (.85 + .15 * f.stats.spd));
       if (c.kind === 'cage' && c.p >= 1) { c.over = 0; m.emit('cageTop', { f }); }
     } else if (c.kind === 'cage') c.p = Math.max(0, c.p - dt * .03);
-    if (c.kind === 'ladder' && c.p >= 1) this.meterTick(f, dt);
+    if (c.kind === 'ladder' && c.p >= 1 && this.prize) this.meterTick(f, dt);
     this.place(f);
     return true;
   }
@@ -274,7 +280,7 @@ export class SpecialRules {
     const outside = c.kind === 'cage' && c.p >= B.cageGrabFrom && this.climbers(f, 'cage').find(o => f.isFoe(o) && o.climb.out && o.climb.down <= B.cageGrabDown);   // only near the top: high up inside, the hand still on the rim
     if (outside && !c.out) { f.climbAnim = .35; const o = outside.climb; o.out = false; o.down = 0; o.over = null; o.p = B.cagePullBackP; o.rock = .7; m.combat.damage(outside, 4, 14, f, { src: 'climb' }); m.hitstop(.08); m.emit('cagePullBack', { a: f, v: outside }); return; }   // dragged back over the top by the hand
     if (above && !above.climb.out) { f.climbAnim = .35; this.knockOff(above, f, sgn(above.x - f.x) || c.side); c.p = Math.max(0, c.p - B.climbPullSlip); c.rock = .4; if (c.over != null) c.over = null; m.emit('legPull', { a: f, v: above }); return; }
-    if (c.kind === 'ladder' && c.p >= 1) this.casePress(f);
+    if (c.kind === 'ladder' && c.p >= 1 && this.prize) this.casePress(f);
   }
   // a blow up there slips them a step down and they wobble (no climbing for a moment); near the bottom, or after
   // ladderSlipsMax blows in a row, they come off
@@ -347,7 +353,7 @@ export class SpecialRules {
       f.fin -= B.ladderFoldCost;
       L.state = 'closing'; L.t = 0; L.dir = sgn(L.x - f.x) || 1; L.foldCd = B.ladderFoldCd; f.landT = .35;
       for (const o of m.fighters) if (o.st === 'LADDER' && o.climb) {
-        if (o.climb.p >= 1 && o.climb.meter && o.climb.meter.used) this.toHang(o);   // hands on the case: left hanging from it
+        if (o.climb.p >= 1 && o.climb.meter && o.climb.meter.used && this.prize) this.toHang(o);   // hands on the case: left hanging from it
         else this.knockOff(o, f, o.climb.side);
       }
       m.emit('ladderFold', { by: f });

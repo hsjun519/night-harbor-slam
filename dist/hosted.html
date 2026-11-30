@@ -352,6 +352,7 @@ class InputManager {
     I.up = this.down('up'); I.down = this.down('down'); I.downEdge = this.pressed('down');
     I.jump = this.pressed('up'); I.atk = this.pressed('atk'); I.grab = this.pressed('grab'); I.dodge = this.pressed('dodge'); I.fin = this.pressed('fin');
     I.slot = this.down('mq') ? 'q' : this.down('me') ? 'e' : this.down('mr') ? 'r' : this.down('mf') ? 'fk' : null;   // Q/E/R/F + K: the extra grab slots
+    I.use = this.pressed('interact');   // E alone: take a weapon at the weapon war's store
   }
   label(a) {
     if (this.device === 'pad') { const n = { atk: 'X', grab: 'Y', dodge: 'B', fin: 'RB', up: 'A', down: 'LB', interact: 'A', door: 'Y', pause: 'Start', info: 'Back', map: 'Back', left: '◀', right: '▶', confirm: 'A', cancel: 'B' }; return n[a] || a; }
@@ -3092,6 +3093,11 @@ const BALANCE = {
   // the computer at the dial: on each pass of the needle over the arc it hits with caseAiHit + pick * caseAiPick (less as the
   // arc narrows), presses a beat late with err * caseAiErr, or lets it go by
   caseAiHit: .18, caseAiPick: .42, caseAiErr: .4,
+  // the weapon war: a store's box stands storeOff px out from the apron, used within storeR px; an unfolded table goes
+  // tableAhead px in front, tableHalf px either side of its middle; a slam onto it hits tableK times; rolling somebody
+  // back in: within rollInR px of them, them within rollInApron px of the apron, at least rollInDown s still to lie there
+  storeOff: 74, storeR: 34, tableAhead: 34, tableHalf: 30, tableK: 3, rollInR: 46, rollInApron: 80, rollInDown: .9, trashPush: 300,
+  warBackOff: 2.2,   // the computer holding a table or a ladder backs off this long (once per weapon) before swinging it instead
   // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
   // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
   // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a
@@ -4303,11 +4309,19 @@ ATTACKS.chairPick = { id: 'chairPick', name: '의자 줍기', startup: .32, acti
 
 const CHAIR = { uses: 3, pickR: 40, catchR: 52, throwV: 340, half: 24 };
 // what a prop does when it lands (multipliers on the chair shot): the prop shop on the LEVIATHAN sells the others
+ATTACKS.trashSwing = Object.assign({}, ATTACKS.chairShot, { id: 'trashSwing', name: '쓰레기통 내려치기', startup: .34, hp: 7, kb: 300, up: 60, sfx: 'clang' });
+ATTACKS.tableSwing = Object.assign({}, ATTACKS.chairShot, { id: 'tableSwing', name: '테이블 내려치기', startup: .4, hp: 9, reach: 60 });
+ATTACKS.ladderSwing = Object.assign({}, ATTACKS.chairShot, { id: 'ladderSwing', name: '사다리 휘두르기', startup: .44, hp: 9, reach: 70 });
 const PROP_KINDS = {
   chair: { uses: 3, hp: 1, stun: 0, word: '깡!', name: '의자', shot: '체어샷' },
   goldChair: { uses: 4, hp: 1.15, stun: .08, word: '깡!', name: '황금 의자', shot: '골든 체어샷' },
   hammer: { uses: 5, hp: .55, stun: .35, word: '뿅!', name: '거대 뿅망치', shot: '뿅망치 내려치기' },
   wrench: { uses: 2, hp: 1.55, stun: .12, word: '쾅!', name: '대왕 스패너', shot: '스패너 내려치기' },
+  // the weapon war's stores: a trash can shoves and wears the stun gauge down (no knockdown); a table or a ladder can
+  // also be swung folded, but K puts it up (set)
+  trash: { uses: 4, hp: 1, stun: .24, word: '쿵!', name: '쓰레기통', shot: '쓰레기통 내려치기', swing: 'trashSwing', push: 1 },
+  table: { uses: 2, hp: 1, stun: .04, word: '쾅!', name: '테이블', shot: '테이블 내려치기', swing: 'tableSwing', set: 'table' },
+  ladder: { uses: 2, hp: 1, stun: .04, word: '쾅!', name: '사다리', shot: '사다리 휘두르기', swing: 'ladderSwing', set: 'ladder' },
 };
 const propKind = p => PROP_KINDS[(p && p.kind) || 'chair'] || PROP_KINDS.chair;
 // States in which a wrestler keeps hold of a chair; any other state drops it.
@@ -4337,7 +4351,7 @@ class PropSystem {
       if (p.state === 'held') {
         if (!p.holder || !p.holder.alive || p.holder.prop !== p) { this.release(p, 0, -60); continue; }
         // after a swing the chair leaves the hands: the third swing breaks it, otherwise it falls to the floor
-        if (p.swung) { const f = p.holder, a = f.atk; if (!(f.st === 'ATTACK' && a && a.def.chair && a.t < a.def.startup + a.def.active + .04)) { p.swung = false; if (p.uses <= 0) this.breakProp(p); else { this.release(p, f.face * 60, -140); m.emit('propDrop', { f, p, why: 'swing' }); } } }
+        if (p.swung) { const f = p.holder, a = f.atk; if (!(f.st === 'ATTACK' && a && a.def.chair && a.t < a.def.startup + a.def.active + .04)) { p.swung = false; if (p.uses <= 0) this.breakProp(p); else if (!p.keep) { this.release(p, f.face * 60, -140); m.emit('propDrop', { f, p, why: 'swing' }); } } }   // keep: the weapon war's, held on to
         continue;
       }
       if (p.state !== 'fly') continue;
@@ -5124,7 +5138,7 @@ const { FINISHERS, MOVES } = __m["data/moves.js"];
 const { dimsFor, Joints } = __m["anim/skeleton.js"];
 const { Ragdoll } = __m["anim/ragdoll.js"];
 const { StateMachine, STATES } = __m["combat/StateMachine.js"];
-const { keepsProp } = __m["combat/Props.js"];
+const { keepsProp, propKind } = __m["combat/Props.js"];
 const { springboard } = __m["combat/ComboSystem.js"];
 // one hold from the front: K and four directions, plus Q/E/R/F + K. A move list from before keeps its rear moves on
 // Q E R when those are empty (the career fills them itself, as they unlock).
@@ -5139,7 +5153,7 @@ function frontSlots(mv) {
 function ringOutSlot(front, allowed = () => true) {
   return GRAB_SLOTS.find(slot => allowed(slot) && MOVES[front?.[slot]]?.tags?.includes('ringout'));
 }
-function newIntent() { return { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, slot: null }; }
+function newIntent() { return { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, slot: null, use: false }; }
 const BUF_KEYS = ['jump', 'atk', 'grab', 'dodge', 'fin', 'downEdge'];
 
 class Fighter {
@@ -5243,6 +5257,7 @@ class Fighter {
     this.readIntent(dt);
     this.updateTarget();
     if (this.rag) { this.x = this.rag.cx; this.side = this.rag.side; }
+    if (this.match.special && this.match.special.pre(this, dt)) return;   // the weapon war's stores read W / S / E first
     if (this.match.combo && this.match.combo.pre(this, dt)) return;
     const fn = CONTROL[this.st];
     if (fn) fn(this, this.intent, dt);
@@ -5278,7 +5293,7 @@ function chooseAttack(f, I) {
   // a chair in the hands: every J is a chair shot (on a standing or a downed foe)
   if (f.prop) {
     if (dirHeld) f.face = sgn(I.mx); else { const n = f.nearestFoe(90, o => o.side === f.side); if (n && Math.abs(n.x - f.x) > 4) f.face = sgn(n.x - f.x); }
-    if (startAttack(f, ATTACKS.chairShot)) { f.vx = dirHeld ? f.face * 70 : f.vx * .3; if (f.prop) { if (!f.prop.owned) f.prop.uses--; f.prop.swung = true; } }   // every swing wears the chair: three and it is gone
+    if (startAttack(f, ATTACKS[propKind(f.prop).swing] || ATTACKS.chairShot)) { f.vx = dirHeld ? f.face * 70 : f.vx * .3; if (f.prop) { if (!f.prop.owned) f.prop.uses--; f.prop.swung = true; } }   // every swing wears the chair: three and it is gone
     return;
   }
   // a downed foe in reach and nobody standing closer: ground attack
@@ -5906,7 +5921,7 @@ class CombatSystem {
       v.stun -= v.maxStun * .5; v.regenDelay = B.stunRegenDelay; this.damage(v, 2, 0, a, { chip: true });
       m.hitstop(.12); m.emit('chairHit', { a, v, p: P, guarded: true, x: hx, y: hy });
       if (v.stun <= 0) { v.stun = v.maxStun * .25; this.stagger(v, B.guardBreakStagger, a); m.emit('guardBreak', { a, v }); } else { v.vx = dir * 160; m.anim.kick(v, 'guardHit', .25); }
-      if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else { m.props.release(P, -dir * 90, -180); P.x = hx; P.y = hy - 10; } }
+      if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else if (!P.keep) { m.props.release(P, -dir * 90, -180); P.x = hx; P.y = hy - 10; } }
       return 'block';
     }
     if (P && P.owned && v.st !== 'DOWN') P.uses--;
@@ -5917,13 +5932,14 @@ class CombatSystem {
     this.addFin(a, 8); m.addHype(9); m.hitstop(d.stop);
     m.emit('hit', { a, v, d, x: hx, y: hy, dir, counterHit: false, hp, combo: 1 });
     m.emit('chairHit', { a, v, p: P, x: hx, y: hy });
-    if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else { m.props.release(P, -dir * 70, -200); P.x = hx; P.y = hy - 10; } }
+    if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else if (!P.keep) { m.props.release(P, -dir * 70, -200); P.x = hx; P.y = hy - 10; } }
     if (v.st === 'KO' || !v.alive) return 'ko';
     if (v.link && v.link.kind !== 'move') m.grapple.breakLink(v.link, 'hit');
     if (v.link && v.link.kind === 'move' && v.link.a === v && !v.link.committed) m.wrestle.cancel(v.link, 'hit');
     if (v.st === 'PIN') m.breakPin('hit');
     if (v.st === 'DOWN' || v.st === 'PINNED') { v.hitShake = .2; v.flash = .12; v.downClock = Math.max(0, (v.downClock || 0) - .4); m.anim.kickBody(v, dir); return 'hit'; }
     if (v.chairImm > 0) { v.hs = .45; v.hsKind = 'stand'; v.set('HITSTUN', { force: true, clip: 'hitHeavy' }); v.vx = dir * 140; m.emit('chairShrug', { v }); return 'hit'; }
+    if (K.push) { if (v.stun <= 0) { m.stun.breakStun(v, a, dir * 160 / v.stats.kbr, -100, dir); return 'hit'; } v.hs = .5; v.hsKind = 'stand'; v.set('HITSTUN', { force: true, clip: 'hitHeavy' }); v.vx = dir * B.trashPush / v.stats.kbr; m.emit('trashShove', { a, v }); return 'hit'; }   // a trash can: a shove and a dent in the gauge
     m.stun.chairDown(v, a, dir);
     return 'hit';
   }
@@ -6070,6 +6086,7 @@ class GrappleSystem {
   // K: throw the chair you hold, catch one flying at you, grab, pick a chair up, take one off a foe, or shove.
   tryGrab(f, I) {
     const m = this.m, P = m.props;
+    if (m.special && m.special.war && m.special.war.grabHook(f, I)) return true;   // a table or a ladder goes up; somebody lying by the apron rolls back in
     if (f.prop) { const gv = this.grabTarget(f); if (gv) { P.drop(f, 'grab', -f.face); return this.beginHold(f, gv); } if (Math.abs(I.mx) > .3) f.face = sgn(I.mx); else f.faceFoe(220); return P.toss(f); }
     const inc = P.incoming(f);
     if (inc) return P.catchProp(f, inc);
@@ -6661,9 +6678,13 @@ class WrestlingMoveSystem {
       if (L.crit && k === 'impact' && !L.critSaid) { L.critSaid = 1; m.emit('crit', { a, v, x: v.x, y: v.y - 40, move }); }
       const ck = L.crit ? B.critMul : 1, hp = move.hp * L.power * o.d * (1 + (a.mastery && a.mastery[key] || 0)) * (L.chairK || 1) * (1 + ring) * ck, st = move.stun * o.d * (L.chairK ? 1.3 : 1) * (L.crit ? B.critStun : 1) + (L.crit && k === 'impact' ? v.maxStun * B.critStunFlat * o.d : 0);
       if (L.usedTag !== tag) { L.usedTag = tag; a.moveUses[key] = (a.moveUses[key] || 0) + 1; }
-      const tide = !!(v.char && v.char.ow && B.tideMoves.includes(move.id)), tk = tide ? B.tideMoveHp : 1, tks = tide ? B.tideMoveStun : 1;   // 역조's moves on 선항 레슬링
+      const tide = !!(v.char && v.char.ow && B.tideMoves.includes(move.id)), tks = tide ? B.tideMoveStun : 1;   // 역조's moves on 선항 레슬링
+      // the weapon war: the body comes down on an unfolded table: this blow, exactly x3 health (the stun as it is), and the table is gone
+      let tk = tide ? B.tideMoveHp : 1;
+      const W = m.special && m.special.war, T = W && k === 'impact' && !L.tableHit ? W.tableUnder(v) : null;
+      if (T) { L.tableHit = true; tk *= B.tableK; W.breakTable(T, a, v); }
       if (tide && !L.tideSaid && (hp > 0 || st > 0)) { L.tideSaid = 1; m.emit('tideBite', { a, v, x: v.x, y: v.y - 50, move }); }
-      m.combat.damage(v, hp * L.momentum * tk, st * L.momentum * tks, a, { move, pierce: tide });
+      m.combat.damage(v, hp * L.momentum * tk, st * L.momentum * tks, a, { move, pierce: tide, impact: k === 'impact', table: !!T });
       if (L.hitPart !== L.part && (hp > 0 || st > 0)) {
         L.hitPart = L.part;
         m.emit('moveLand', { L, a, v, move });
@@ -7236,6 +7257,7 @@ class AIController {
     if (m.rules.ringOut === 'elim' && f.side === 'in' && (!this.goal || this.goal.name !== 'knockOff') && this.planT > .05) {
       for (const o of m.fighters) { if (!f.isFoe(o) || o.eliminated) continue; const s = this.seen(o); if ((s.st === 'HANG' || s.st === 'APRON') && Math.abs(o.x - f.x) < 260) { this.planT = 0; break; } }
     }
+    if (m.special && m.special.war && m.special.war.aiInterrupt(this)) this.planT = 0;   // the weapon war: a table going up, go now
     if (this.planT <= 0 || !this.goal) this.plan();
     this.execute(dt);
   }
@@ -7370,6 +7392,7 @@ class AIController {
         if (now > this.turnAt + 2.6 + this.rng.next()) this.turnAt = now + f.waitTurn * (.7 + this.rng.next() * .6);
       }
     }
+    if (m.special && m.special.war && m.special.war.aiChoose(this, t, add)) return;   // the weapon war: stores, tables, the ladder
     // chairs: swing the one in hand; otherwise fetch a loose one or take it off the foe
     if (f.prop && f.side === t.side) { if (!this.goal || this.goal.name !== 'chairSwing' || this.goal.data !== t) { this.goal = { name: 'chairSwing', data: t, t: 0 }; this.goalT = 0; } this.note = '체어샷'; return; }
     const loose = m.props.any && !f.prop ? m.props.loose(f, 260) : null;
@@ -7389,7 +7412,7 @@ class AIController {
     }
     // special matches: the case over the ring, the cage wall. B.climbAiInterfere weighs stopping the other one against going up yourself
     const SP = m.special, KI = B.climbAiInterfere;
-    if (SP && SP.ladder && f.side === 'in') {
+    if (SP && SP.ladder && SP.prize && f.side === 'in') {
       const L = SP.ladder, cl = m.fighters.find(o => f.isFoe(o) && (o.st === 'LADDER' || o.st === 'CASE_HANG'));
       if (cl && cl.st === 'CASE_HANG') add('hitHanger', 10, cl);
       if (L.state === 'folded') add('setLadder', 3 + (tDown || t.st === 'STAGGER' ? 6 : 0) + (Math.abs(L.x - f.x) < 90 ? 2 : 0), null);
@@ -7461,6 +7484,7 @@ class AIController {
     const f = this.f, g = this.goal, m = f.match, ar = m.arena, D = this.D;
     if (!g) return;
     g.t = (g.t || 0) + dt;
+    if (g.name.startsWith('war') && m.special && m.special.war) { m.special.war.aiExec(this, g, dt); return; }   // the weapon war's own goals
     if (g.name === 'chair') {
       const c = g.data;
       if (!c || c.gone || c.state !== 'floor' || f.prop) { this.planT = 0; this.goal = null; return; }
@@ -7694,6 +7718,7 @@ class AIController {
       this.tap('grab'); this.carryPlan = null; return;
     }
     this.carryPlan = null;
+    if (m.special && m.special.war && m.special.war.aiHold(this, L)) return;   // an unfolded table near: drag them over it first
     if (!this.holdPlan) {
       const v = L.v, ar = m.arena;
       const choices = [];
@@ -7750,7 +7775,12 @@ class AIController {
       if (below && this.rng.chance(.3 + D.aggr * .3)) { this.tap('atk'); this.wait = .5 + D.react; return; }
       const g = c.p < .7 ? m.fighters.find(o => f.isFoe(o) && o.alive && !o.climb && o.ground && Math.abs(o.x - f.x) < 36 && o.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK')) : null;
       if (g && this.rng.chance(.4)) { this.tap('atk'); this.wait = .6; return; }
-      if (c.kind === 'ladder' && c.p >= 1 && !foes.length && SP.prize.hits < SP.prize.need - 3) {   // somebody lying below: a big dive now and then
+      if (SP.war && c.kind === 'ladder') {   // the weapon war's ladder: up, then a dive at whoever lies below
+        const n = f.nearestFoe(320, o => !o.climb && (o.st === 'DOWN' || o.st === 'GET_UP' || o.st === 'STAGGER') && o.side === 'in' && Math.abs(o.x - f.x) > 24);
+        if (c.p >= .4 && n) { f.intent.mx = sgn(n.x - f.x); this.tap('atk'); this.wait = 1; return; }
+        if (!n) { f.intent.down = true; return; }   // nobody to dive at: back down
+      }
+      if (c.kind === 'ladder' && c.p >= 1 && !foes.length && SP.prize && SP.prize.hits < SP.prize.need - 3) {   // somebody lying below: a big dive now and then
         const n = f.nearestFoe(300, o => !o.climb && o.st === 'DOWN' && Math.abs(o.x - f.x) > 30);
         if (n && this.rng.chance(.12 * (.5 + (this.tr.air || .3)))) { f.intent.mx = sgn(n.x - f.x); this.tap('atk'); this.wait = 1; return; }
         this.wait = .5;
@@ -7890,6 +7920,346 @@ class Unyielding {
 
 return { Unyielding, pillarX, pillarAt };
 })();
+// ---- combat/WeaponWar.js
+__m["combat/WeaponWar.js"] = (function () {
+// 무기 소모전 (the weapon war, 5F 청창): one stock of weapons in two stores under the ring, shared by both wrestlers. A
+// chair to swing and press, a trash can that shoves and wears the stun gauge down, a ladder to stand in the ring and
+// dive from, tables to unfold and slam the other one through. Every weapon wears out and is gone for the match once it
+// breaks. No count-out; only a pinfall in the ring wins. Simulation only: SpecialRenderer draws the stores and tables.
+//   At a store (out of the ring, by the box): W / S choose what to take, E (or K) takes it.
+//   Holding a table or a ladder: K unfolds / stands it (S+K even with somebody to grab); being hit while it is going
+//   up drops it. A slam whose body comes down on an unfolded table: exactly three times the health damage of the same
+//   slam without it (the stun as it is), and the table is gone. Outside, K by the apron on somebody lying there rolls
+//   them back in under the ropes.
+const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
+const { clamp, sgn } = __m["core/util.js"];
+const { MOVES } = __m["data/moves.js"];
+const { startAttack, GRAB_SLOTS } = __m["combat/CharacterController.js"];
+const { propKind } = __m["combat/Props.js"];
+const { J } = __m["anim/skeleton.js"];
+// what each store under the ring holds at the bell (left, right)
+const ARMORY = [{ dir: -1, items: { chair: 2, table: 1 } }, { dir: 1, items: { trash: 1, ladder: 1, table: 1 } }];
+const ORDER = ['chair', 'trash', 'table', 'ladder'];
+const WEAPON_NAMES = { chair: '접이식 의자', trash: '쓰레기통', table: '테이블', ladder: '사다리' };
+const CROUCH = 'sp46 hd14 a70/10 b76/10 t70/90 u-6/70', RISE = 'sp12 hd0 a64/70 b70/66 t20/16 u-20/12';
+ATTACKS.weaponTake = { id: 'weaponTake', name: '무기 꺼내기', startup: .36, active: .02, recover: .14, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: CROUCH, hit: RISE };
+ATTACKS.tableSet = { id: 'tableSet', name: '테이블 펼치기', startup: 1.0, active: .02, recover: .2, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: CROUCH, hit: RISE };
+ATTACKS.ladderSet = { id: 'ladderSet', name: '사다리 세우기', startup: .9, active: .02, recover: .2, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: 'sp-10 hd-6 a170/30 b166/30 t14/14 u-14/12', hit: RISE };
+ATTACKS.rollIn = { id: 'rollIn', name: '링 안으로 굴려 넣기', startup: .42, active: .02, recover: .2, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: CROUCH, hit: 'sp30 hd10 a40/50 b46/50 t30/40 u-10/40' };
+const SETTING = new Set(['tableSet', 'ladderSet']);
+
+// where a move's victim comes down, ahead (+) or behind (-) the attacker: the move's body track at its first impact
+const landMemo = new Map();
+function landDx(mv) {
+  if (landMemo.has(mv.id)) return landMemo.get(mv.id);
+  const imp = (mv.ev || []).find(e => e[1] === 'impact'), R = mv.R || [];
+  let x = null;
+  if (imp && R.length) {
+    const t = imp[0];
+    let i = 1; while (i < R.length - 1 && t > R[i][0]) i++;
+    const a = R[Math.max(0, i - 1)], b = R[Math.min(i, R.length - 1)], u = b[0] === a[0] ? 1 : clamp((t - a[0]) / (b[0] - a[0]), 0, 1);
+    x = a[1] + (b[1] - a[1]) * u;
+  }
+  landMemo.set(mv.id, x);
+  return x;
+}
+
+class WeaponWar {
+  constructor(m) {
+    this.m = m; const ar = m.arena;
+    this.stores = ARMORY.map((S, i) => ({ i, dir: S.dir, x: S.dir < 0 ? ar.ropeL - ar.apron - B.storeOff : ar.ropeR + ar.apron + B.storeOff, items: Object.assign({}, S.items) }));
+    this.tables = []; this.n = 0;
+  }
+  get left() { return this.stores.reduce((n, S) => n + this.count(S), 0); }
+  count(S) { return ORDER.reduce((n, k) => n + (S.items[k] || 0), 0); }
+  kinds(S) { return ORDER.filter(k => S.items[k] > 0); }
+  // the store a fighter stands at (outside, on the floor, beside its box)
+  storeAt(f) {
+    const ar = this.m.arena;
+    if (f.side !== 'out' || !f.ground || f.y < ar.floorY - 6) return null;
+    return this.stores.find(S => Math.abs(S.x - f.x) < B.storeR) || null;
+  }
+  selected(f, S) { const K = this.kinds(S); if (!K.length) return null; const s = f.storeSel && f.storeSel.S === S ? f.storeSel.i : 0; return K[((s % K.length) + K.length) % K.length]; }
+  // input at a store, before the fighter's state reads it: W / S choose, E or K takes (a tap of S only chooses; held, it guards)
+  pre(f, dt) {
+    const S = !f.prop && f.fsm.is('IDLE', 'MOVE', 'GUARD') ? this.storeAt(f) : null, I = f.intent;
+    if (!S) { f.storeDownT = 0; return false; }
+    const K = this.kinds(S);
+    if (!f.storeSel || f.storeSel.S !== S) f.storeSel = { S, i: 0 };
+    if (K.length > 1) {
+      if (f.has('jump')) { f.consume('jump'); f.storeSel.i = (f.storeSel.i + K.length - 1) % K.length; this.m.emit('storeSel', { f, S }); }
+      if (f.has('downEdge')) { f.consume('downEdge'); f.storeSel.i = (f.storeSel.i + 1) % K.length; this.m.emit('storeSel', { f, S }); }
+    } else if (f.has('jump')) f.consume('jump');
+    if (I.down) { f.storeDownT = (f.storeDownT || 0) + dt; if (f.storeDownT < .3) I.down = false; } else f.storeDownT = 0;
+    // E always takes; K only when nobody is in reach to grab or to roll back in (then K does that)
+    const kTake = f.has('grab') && !this.rollTarget(f) && !this.m.grapple.grabTarget(f);
+    if ((I.use || kTake) && K.length && f.fsm.is('IDLE', 'MOVE')) {
+      if (kTake) f.consume('grab'); I.use = false;
+      this.take(f, S, this.selected(f, S));
+      return true;
+    }
+    return false;
+  }
+  take(f, S, kind) {
+    if (!kind || !(S.items[kind] > 0) || f.prop) return false;
+    f.vx = 0; f.face = sgn(S.x - f.x) || f.face;
+    if (!startAttack(f, ATTACKS.weaponTake)) return false;
+    f.atk.take = { S, kind };
+    this.m.emit('weaponReach', { f, S, kind });
+    return true;
+  }
+  // K: a table or a ladder in the hands goes up (S+K even with somebody to grab); outside, by the apron, roll the one lying there back in
+  grabHook(f, I) {
+    const m = this.m, P = f.prop, K = P && propKind(P);
+    if (P && K.set) {
+      const gv = m.grapple.grabTarget(f);
+      if (!gv || I.down) return this.setUp(f);
+      return false;
+    }
+    if (!P && f.side === 'out') { const v = this.rollTarget(f); if (v) return this.rollIn(f, v); }
+    return false;
+  }
+  setUp(f) {
+    const m = this.m, P = f.prop, K = P && propKind(P);
+    if (!K || !K.set) return false;
+    if (K.set === 'ladder') {
+      if (f.side !== 'in') { m.emit('weaponDeny', { f, why: '사다리는 링 안에서만 세울 수 있다' }); return true; }
+      if (m.special.ladder && m.special.ladder.state !== 'gone') { m.emit('weaponDeny', { f, why: '사다리는 이미 서 있다' }); return true; }
+    }
+    if (!f.ground) return false;
+    f.vx = 0;
+    if (!startAttack(f, K.set === 'table' ? ATTACKS.tableSet : ATTACKS.ladderSet)) return false;
+    f.atk.setProp = P;
+    m.emit('weaponSetStart', { f, kind: K.set });
+    return true;
+  }
+  rollTarget(f) {
+    const ar = this.m.arena;
+    return f.nearestFoe(B.rollInR, v => v.side === 'out' && v.st === 'DOWN' && !v.rag && !v.link && Math.min(Math.abs(v.x - (ar.ropeL - ar.apron)), Math.abs(v.x - (ar.ropeR + ar.apron))) < B.rollInApron) || null;
+  }
+  rollIn(f, v) {
+    f.vx = 0; f.face = sgn(v.x - f.x) || f.face;
+    if (!startAttack(f, ATTACKS.rollIn)) return false;
+    f.atk.rollV = v;
+    return true;
+  }
+  update(dt) {
+    const m = this.m, ar = m.arena;
+    for (const f of m.fighters) {
+      const a = f.atk;
+      if (!a || f.st !== 'ATTACK' || a.warDone || a.t < a.def.startup) continue;
+      if (a.def.id === 'weaponTake' && a.take) {
+        a.warDone = true;
+        const { S, kind } = a.take;
+        if (S.items[kind] > 0 && !f.prop) {
+          S.items[kind]--;
+          const p = m.props.spawn(f.x, f.y - 50, { kind, state: 'floor', side: f.side, keep: true });
+          m.props.attach(p, f); f.warBackT = 0;
+          m.emit('weaponTake', { f, kind, S, left: S.items[kind] });
+        } else m.emit('weaponDeny', { f, why: '보관칸이 비었다' });
+      } else if (SETTING.has(a.def.id) && a.setProp) {
+        a.warDone = true;
+        const P = a.setProp;
+        if (f.prop !== P) continue;
+        P.gone = true; P.holder = null; f.prop = null;
+        if (a.def.id === 'tableSet') {
+          let x = f.x + f.face * B.tableAhead;
+          if (f.side === 'in') x = clamp(x, ar.ropeL + B.tableHalf + 8, ar.ropeR - B.tableHalf - 8);
+          else x = x < ar.mid ? clamp(x, ar.x0 + B.tableHalf + 6, ar.ropeL - ar.apron - B.tableHalf - 4) : clamp(x, ar.ropeR + ar.apron + B.tableHalf + 4, ar.x1 - B.tableHalf - 6);
+          const T = { id: ++this.n, x, side: f.side, y: ar.ground(x, f.y, f.side), by: f, t: 0 };
+          this.tables.push(T);
+          m.emit('tableSet', { f, T });
+        } else {
+          const x = clamp(f.x + f.face * 40, ar.ropeL + 50, ar.ropeR - 50);
+          m.special.ladder = { x, state: 'open', k: 1, t: 0, by: null, dir: 1, foldCd: 0, war: true };
+          m.emit('ladderUp', { by: f, war: true });
+        }
+      } else if (a.def.id === 'rollIn' && a.rollV) {
+        a.warDone = true;
+        const v = a.rollV;
+        if (v.alive && v.side === 'out' && v.st === 'DOWN' && !v.link && !v.rag) {
+          const left = v.x < ar.mid;
+          v.side = 'in'; v.x = left ? ar.ropeL + 34 : ar.ropeR - 34; v.y = ar.matY; v.ground = true;
+          v.downTime = Math.max(v.downTime || 0, (v.downClock || 0) + B.rollInDown);
+          m.emit('rollIn', { f, v });
+        }
+      }
+    }
+    for (const T of this.tables) T.t += dt;
+  }
+  // an unfolded table under a body coming down (pelvis to head, a little either side), on the same level
+  tableUnder(v) {
+    const Jt = v.joints; let lo = 1e9, hi = -1e9;
+    for (const j of [J.pelvis, J.chest, J.head]) { const x = Jt.x(j); lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    return this.tables.find(T => T.side === v.side && T.x + B.tableHalf > lo - 4 && T.x - B.tableHalf < hi + 4) || null;
+  }
+  breakTable(T, a, v) {
+    this.tables = this.tables.filter(o => o !== T);
+    this.m.emit('tableBreak', { T, a, v, x: T.x, y: T.y });
+  }
+
+  // ---- the computer ----
+  // choices that sit beside its usual ones; true when it has settled on one outright
+  aiChoose(ai, t, add) {
+    const f = ai.f, m = this.m, D = ai.D;
+    const dist = Math.abs(t.x - f.x), tDown = t.st === 'DOWN' && !t.rag;
+    const downLeft = tDown ? Math.max(0, (t.downTime || 0) - (t.downClock || 0)) : 0;
+    const set = o => { if (!ai.goal || ai.goal.name !== o.name) { ai.goal = Object.assign({ t: 0 }, o); ai.goalT = 0; } ai.note = o.note; return true; };
+    const P = f.prop, K = P && propKind(P), g = ai.goal;
+    // the other one is putting something up: run in and hit them before it stands
+    if (t.st === 'ATTACK' && t.atk && SETTING.has(t.atk.def.id) && t.side === f.side && !P) return set({ name: 'warRush', data: t, note: '설치 끊기' });
+    // an errand under way stays under way while it still makes sense (the plan timer would flip it every second)
+    if (g && g.name === 'warFetch' && !P && this.kinds(g.data).length && g.t < 9 && this.fetchOk(f, t, g.data)) { ai.note = '무기 가지러'; return true; }
+    // holding a table or a ladder with the foe up and on top of you: back off a moment (once per weapon), then swing it
+    const crowded = t.side === f.side && !t.fsm.is('DOWN', 'GET_UP') && dist < 130, backedOff = (f.warBackT || 0) > B.warBackOff;
+    if (g && g.name === 'warSet' && K && K.set && g.t < 6 && !(crowded && backedOff)) return true;
+    if (g && g.name === 'warRollIn' && !P && t === g.data && t.side === 'out' && t.st === 'DOWN' && g.t < 4) return true;
+    // both outside but on either side of the ring (the floor does not join round it): back in to reach them
+    if (f.side === 'out' && t.side === 'out' && (f.x < m.arena.mid) !== (t.x < m.arena.mid) && !t.entering && t.st !== 'ENTER_RING') return set({ name: 'return', data: null, note: '링으로' });
+    // the other one up the ladder: pull them off by the leg, or knock it over
+    if (t.st === 'LADDER' && t.climb && f.side === 'in' && !P) {
+      if (t.climb.p <= B.climbPullMax) add('pullClimber', 10, t);
+      if (m.special.ladder && m.special.ladder.foldCd <= 0 && f.fin >= B.ladderFoldCost) add('foldLadder', 6, t);
+      add('chaseClimb', 3, t);
+      return false;
+    }
+    if (P && K.set && !(crowded && backedOff)) {   // up it goes: beside the one lying there, or in the path of the one coming (warSet backs off first if they are on top of you)
+      const ladderUp = m.special.ladder && m.special.ladder.state !== 'gone';
+      if (K.set === 'table') return set({ name: 'warSet', data: t, note: '테이블 펼치기' });
+      if (K.set === 'ladder' && !ladderUp) return set({ name: 'warSet', data: t, note: '사다리 세우기' });
+    }
+    // a ladder stands in the ring and the other one lies there long enough: up for a dive
+    const L = m.special.ladder;
+    if (!P && L && L.war && L.state === 'open' && f.side === 'in' && tDown && t.side === 'in' && downLeft > 1.4) add('warDive', 5 * (.5 + (ai.tr.air || .3)), t);
+    // roll somebody lying outside by the apron back in, to pin them
+    if (!P && tDown && t.side === 'out' && f.side === 'out' && this.rollTarget(f) === t) return set({ name: 'warRollIn', data: t, note: '링 안으로 굴려 넣기' });
+    if (!P && tDown && t.side === 'out' && f.side === 'out' && downLeft > .8 && Math.min(Math.abs(t.x - (m.arena.ropeL - m.arena.apron)), Math.abs(t.x - (m.arena.ropeR + m.arena.apron))) < B.rollInApron) add('warRollIn', 6, t);
+    // a weapon, unless a pin or the foe getting up is right there
+    if (!P) {
+      const stock = this.stores.filter(S => this.kinds(S).length).sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x));
+      if (stock.length && this.fetchOk(f, t, stock[0])) add('warFetch', 6 * (.6 + (ai.tr.dirty || .3)) * (.6 + D.pick), stock[0]);
+    }
+    // an unfolded table near the one who can be grabbed: grab them (holding, aiHold drags them over it)
+    if (!P && t.grabbable && t.side === f.side && dist < 120 && this.tables.some(T => T.side === f.side && Math.abs(T.x - t.x) < 200)) add('grab', 9 * (.5 + D.pick), t);
+    // standing by an unfolded table with the foe near: do not be the one who goes through it
+    const T = this.tables.find(T => T.side === f.side && Math.abs(T.x - f.x) < 60);
+    if (T && !tDown && dist < 150 && !f.link) add('warAvoid', 4 * (.4 + D.pick), T);
+    return false;
+  }
+  // time enough to fetch from S: a pin right there, or the foe up and on top of you, comes first
+  fetchOk(f, t, S) {
+    const tDown = t.st === 'DOWN' && !t.rag, dist = Math.abs(t.x - f.x);
+    if (tDown && t.side === 'in' && f.side === 'in' && dist < 130) return false;
+    const travel = Math.abs(S.x - f.x) / 150 + (f.side === 'in' ? 1.3 : 0) + ATTACKS.weaponTake.startup;
+    if (tDown) return Math.max(0, (t.downTime || 0) - (t.downClock || 0)) > travel + .6;
+    if (t.side === f.side && dist < 110) return false;
+    return t.side !== f.side || dist > 150 || f.side === 'out';
+  }
+  // every frame: the other one starts putting something up (as the delayed picture shows it), so think again now
+  aiInterrupt(ai) {
+    const f = ai.f;
+    if (f.prop || (ai.goal && ai.goal.name === 'warRush') || !f.fsm.is('IDLE', 'MOVE', 'GUARD')) return false;
+    for (const o of this.m.fighters) {
+      if (!f.isFoe(o) || !o.alive) continue;
+      const s = ai.seen(o);
+      if (s.atk && SETTING.has(s.atk.id) && s.side === f.side && Math.abs(s.x - f.x) < 340) return true;
+    }
+    return false;
+  }
+  aiExec(ai, g, dt) {
+    const f = ai.f, m = this.m, ar = m.arena, t = g.data;
+    switch (g.name) {
+      case 'warRush': {   // run in and hit them while it is still going up
+        if (!t || t.side !== f.side || !(t.st === 'ATTACK' && t.atk && SETTING.has(t.atk.def.id))) { ai.planT = 0; ai.goal = null; return; }
+        // running: the running blow, pressed when it will be there by its active frames; close: the first blow of the string
+        const dir = sgn(t.x - f.x) || f.face, d = Math.abs(t.x - f.x), kR = f.dims.reach / 35, jab = ATTACKS[f.chain[0]], R = ATTACKS[f.char.run];
+        const near = jab.reach * kR + 4, runFast = f.running && Math.abs(f.vx) > 110 && sgn(f.vx) === dir, far = R && runFast ? R.reach * kR + Math.abs(f.vx) * R.startup : 0;
+        f.face = dir;
+        if (d > near - 6) { f.intent.mx = dir; if (d > 90) f.running = true; }
+        if ((d < near || (runFast && d < far)) && ai.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) { ai.tap('atk'); ai.wait = .3; }
+        return;
+      }
+      case 'warFetch': {
+        const S = g.data;
+        if (f.prop || !this.kinds(S).length) { ai.planT = 0; ai.goal = null; return; }
+        if (f.side === 'in') {   // through the ropes on the store's side
+          const rx = S.dir < 0 ? ar.ropeL + 18 : ar.ropeR - 18;
+          if (Math.abs(f.x - rx) > 12) ai.move(rx, 8, Math.abs(f.x - rx) > 140); else { f.intent.down = true; f.intent.mx = S.dir; }
+        } else if (!ai.move(S.x, B.storeR - 10, Math.abs(S.x - f.x) > 120)) {}
+        else if (ai.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) {
+          const K = this.kinds(S), ladderUp = m.special.ladder && m.special.ladder.state !== 'gone', tablesUp = this.tables.length;
+          const want = (!ladderUp && K.includes('ladder') && ai.rng.chance(.35)) ? 'ladder' : (K.includes('table') && !tablesUp && ai.rng.chance(.6)) ? 'table' : K.includes('chair') ? 'chair' : K.includes('trash') ? 'trash' : K[0];
+          if (this.take(f, S, want)) ai.wait = .5;
+        }
+        if (g.t > 9) ai.planT = 0;
+        return;
+      }
+      case 'warSet': {
+        const P = f.prop, K = P && propKind(P);
+        if (!K || !K.set) { ai.planT = 0; ai.goal = null; return; }
+        if (K.set === 'ladder' && f.side !== 'in') { const tx = f.x < ar.mid ? ar.ropeL - ar.apron - 14 : ar.ropeR + ar.apron + 14; if (ai.move(tx, 20)) ai.tap('jump'); return; }
+        // the table beside where the foe lies, or in the path of the one coming; the ladder a little off them, inside the ropes
+        const dir = sgn(t.x - f.x) || f.face, same = t.side === f.side, lying = t.fsm.is('DOWN', 'GET_UP') && !t.rag, d = Math.abs(t.x - f.x);
+        if (same && !lying && d < 130) {   // they are on top of you: back off and put it up between, or swing it after all
+          f.warBackT = (f.warBackT || 0) + dt;
+          if (f.warBackT < B.warBackOff) { ai.move(f.x - dir * 70, 4); return; }
+          ai.goal = { name: 'chairSwing', data: t, t: 0 }; return;
+        }
+        const spot = K.set === 'table' ? (same ? (lying ? t.x - dir * 52 : f.x + dir * 24) : f.x) : clamp((same ? t.x - dir * 90 : f.x), ar.ropeL + 60, ar.ropeR - 60);
+        if (Math.abs(f.x - spot) > 10 && g.t < 4) { ai.move(spot, 8); return; }
+        f.face = same ? dir : f.face;
+        if (ai.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) { this.setUp(f); ai.wait = 1.2; }
+        if (g.t > 6) ai.planT = 0;
+        return;
+      }
+      case 'warDive': {
+        const L = m.special.ladder;
+        if (!L || L.state !== 'open' || f.side !== 'in' || !(t.st === 'DOWN' || t.st === 'GET_UP')) { ai.planT = 0; ai.goal = null; return; }
+        if (f.st === 'LADDER') return;   // onClimb takes over
+        const side = f.x < L.x ? -1 : 1;
+        if (ai.move(L.x + side * (B.ladderSpread + 8), 6)) { f.intent.mx = -side; ai.tap('jump'); }
+        if (g.t > 5) ai.planT = 0;
+        return;
+      }
+      case 'warAvoid': {
+        const T = g.data, away = sgn(f.x - T.x) || 1, lo = f.side === 'in' ? ar.ropeL + 30 : ar.x0 + 20, hi = f.side === 'in' ? ar.ropeR - 30 : ar.x1 - 20;
+        let spot = T.x + away * 120; if (spot < lo || spot > hi) spot = clamp(T.x - away * 120, lo, hi);
+        if (ai.move(spot, 10) || g.t > 1.6) ai.planT = 0;
+        return;
+      }
+      case 'warRollIn': {
+        if (!t || t.side !== 'out' || t.st !== 'DOWN') { ai.planT = 0; ai.goal = null; return; }
+        if (Math.abs(t.x - f.x) > 30) { ai.move(t.x - (sgn(t.x - f.x) || 1) * 24, 6); return; }
+        if (ai.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) { if (this.rollTarget(f) === t) { f.face = sgn(t.x - f.x) || f.face; this.rollIn(f, t); ai.wait = .8; } else ai.planT = 0; }
+        return;
+      }
+    }
+  }
+  // holding somebody with an unfolded table near: drag them so the slam comes down on it, then slam
+  aiHold(ai, L) {
+    const f = ai.f, m = this.m, v = L.v;
+    const T = this.tables.find(T => T.side === f.side && Math.abs(T.x - f.x) < 170);
+    if (!T || !v) return false;
+    const kA = f.dims.height / 94;
+    let best = null;
+    for (const s of GRAB_SLOTS) {
+      const id = f.moves.front[s], mv = MOVES[id];
+      if (!mv || (mv.tags && (mv.tags.includes('whip') || mv.tags.includes('ringout'))) || mv.need === 'rope' || !m.grapple.check(f, v, mv).ok) continue;
+      const dx = landDx(mv);
+      if (dx == null) continue;
+      const shift = T.x - (f.x + f.face * dx * kA);
+      if (!best || Math.abs(shift) < Math.abs(best.shift)) best = { s, id, shift };
+    }
+    if (!best) return false;
+    if (Math.abs(best.shift) > B.tableHalf * .6 && L.hold > .45 && Math.abs(best.shift) < 150) { f.intent.mx = sgn(best.shift); ai.note = '테이블 쪽으로'; return true; }
+    if (!ai.holdPlan || ai.holdPlan.id !== best.id) ai.holdPlan = { s: best.s, id: best.id, w: 1, at: L.t, strikes: 0 };
+    ai.note = '테이블 위로!';
+    return false;
+  }
+}
+
+return { landDx, WeaponWar, ARMORY, ORDER, WEAPON_NAMES };
+})();
 // ---- combat/SpecialRules.js
 __m["combat/SpecialRules.js"] = (function () {
 // Special matches: the ladder match (a folding A-frame ladder and a case hanging over the ring), the steel cage (climb
@@ -7901,9 +8271,11 @@ const { sgn, clamp } = __m["core/util.js"];
 const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
 const { STATES } = __m["combat/StateMachine.js"];
 const { Unyielding } = __m["combat/Unyielding.js"];
+const { WeaponWar } = __m["combat/WeaponWar.js"];
 const SPECIAL = {
   ladder: { name: '래더 매치', short: '래더', desc: '링 중앙의 접이식 사다리를 펼쳐 오르고, 꼭대기에서 타이밍을 맞춰 매달린 가방을 떼어 내면 승리.', rules: { ko: false, pin: false, ringOut: 'none', time: 480, ladder: true } },
   cage: { name: '스틸 케이지', short: '케이지', desc: '철창 안의 승부. KO·핀폴, 또는 철창 벽을 올라 꼭대기를 넘으면 승리.', rules: { ko: true, pin: true, ringOut: 'none', leave: false, ringOutThrow: false, time: 480, cage: true } },
+  weapons: { name: '무기 소모전', short: '무기전', desc: '링 아래 두 보관칸의 무기를 둘이 함께 쓴다. 장외 카운트 없음. 링 안 3카운트 핀폴만이 승리.', rules: { ko: false, pin: true, ringOut: 'none', time: 480, weapons: true } },
   cell: { name: '헬 인 어 셀', short: '셀', desc: '링 밖 바닥까지 덮은 거대한 철창. 장외 카운트가 없다. KO나 핀폴만이 끝.', rules: { ko: true, pin: true, ringOut: 'none', time: 480, cell: true } },
 };
 function specialRules(cfg) {
@@ -7934,6 +8306,7 @@ class SpecialRules {
       m.on('ropeBody', e => (this.barbed ? this.barb(e.f, B.barbThrownHp, B.barbThrownStun) : this.wallHit(e.f, 3, 8, 'cageHit')));
       if (this.barbed) m.on('rope', e => this.barb(e.f, B.barbRopeHp, B.barbRopeStun));   // run or whipped into the wall
     }
+    if (this.type === 'weapons') this.war = new WeaponWar(m);
     if (this.type === 'cell') m.on('wall', e => this.wallHit(e.f, 4, 10, 'cellHit'));
     if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron);   // 고동's 불굴 at 1:30 left
     if (this.boss) m.on('kickout', e => { if (this.boss.by.includes('kickout') && e.v.boss) this.bossUp(e.v, 'kickout'); });
@@ -7946,9 +8319,10 @@ class SpecialRules {
     if (this.barbed) for (const f of m.fighters) if (f.alive && f.side === 'in' && f.touchRope && Math.abs(f.lastVx || 0) > B.barbSpeed && f.fsm.is('HITSTUN', 'STAGGER', 'MOVE', 'IDLE', 'ATTACK', 'GUARD')) this.barb(f, B.barbKnockHp, B.barbKnockStun);   // knocked or charging into it
     if (this.iron && m.phase === 'fight') this.ironTide(dt);
     if (this.unyield) this.unyield.update(dt);
+    if (this.war) this.war.update(dt);
     const L = this.ladder;
     if (L) {
-      this.prize.sway += dt;
+      if (this.prize) this.prize.sway += dt;
       if (L.foldCd > 0) L.foldCd -= dt;
       if (L.state === 'rising') {
         L.t += dt; L.k = Math.min(1, L.t / B.ladderSet);
@@ -8056,6 +8430,8 @@ class SpecialRules {
     this.m.combat.damage(f, hp, stun, f.lastHitBy || null, { src: 'wall' });
     this.m.emit(ev, { f });
   }
+  // before a fighter's state reads its input (the weapon war's stores)
+  pre(f, dt) { return this.war ? this.war.pre(f, dt) : false; }
   // somebody is getting away with it: the one on the floor finds the strength to get up sooner
   rally(f) {
     if (!this.type) return 1;
@@ -8140,7 +8516,7 @@ class SpecialRules {
       c.p = Math.min(1, c.p + dt / rate * (.85 + .15 * f.stats.spd));
       if (c.kind === 'cage' && c.p >= 1) { c.over = 0; m.emit('cageTop', { f }); }
     } else if (c.kind === 'cage') c.p = Math.max(0, c.p - dt * .03);
-    if (c.kind === 'ladder' && c.p >= 1) this.meterTick(f, dt);
+    if (c.kind === 'ladder' && c.p >= 1 && this.prize) this.meterTick(f, dt);
     this.place(f);
     return true;
   }
@@ -8167,7 +8543,7 @@ class SpecialRules {
     const outside = c.kind === 'cage' && c.p >= B.cageGrabFrom && this.climbers(f, 'cage').find(o => f.isFoe(o) && o.climb.out && o.climb.down <= B.cageGrabDown);   // only near the top: high up inside, the hand still on the rim
     if (outside && !c.out) { f.climbAnim = .35; const o = outside.climb; o.out = false; o.down = 0; o.over = null; o.p = B.cagePullBackP; o.rock = .7; m.combat.damage(outside, 4, 14, f, { src: 'climb' }); m.hitstop(.08); m.emit('cagePullBack', { a: f, v: outside }); return; }   // dragged back over the top by the hand
     if (above && !above.climb.out) { f.climbAnim = .35; this.knockOff(above, f, sgn(above.x - f.x) || c.side); c.p = Math.max(0, c.p - B.climbPullSlip); c.rock = .4; if (c.over != null) c.over = null; m.emit('legPull', { a: f, v: above }); return; }
-    if (c.kind === 'ladder' && c.p >= 1) this.casePress(f);
+    if (c.kind === 'ladder' && c.p >= 1 && this.prize) this.casePress(f);
   }
   // a blow up there slips them a step down and they wobble (no climbing for a moment); near the bottom, or after
   // ladderSlipsMax blows in a row, they come off
@@ -8240,7 +8616,7 @@ class SpecialRules {
       f.fin -= B.ladderFoldCost;
       L.state = 'closing'; L.t = 0; L.dir = sgn(L.x - f.x) || 1; L.foldCd = B.ladderFoldCd; f.landT = .35;
       for (const o of m.fighters) if (o.st === 'LADDER' && o.climb) {
-        if (o.climb.p >= 1 && o.climb.meter && o.climb.meter.used) this.toHang(o);   // hands on the case: left hanging from it
+        if (o.climb.p >= 1 && o.climb.meter && o.climb.meter.used && this.prize) this.toHang(o);   // hands on the case: left hanging from it
         else this.knockOff(o, f, o.climb.side);
       }
       m.emit('ladderFold', { by: f });
@@ -10178,6 +10554,7 @@ const { ATTACKS } = __m["data/balance.js"];
 const { J } = __m["anim/skeleton.js"];
 const { SPECIALS, COUNTERS } = __m["data/combos.js"];
 const { SPECIAL } = __m["combat/SpecialRules.js"];
+const { WEAPON_NAMES } = __m["combat/WeaponWar.js"];
 const SLOT_NAMES = { n: '', f: '→', b: '←', u: '↑', d: '↓' };
 class HUD {
   constructor(input) { this.input = input; this.trail = new Map(); this.banners = []; this.t = 0; this.toastList = []; this.card = null; }
@@ -10374,6 +10751,7 @@ class HUD {
     if (sv) P.push([[inp.label('grab')], '턴버클 백드롭'], [[inp.label('fin')], f.fin >= SPECIALS.superGerman ? `슈퍼 저먼 (에너지 ${SPECIALS.superGerman})` : `슈퍼 저먼: 에너지 ${SPECIALS.superGerman} 필요`], [[inp.label('atk')], '밀어 떨어뜨리기']);
     if (f.st === 'SEATED') P.push([[inp.label('atk')], '연타해서 내려오기']);
     const SP = m.special;
+    if (SP && SP.war) this.warPrompts(g, m, f, P, camX, inp);   // the weapon war: stores, tables, rolling somebody back in
     if (SP && SP.ladder) {
       const L = SP.ladder, c = f.climb, P0 = SP.prize;
       for (const o of m.fighters) {   // the other one's dial too: you can see when they are about to hit
@@ -10382,7 +10760,8 @@ class HUD {
         if (M) this.caseMeter(g, o, M, P0, camX);
       }
       if (f.st === 'LADDER' && c) {
-        if (c.p >= 1) P.push([[inp.label('grab')], `타이밍! ${P0.name || '가방'} ${P0.hits}/${P0.need}`], [[inp.label('left') + '/' + inp.label('right')], '내려갈 쪽'], [[inp.label('atk')], '공격·다이빙']);
+        if (c.p >= 1 && !P0) P.push([[inp.label('atk')], '다이빙 (쓰러진 상대에게)'], [[inp.label('down')], '내려가기']);
+        else if (c.p >= 1) P.push([[inp.label('grab')], `타이밍! ${P0.name || '가방'} ${P0.hits}/${P0.need}`], [[inp.label('left') + '/' + inp.label('right')], '내려갈 쪽'], [[inp.label('atk')], '공격·다이빙']);
         else P.push([[inp.label('up')], '오르기'], [[inp.label('atk')], '주먹·발차기'], [[inp.label('grab')], '위 상대 다리 잡기']);
         if (c.meter) this.caseMeter(g, f, c.meter, P0, camX);
       } else if (f.st === 'CASE_HANG' && f.hang) { P.push([[inp.label('grab')], `매달린 채 타이밍! ${P0.hits}/${P0.need}`]); if (f.hang.meter) this.caseMeter(g, f, f.hang.meter, P0, camX); }
@@ -10403,7 +10782,7 @@ class HUD {
     const swinger = !f.prop && f.nearestFoe(64, o => o.prop && o.side === f.side && o.st === 'ATTACK' && o.atk && o.atk.def.chair && o.atk.t < o.atk.def.startup + o.atk.def.active);
     if (swinger) P.push([[inp.label('grab')], '받아쳐서 뺏기!'], [[inp.label('dodge')], '타이밍 반격']);
     else if (PR.threat(f)) P.push([[inp.label('dodge')], '피하기'], [[inp.label('down')], '막기'], [[inp.label('grab')], '받기!']);
-    else if (f.prop) { const PK = propKind(f.prop); P.push([[inp.label('atk')], `${PK.shot} (남은 ${Math.max(0, f.prop.uses)}회)`], [[inp.label('grab')], g2 ? `${PK.name} 놓고 잡기` : `${PK.name} 던지기`]); }
+    else if (f.prop) { const PK = propKind(f.prop); P.push([[inp.label('atk')], `${PK.shot} (남은 ${Math.max(0, f.prop.uses)}회)`]); if (!PK.set || g2) P.push([[inp.label('grab')], g2 ? `${PK.name} 놓고 잡기` : `${PK.name} 던지기`]); }   // a table or a ladder: K puts it up (the weapon war's prompt)
     if (g2 && !f.prop) P.push([[inp.label('grab')], '잡기']);
     else if (!f.prop && PR.loose(f)) P.push([[inp.label('grab')], '의자 줍기']);
     else if (!f.prop && f.nearestFoe(52, o => o.prop && o.side === f.side)) P.push([[inp.label('grab')], '의자 뺏기']);
@@ -10480,6 +10859,21 @@ class HUD {
   }
   // the round timing dial for the case, beside the climber and never off the screen: K while the needle is on the green
   // arc (red while you fumble); the pips under it count the hits the case has taken
+  // the weapon war's prompts: at a store the list (W/S to choose, E to take), a table or a ladder in the hands, somebody lying outside by the apron
+  warPrompts(g, m, f, P, camX, inp) {
+    const W = m.special.war, K = f.prop ? propKind(f.prop) : null;
+    const S = !f.prop && f.fsm.is('IDLE', 'MOVE', 'GUARD') ? W.storeAt(f) : null;
+    if (S) {
+      const kinds = W.kinds(S), sel = W.selected(f, S), x = Math.round(S.x - camX), lines = kinds.length ? kinds.length : 1, h = 12 + lines * 13, y = Math.round(f.y - 150 - h);
+      panel(g, x - 66, y, 132, h + 14, { alpha: .9 });
+      drawText(g, S.dir < 0 ? '왼쪽 보관칸' : '오른쪽 보관칸', x, y + 3, { size: 11, align: 'c', color: '#ffd65a' });
+      if (!kinds.length) drawText(g, '비었다', x, y + 17, { size: 11, align: 'c', color: UI.dim });
+      kinds.forEach((k, i) => drawText(g, `${k === sel ? '▶ ' : '  '}${WEAPON_NAMES[k]} ×${S.items[k]}`, x - 56, y + 17 + i * 13, { size: 11, color: k === sel ? '#ffffff' : UI.dim }));
+      if (kinds.length) P.push(...(kinds.length > 1 ? [[[inp.label('up') + '/' + inp.label('down')], '고르기']] : []), [[inp.label('interact')], `${WEAPON_NAMES[sel]} 꺼내기`]);
+    }
+    if (K && K.set && f.fsm.is('IDLE', 'MOVE')) { const near = m.grapple.grabTarget(f); P.push([near ? [inp.label('down'), inp.label('grab')] : [inp.label('grab')], K.set === 'table' ? '테이블 펼치기' : f.side === 'in' ? '사다리 세우기' : '사다리 세우기 (링 안에서)']); }
+    if (!f.prop && f.side === 'out' && f.fsm.is('IDLE', 'MOVE') && W.rollTarget(f)) P.push([[inp.label('grab')], '링 안으로 굴려 넣기']);
+  }
   caseMeter(g, f, M, P0, camX) {
     const s = f.climb && f.climb.side ? f.climb.side : 1, R = 15, TAU = Math.PI * 2;
     const cx = clamp(Math.round(f.x - camX) + s * 42, R + 8, 640 - R - 8), cy = clamp(Math.round(f.joints.y(J.head)) + 2, 64 + R, 292);
@@ -10595,13 +10989,30 @@ function toolSprite(kind) {
   SPR.set(kind, c);
   return c;
 }
+// the weapon war's weapons, upright in the hands (44x80 like the chair): a trash can, a folded table, a folded ladder
+function warSprite(kind, dent) {
+  const key = 'w' + kind + (dent | 0);
+  let c = SPR.get(key);
+  if (c) return c;
+  c = mk(44, 80);
+  const g = c.getContext('2d'), R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); }, O = '#05060f';
+  if (kind === 'trash') { R(6, 18, 32, 56, O); R(8, 20, 28, 52, dent >= 2 ? '#7a8498' : '#8a94a8'); R(8, 20, 4, 52, '#c9d0dc'); for (let x = 16; x < 34; x += 6) R(x, 24, 2, 44, '#5e6884'); R(4, 12, 36, 8, O); R(6, 13, 32, 6, '#c9d0dc'); R(16, 8, 12, 5, O); R(18, 9, 8, 3, '#8a94a8'); if (dent) { R(10, 40, 6, 3, O); R(26, 56, 5, 3, O); } }
+  else if (kind === 'table') { R(6, 0, 32, 80, O); R(8, 2, 28, 76, '#9a6a3a'); R(8, 2, 28, 2, '#c9925a'); R(8, 2, 2, 76, '#c9925a'); R(34, 2, 2, 76, '#6a4428'); for (let y = 14; y < 76; y += 16) R(10, y, 24, 1, '#7a5030'); R(12, 36, 20, 8, '#3a4258'); if (dent) { R(14, 20, 8, 2, O); R(24, 60, 6, 2, O); } }
+  else { R(6, 0, 8, 80, O); R(30, 0, 8, 80, O); R(8, 0, 4, 80, '#c9d0dc'); R(32, 0, 4, 80, '#c9d0dc'); R(8, 0, 1, 80, '#eef2ff'); for (let y = 6; y < 80; y += 12) { R(12, y, 20, 4, O); R(12, y + 1, 20, 2, '#9aa4bc'); } }
+  SPR.set(key, c);
+  return c;
+}
+const WAR = new Set(['trash', 'table', 'ladder']);
 const LYING = new Map();
 function lyingSprite(kind) {
   let c = LYING.get(kind);
   if (c) return c;
   c = mk(80, 14);
   const g = c.getContext('2d'), R = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-  if (kind === 'hammer') { R(0, 0, 26, 14, '#05060f'); R(1, 1, 24, 12, '#e0403a'); R(1, 1, 24, 3, '#ff8a7a'); R(26, 4, 54, 6, '#05060f'); R(26, 5, 53, 4, '#ffd65a'); }
+  if (kind === 'trash') { R(10, 0, 56, 14, '#05060f'); R(12, 1, 52, 12, '#8a94a8'); R(12, 1, 52, 3, '#c9d0dc'); for (let x = 20; x < 62; x += 8) R(x, 4, 2, 8, '#5e6884'); R(62, 0, 6, 14, '#05060f'); R(63, 1, 4, 12, '#c9d0dc'); }
+  else if (kind === 'table') { R(0, 3, 80, 9, '#05060f'); R(1, 4, 78, 7, '#9a6a3a'); R(1, 4, 78, 1, '#c9925a'); R(1, 10, 78, 1, '#6a4428'); R(30, 6, 20, 3, '#3a4258'); }
+  else if (kind === 'ladder') { R(0, 2, 80, 4, '#05060f'); R(0, 8, 80, 4, '#05060f'); R(1, 3, 78, 2, '#c9d0dc'); R(1, 9, 78, 2, '#c9d0dc'); for (let x = 6; x < 80; x += 12) R(x, 4, 3, 6, '#9aa4bc'); }
+  else if (kind === 'hammer') { R(0, 0, 26, 14, '#05060f'); R(1, 1, 24, 12, '#e0403a'); R(1, 1, 24, 3, '#ff8a7a'); R(26, 4, 54, 6, '#05060f'); R(26, 5, 53, 4, '#ffd65a'); }
   else { R(0, 1, 20, 12, '#05060f'); R(1, 2, 18, 10, '#c9cfe0'); R(4, 5, 8, 4, '#1a1d28'); R(20, 4, 46, 6, '#05060f'); R(20, 5, 46, 4, '#b9c2dc'); R(64, 2, 16, 10, '#05060f'); R(65, 3, 14, 8, '#c9cfe0'); }
   LYING.set(kind, c);
   return c;
@@ -10622,7 +11033,7 @@ function foldedSprite() {
 function drawChairAt(g, x, y, rot = 0, face = 1, dent = 0, kind = 'chair') {
   g.save(); g.translate(Math.round(x), Math.round(y)); g.rotate(rot); if (face < 0) g.scale(-1, 1);
   g.imageSmoothingEnabled = false;
-  g.drawImage(kind === 'hammer' || kind === 'wrench' ? toolSprite(kind) : chairSprite(dent | 0, kind === 'goldChair'), -22, -40);
+  g.drawImage(kind === 'hammer' || kind === 'wrench' ? toolSprite(kind) : WAR.has(kind) ? warSprite(kind, dent) : chairSprite(dent | 0, kind === 'goldChair'), -22, -40);
   g.restore();
 }
 function drawProps(g, m, camX) {
@@ -10634,7 +11045,7 @@ function drawProps(g, m, camX) {
       const gy = ar.ground(p.x, p.y + 10, p.side), k = Math.max(.25, 1 - (gy - p.y) / 160);
       g.globalAlpha = .35 * k; ellipse(g, '#04030a', Math.round(x), gy, Math.round(26 * k), 2); g.globalAlpha = 1;
     }
-    if (p.state === 'floor') { g.imageSmoothingEnabled = false; g.drawImage(p.kind === 'hammer' || p.kind === 'wrench' ? lyingSprite(p.kind) : foldedSprite(), Math.round(x - 40), Math.round(p.y)); if (p.kind === 'goldChair') { g.globalAlpha = .45; g.fillStyle = '#ffd65a'; g.fillRect(Math.round(x - 39), Math.round(p.y + 3), 78, 7); g.globalAlpha = 1; } continue; }
+    if (p.state === 'floor') { g.imageSmoothingEnabled = false; g.drawImage(p.kind === 'hammer' || p.kind === 'wrench' || WAR.has(p.kind) ? lyingSprite(p.kind) : foldedSprite(), Math.round(x - 40), Math.round(p.y)); if (p.kind === 'goldChair') { g.globalAlpha = .45; g.fillStyle = '#ffd65a'; g.fillRect(Math.round(x - 39), Math.round(p.y + 3), 78, 7); g.globalAlpha = 1; } continue; }
     drawChairAt(g, x, p.y, p.rot || 0, p.face || 1, p.dent, p.kind);
   }
 }
@@ -10646,6 +11057,7 @@ __m["render/SpecialRenderer.js"] = (function () {
 // Special-match structures: the steel cage round the ring, the cell round the whole floor, the ladder and the case
 // hanging over the ring. Mesh walls are baked once per arena; the ladder and the case are drawn every frame.
 const { rect, line, glow } = __m["render/painter.js"];
+const { drawText } = __m["render/pixelfont.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { J } = __m["anim/skeleton.js"];
 const { pillarX, pillarAt } = __m["combat/Unyielding.js"];
@@ -10704,9 +11116,32 @@ function bake(ar, kind, barbed) {
   cache.set(ar, all);
   return all[key];
 }
+// the weapon war: a store under the ring (a crate with what is left in it) and the unfolded tables
+function storeIcon(g, kind, x, y) {
+  const O = '#05060f';
+  if (kind === 'chair') { rect(g, O, x - 5, y - 13, 11, 14); rect(g, '#b9c2dc', x - 4, y - 12, 9, 4); rect(g, '#b9c2dc', x - 4, y - 12, 2, 12); rect(g, '#b9c2dc', x + 3, y - 8, 2, 8); }
+  else if (kind === 'table') { rect(g, O, x - 9, y - 6, 19, 7); rect(g, '#9a6a3a', x - 8, y - 5, 17, 5); rect(g, '#c9925a', x - 8, y - 5, 17, 1); }
+  else if (kind === 'trash') { rect(g, O, x - 5, y - 13, 11, 14); rect(g, '#8a94a8', x - 4, y - 12, 9, 12); rect(g, '#c9d0dc', x - 5, y - 13, 11, 2); for (let k = -2; k <= 2; k += 2) rect(g, '#5e6884', x + k, y - 10, 1, 9); }
+  else if (kind === 'ladder') { rect(g, O, x - 5, y - 18, 11, 19); rect(g, '#c9d0dc', x - 4, y - 17, 2, 17); rect(g, '#c9d0dc', x + 3, y - 17, 2, 17); for (let k = 0; k < 4; k++) rect(g, '#c9d0dc', x - 2, y - 14 + k * 4, 5, 1); }
+}
+function drawStore(g, W, S, ar, camX) {
+  const x = Math.round(S.x - camX), y = ar.floorY;
+  rect(g, '#05060f', x - 25, y - 30, 50, 31); rect(g, '#4a2e1a', x - 24, y - 29, 48, 29); rect(g, '#6a4428', x - 24, y - 29, 48, 3); rect(g, '#2a1a0e', x - 24, y - 3, 48, 3);
+  for (const k of [-12, 12]) rect(g, '#2a1a0e', x + k, y - 26, 1, 23);
+  let ix = x - 18;
+  for (const k of ['chair', 'trash', 'table', 'ladder']) for (let n = 0; n < (S.items[k] || 0); n++) { storeIcon(g, k, ix + 6, y - 31); ix += k === 'table' ? 18 : 11; }
+  if (!W.count(S)) drawText(g, '빈 칸', x, y - 22, { size: 11, align: 'c', color: '#8a6a4a' });
+}
+function drawTable(g, T, camX) {
+  const x = Math.round(T.x - camX), y = Math.round(T.y), w = B.tableHalf, top = y - 24;
+  rect(g, '#05060f', x - w - 1, top - 1, w * 2 + 2, 7); rect(g, '#9a6a3a', x - w, top, w * 2, 5); rect(g, '#c9925a', x - w, top, w * 2, 1); rect(g, '#6a4428', x - w, top + 4, w * 2, 1);
+  for (const k of [-w + 4, w - 7]) { rect(g, '#05060f', x + k - 1, top + 5, 5, y - top - 5); rect(g, '#3a4258', x + k, top + 5, 3, y - top - 5); }
+  line(g, '#3a4258', x - w + 6, top + 6, x - 4, y - 2, 1); line(g, '#3a4258', x + w - 6, top + 6, x + 4, y - 2, 1);
+}
 // behind the wrestlers
 function drawSpecialBack(g, m, camX) {
   const S = m.special, ar = m.arena;
+  if (S && S.war) { for (const st of S.war.stores) drawStore(g, S.war, st, ar, camX); for (const T of S.war.tables) drawTable(g, T, camX); }
   if (!S || !S.type) return;
   if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).bk, -Math.round(camX), 0);
   if (S.type === 'cell') { g.globalAlpha = .12; rect(g, '#3a0a14', 0, 0, 640, 360); g.globalAlpha = 1; }
@@ -10769,6 +11204,7 @@ function drawLadder(g, L, ar, camX) {
 }
 function drawCase(g, S, m, camX) {
   const P = S.prize;
+  if (!P) return;   // the weapon war's ladder has nothing hanging over it
   if (P.taken) {   // up in the winner's hands
     const f = P.taken, hx = (f.joints.x(J.hN) + f.joints.x(J.hF)) / 2 - camX, hy = Math.min(f.joints.y(J.hN), f.joints.y(J.hF));
     if (P.kind === 'key') keyAt(g, Math.round(hx), Math.round(hy) - 6); else caseAt(g, Math.round(hx), Math.round(hy) - 6);
@@ -13366,7 +13802,7 @@ const SHIP_MATCH = {
   haemu: { floor: 3, opp: 'haemu', title: '갑판장 해무 — 안개 홀', mode: 'single', rules: { ringOut: 'none' }, reward: 120000, fame: 12, lv: ['hard', 'expert'], late: ['owsailor', 'owsailor'], watcher: 'mask', rule: '1대1로 시작 · 해무가 밀리면 선원 둘이 난입한다 · 링 밖 카운트 없음' },
   heungnin: { floor: 4, opp: 'heungnin', title: '갑판장 흑린 — 가시 철창 매치', special: 'cage', barbed: 1, reward: 140000, fame: 12, lv: ['hard', 'expert'], props: 1, watcher: 'mask', rule: '가시 철창 · 철창에 부딪히거나 내던져지면 추가 피해 · 오르는 동안 가시에 긁힌다 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
   jeokgap: { floor: 4, opp: 'jeokgap', title: '갑판장 적갑 — 정식 경기', mode: 'single', reward: 140000, fame: 12, lv: ['hard', 'expert'], watcher: 'mask', rule: '정식 1대1 · KO 승리 · 링 밖 10카운트 있음 · 소품 없음' },
-  cheongchang: { floor: 5, opp: 'cheongchang', title: '상급 갑판장 청창', mode: 'single', rules: { ringOut: 'none' }, reward: 170000, fame: 14, lv: ['expert', 'expert'], aiBoost: .12, watcher: 'mask', rule: 'KO 승리 · 링 밖 카운트 없음 · 빠른 상대다' },
+  cheongchang: { floor: 5, opp: 'cheongchang', title: '상급 갑판장 청창 — 무기 소모전', mode: 'pin', special: 'weapons', reward: 170000, fame: 14, lv: ['expert', 'expert'], aiBoost: .12, watcher: 'mask', rule: '링 아래 두 보관칸의 무기를 둘이 함께 쓴다 (왼쪽: 의자 2·테이블 1 / 오른쪽: 쓰레기통·사다리·테이블) · 테이블 위로 메치면 피해 3배 · 장외 카운트 없음 · 링 안 3카운트 핀폴만 승리' },
   whiteivory: { floor: 6, opp: 'whiteivory', title: '제6갑판장 쇄파', mode: 'single', rules: { ringOut: 'none' }, reward: 190000, fame: 15, lv: ['expert', 'expert'], watcher: 'mask', rule: 'KO 승리 · 링 밖 카운트 없음' },
   heugik: { floor: 6, opp: 'heugik', title: '최강 갑판장 흑익 — 3판 2선승', mode: 'single', falls: 2, reward: 220000, fame: 18, lv: ['expert', 'expert'], watcher: 'mask', rule: '먼저 두 번 이기는 쪽이 승리 (KO·핀폴)' },
   baegan: { floor: 7, opp: 'baegan', title: '제1항해사 백안', reward: 300000, fame: 25, lv: ['expert', 'expert'], watcher: 'mask', steps: [
@@ -13385,7 +13821,8 @@ const SHIP_MATCH = {
 function matchStep(key, step = 0) { const M = SHIP_MATCH[key]; if (!M) return null; const S = M.steps ? M.steps[clamp(step, 0, M.steps.length - 1)] : {}; return Object.assign({}, M, S, { steps: M.steps || null, step, key }); }
 // the free matches a ring gate keeps offering once its floor is done (a few won a day, for money)
 const SHIP_FREE = {
-  1: [{ opp: 'owsailor', reward: 18000, fame: 1, lv: 'normal' }], 2: [{ opp: 'owmate', reward: 26000, fame: 1, lv: 'hard' }], 3: [{ opp: 'owchief', reward: 40000, fame: 2, lv: 'hard' }],
+  1: [{ opp: 'owsailor', reward: 18000, fame: 1, lv: 'normal' }], 2: [{ opp: 'owmate', reward: 26000, fame: 1, lv: 'hard' }, { opp: 'owsailor', reward: 30000, fame: 2, lv: 'normal', mode: 'pin', special: 'weapons', label: '무기 소모전' }], 3: [{ opp: 'owchief', reward: 40000, fame: 2, lv: 'hard' }],
+  5: [{ opp: 'owmate', reward: 60000, fame: 3, lv: 'hard', mode: 'pin', special: 'weapons', label: '무기 소모전' }],
 };
 // the chief's contracts on the 1st floor while the boss is missing: three matches on floors 1-3, by difficulty
 const CHIEF_JOBS = [
@@ -14449,6 +14886,7 @@ const { UI } = __m["render/palette.js"];
 const { drawText, textWidth, wrapText } = __m["render/pixelfont.js"];
 const { drawProps, drawChairAt } = __m["render/PropRenderer.js"];
 const { propKind } = __m["combat/Props.js"];
+const { WEAPON_NAMES } = __m["combat/WeaponWar.js"];
 const { caseAt, drawSpecialBack, drawSpecialFront } = __m["render/SpecialRenderer.js"];
 const { SPECIAL } = __m["combat/SpecialRules.js"];
 const { Lockstep } = __m["net/Lockstep.js"];
@@ -14616,6 +15054,16 @@ class MatchScene {
     m.on('unyieldSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: .7 }); S.shake(.5); fx.dust(e.x, e.y, 1.6, '#ffb347'); });
     m.on('unyieldPillar', e => { A.sfx('pyro', { p: .45 }); fx.spark(e.x, e.y - 30, .6, '#ffb347'); });
     m.on('unyieldBurn', e => { A.sfx('punch3'); fx.spark(e.x, e.y, 1.5, '#ff5b1a'); fx.word('화염!', e.x, e.y - 30, '#ff8a2b', 1.6); });
+    // the weapon war
+    m.on('storeSel', e => { if (isH(e.f)) A.sfx('ui'); });
+    m.on('weaponReach', e => { A.sfx('grip', { p: .6 }); });
+    m.on('weaponTake', e => { A.sfx('lift'); fx.word(`${WEAPON_NAMES[e.kind]}!`, e.f.x, e.f.y - 110, '#ffd65a', 1.6); if (isH(e.f)) hud.toast(`${WEAPON_NAMES[e.kind]}을(를) 꺼냈다 · 남은 ${e.left}개${e.kind === 'table' ? ` · [${K('grab')}] 펼치기` : e.kind === 'ladder' ? ` · 링 안에서 [${K('grab')}] 세우기` : ''}`, '#ffd65a'); cheer(.3); });
+    m.on('weaponDeny', e => { if (isH(e.f)) { A.sfx('deny'); hud.toast(e.why, '#ff8a8a'); } });
+    m.on('weaponSetStart', e => { A.sfx('lift', { p: .6 }); });
+    m.on('tableSet', e => { A.sfx('thud'); fx.dust(e.T.x, e.T.y, .7); fx.word('테이블 설치!', e.T.x, e.T.y - 50, '#c9925a', 1.6); cheer(.6); });
+    m.on('tableBreak', e => { A.sfx('crowdBoom'); A.sfx('slam'); S.shake(.8); S.flash(1, .8, .5, .25); fx.dust(e.x, e.y, 2.2, '#c9925a'); fx.spark(e.x, e.y - 14, 2, '#c9925a'); fx.word('테이블 박살!', e.x, e.y - 70, '#ffb347', 3); cheer(2); });
+    m.on('rollIn', e => { A.sfx('thud', { p: .7 }); fx.word('링 안으로!', e.v.x, e.v.y - 70, '#9fd6ff', 1.6); });
+    m.on('trashShove', e => { S.shake(.3); fx.spark(e.v.x, e.v.y - 50, 1, '#c9d0dc'); });
     m.on('barbHit', e => { A.sfx('clang', { p: .8 }); A.sfx('slash', { p: .6 }); S.shake(.32); fx.spark(e.x, e.y, 1.4, '#ff5b5b'); fx.spark(e.x, e.y, .8, '#e6e9f2'); fx.word('가시!', e.x, e.y - 18, '#ff8a8a', 1.6); cheer(.6); });   // 흑린's barbed cage
     m.on('barbScratch', e => { if (Math.random() < .5) fx.spark(e.f.x, e.f.y - 60, .5, '#ff5b5b'); });
     m.on('cageHit', e => { A.sfx('clang'); S.shake(.3); fx.spark(e.f.x, e.f.y - 50, 1.2, '#c9d4ff'); });
@@ -19277,7 +19725,7 @@ class WorldScene {
     const keys = FLOOR_PLAN[n].need.filter(k => !cleared(d, k)), key = who && keys.includes(who) ? who : keys[0];
     if (!key) {
       const F = SHIP_FREE[n];
-      if (F && waveOf(d)) this.say([{ who: null, name: FLOORS[n].name, text: '필수 경기는 끝났다. 링에서는 선원들이 돈을 걸고 기다린다.' }, { choice: F.map(f => ({ label: `자유 경기: ${CHARACTERS[f.opp].name} (${fmtMoney(f.reward)})`, act: () => this.startMatch('shipFree', Object.assign({ kind: 'shipFree', floor: n, oppName: CHARACTERS[f.opp].name, difficulty: f.lv }, f)) })).concat([{ label: '그만둔다', go: [] }]) }]);
+      if (F && waveOf(d)) this.say([{ who: null, name: FLOORS[n].name, text: '필수 경기는 끝났다. 링에서는 선원들이 돈을 걸고 기다린다.' }, { choice: F.map(f => ({ label: `자유 경기${f.label ? ' · ' + f.label : ''}: ${CHARACTERS[f.opp].name} (${fmtMoney(f.reward)})`, act: () => this.startMatch('shipFree', Object.assign({ kind: 'shipFree', floor: n, oppName: CHARACTERS[f.opp].name, difficulty: f.lv }, f)) })).concat([{ label: '그만둔다', go: [] }]) }]);
       else this.say([{ who: null, name: FLOORS[n].name, text: '이 층의 경기장은 조용하다. 필수 경기는 모두 끝냈다.' }]);
       return;
     }
@@ -19326,6 +19774,7 @@ class WorldScene {
       const L = this.L, sx = clamp(Math.round(this.player.x - 450), 0, Math.max(0, L.w - 900));
       return { mode: 'street', arena: 'deck', arenaOver: { backdrop: { img: L.bg, sx }, name: L.name }, entrants: [Object.assign({}, me, { team: 0 }), Object.assign(foe(o.opp), { team: 1, difficulty: o.difficulty || lv })], career: 1, title: kind === 'shipTicket' ? '부두 위의 한 판 — 승선권을 걸고' : o.friendly ? `친선 경기 — ${L.name}` : `돌발 경기 — ${L.name}`, ruleText: 'KO 승리 · 서 있던 그 자리가 경기장이다', introTime: 2.6, music: 'rumble' };
     }
+    if (kind === 'shipFree' && o.special === 'weapons') return { mode: 'pin', special: 'weapons', arena: 'ship' + (o.floor || 1), entrants: [me, foe(o.opp)], career: 1, title: `선항 자유 경기 — 무기 소모전 · ${o.oppName}`, ruleText: '링 아래 무기를 둘이 함께 쓴다 · 테이블 위로 메치면 피해 3배 · 링 안 3카운트 핀폴만 승리', skipIntro: false, introTime: 2.6, music: 'boss' };
     if (kind === 'shipFree' || kind === 'shipJob') return { mode: o.mode || 'single', rules: { ringOut: 'none' }, arena: 'ship' + (o.floor || 1), entrants: [me, foe(o.opp)], career: 1, title: kind === 'shipJob' ? `선원장의 계약 — ${o.label || ''}` : `선항 자유 경기 — ${o.oppName}`, ruleText: o.mode === 'pin' ? '3카운트 핀폴로만 승리 · 링 밖 카운트 없음' : 'KO 승리 · 링 밖 카운트 없음', introTime: 3, music: 'ship' };
     return null;
   }
