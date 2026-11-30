@@ -174,6 +174,24 @@ function whip(m, h, v, dir = 1) {
     check(ended === n, `with every weapon used up the match still ends by a pin in the ring (${ended}/${n})`);
   }
 }
+// ---- 5F 청창: a weapon the other one took out can be picked up and used
+{
+  const m = new MatchManager({ mode: 'pin', special: 'weapons', arena: 'ship5', seed: 5, skipIntro: true, entrants: [{ char: 'rookie', ctrl: 'human' }, { char: 'taesan', ctrl: 'dummy' }] });
+  step(m, 20);
+  const [h, v] = m.fighters, W = m.special.war, ar = m.arena; v.ai = null; v.ctrl = 'human';
+  v.side = 'out'; v.x = W.stores[1].x; v.y = ar.floorY; v.ground = true; v.set('IDLE', { force: true }); step(m, 2);
+  W.take(v, W.stores[1], 'trash'); step(m, 40);
+  const took = v.prop && v.prop.kind === 'trash';
+  v.side = 'in'; v.x = ar.mid + 30; v.y = ar.matY; h.x = ar.mid - 10; h.face = 1; v.face = -1; step(m, 2);
+  h.intent.atk = true; step(m); h.intent.atk = false; step(m, 40);
+  const p = m.props.list.find(q => q.kind === 'trash');
+  if (p) { h.x = p.x - 6; v.x = p.x + 80; step(m, 30); h.intent.grab = true; step(m); h.intent.grab = false; step(m, 40); }
+  const picked = h.prop && h.prop.kind === 'trash', u0 = picked ? h.prop.uses : 0;
+  v.set('IDLE', { force: true }); v.x = h.x + 36; h.face = 1; v.face = -1; step(m, 2);
+  let shoved = 0; m.on('trashShove', e => { if (e.a === h) shoved++; });
+  h.intent.atk = true; step(m); h.intent.atk = false; step(m, 40);
+  check(took && picked && shoved === 1 && h.prop && h.prop.uses === u0 - 1, 'the trash can the computer took out, knocked out of its hands: the player picks it up and uses it (one use gone)');
+}
 // ---- 6F 쇄파: the wave match (the right rope goes in these)
 {
   const wv = (o = {}, foe = 'whiteivory', ctrl = 'dummy') => { const m = new MatchManager(Object.assign({ mode: 'single', special: 'wave', waveSide: 'R', arena: 'ship6', seed: 6, skipIntro: true, entrants: [{ char: 'rookie', ctrl: 'human' }, { char: foe, ctrl, difficulty: 'expert' }] }, o)); if (m.fighters[1].ctrl === 'dummy') m.fighters[1].ai.behavior = 'idle'; step(m, 20); return m; };
