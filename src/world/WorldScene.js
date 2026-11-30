@@ -1123,6 +1123,7 @@ export class WorldScene {
       case 'propShop': this.openShipShop('props'); return true;
       case 'arcade': this.open(new Training(this, o.game, 2000)); return true;
       case 'casino': this.open(new Casino(this, o.game)); return true;
+      case 'shipClinic': this.game.audio.sfx('ui'); this.open(new Menus.ClinicMenu(this, { ship: 1 })); return true;   // 3, 6, 9F: paid treatment
       case 'shipTrain': this.shipTraining(); return true;
       case 'crewPhoto': this.say([N('오래된 단체 사진', '"육대 갑판장". 선항 레슬링의 여섯 갑판장이 갑판 위에서 팔짱을 끼고 있다.'), N('오래된 단체 사진', '맨 끝 한 사람은 그늘에 가려 얼굴이 잘 보이지 않는다. 셔츠에 혹등고래 무늬… 어디선가 본 듯한 어깨다.')]); return true;
       case 'jellyTank': this.say([N('해파리 수조', '푸르게 빛나는 해파리들이 천천히 떠다닌다. 안개 기계가 바닥을 따라 연기를 뿜는다. 해무의 무대 장치다.')]); return true;

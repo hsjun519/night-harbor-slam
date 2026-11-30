@@ -384,8 +384,19 @@ const OBJ = {
   7: [{ x: 415, w: 70, act: 'cageView', label: '경기장 쪽 창' }],
   8: [{ x: 850, w: 60, act: 'alarmPanel', label: '경보 패널' }],
   9: [{ x: 415, w: 110, act: 'captainBox', label: '선장 관람석' }],
+  // 3, 6, 9: the ship's infirmary (paid, like the harbour clinic; added below to OBJ by CLINIC_X)
   10: [{ x: 220, w: 100, act: 'exBelts', label: '역대 벨트' }, { x: 345, w: 90, act: 'exTrophies', label: '세계 각지의 트로피' }, { x: 478, w: 140, act: 'exShips', label: '선항의 옛 배 사진' }, { x: 637, w: 80, act: 'exPosters', label: '옛 경기 포스터' }, { x: 775, w: 110, act: 'exCrewPhoto', label: '육대 갑판장 단체 사진' }],
 };
+// the infirmary on every third floor: a white booth with a red cross, the ship's doctor's prices (the harbour clinic's)
+export const CLINIC_X = { 3: 440, 6: 1230, 9: 862 };   // clear of the floor's people and the ring gate
+for (const n in CLINIC_X) OBJ[n].push({ x: CLINIC_X[n], w: 90, act: 'shipClinic', label: '선내 의무실' });
+function infirmary(g, x, T) {
+  rect(g, '#05060f', x - 46, 196, 92, 106); rect(g, '#e9ecf2', x - 45, 197, 90, 104); rect(g, T.trim, x - 45, 197, 90, 3);
+  rect(g, '#05060f', x - 18, 222, 36, 80); rect(g, '#c8d4e0', x - 17, 223, 34, 78); rect(g, '#9aa8b8', x + 8, 260, 4, 4);   // the door
+  rect(g, '#d83a3a', x - 34, 214, 10, 3); rect(g, '#d83a3a', x - 30.5, 210.5, 3, 10); rect(g, '#d83a3a', x + 24, 214, 10, 3); rect(g, '#d83a3a', x + 27.5, 210.5, 3, 10);   // red crosses
+  rect(g, '#05060f', x - 36, 176, 72, 16); rect(g, '#d83a3a', x - 35, 177, 70, 14); drawText(g, '의무실', x, 178, { size: 11, align: 'c', color: '#ffffff' });
+  rect(g, '#05060f', x - 40, 286, 18, 16); rect(g, '#f2efe4', x - 39, 287, 16, 14); rect(g, '#d83a3a', x - 34, 292, 6, 2); rect(g, '#d83a3a', x - 32, 290, 2, 6);   // a first-aid box
+}
 export function registerShip() {
   if (LOCATIONS.ship1) return;
   for (let n = 1; n <= 10; n++) {
@@ -394,7 +405,7 @@ export function registerShip() {
     if (n < 10) doors.push({ x: F.w - 56, to: shipLoc(n + 1), at: 90, label: `${n + 1}층 계단`, lock: 'ship' + (n + 1) });
     LOCATIONS[id] = { name: `리바이어던 ${n}층`, full: `리바이어던 ${F.name}`, w: F.w, music: n >= 8 ? 'boss' : 'ship', rim: T.light, light: n >= 7 ? -.04 : 0, ship: n, doors,
       objects: OBJ[n].concat([{ x: F.gate, w: F.gw, act: 'shipRing', label: n >= 3 ? `${F.name.split(' · ')[1]} — 경기장` : `${n}층 경기장` }]),
-      paint: (g, L) => PAINTERS[n](g, L, T), live: shipLive(n) };
+      paint: (g, L) => { PAINTERS[n](g, L, T); if (CLINIC_X[n]) infirmary(g, CLINIC_X[n], T); }, live: shipLive(n) };
   }
   LOCATIONS.shipBridge = { name: '리바이어던 선장실', w: 640, music: 'ship', rim: '#9fd6ff', light: -.06, ship: 11, doors: [], objects: [], paint: paintBridge };
 }

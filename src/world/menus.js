@@ -217,13 +217,14 @@ export class ShopMenu extends Menu {
 
 // ---- clinic ----
 export class ClinicMenu extends Menu {
+  constructor(W, o = {}) { super(W); this.ship = !!o.ship; }   // ship: the LEVIATHAN's infirmary (3, 6, 9F): the same prices, no overnight stay
   opts() {
     const d = this.c.d, inj = d.injury, k = saleOn(d) ? .7 : 1;
     const full = mPrice(d, 'clinic', 'full', Math.round(Math.max(7000, inj * 1050) * k / 1000) * 1000), part = mPrice(d, 'clinic', 'part', Math.round(17600 * k / 100) * 100), stay = mPrice(d, 'clinic', 'stay', Math.round(Math.max(13000, inj * 900 + 7500) * k / 1000) * 1000);
     return [
       { label: '응급 처치', sub: `부상 -16 · ${fmtMoney(part)}`, price: part, act: () => this.treat(16, part, 0) },
       { label: '정밀 치료', sub: `부상 전부 · ${fmtMoney(full)} · 시간 1칸`, price: full, act: () => this.treat(100, full, 1) },
-      { label: '입원 치료', sub: `부상 전부 + 피로 0 · ${fmtMoney(stay)} · 다음 날 아침까지`, price: stay, act: () => this.hospital(stay) },
+      ...(this.ship ? [] : [{ label: '입원 치료', sub: `부상 전부 + 피로 0 · ${fmtMoney(stay)} · 다음 날 아침까지`, price: stay, act: () => this.hospital(stay) }]),
       { label: '나가기', act: () => this.W.closeTop() },
     ];
   }
@@ -246,14 +247,14 @@ export class ClinicMenu extends Menu {
   update(dt) { super.update(dt); const o = this.opts(); this.nav(o.length); if (this.back()) return; if (this.ok()) { this.game.audio.sfx('ok'); o[this.sel].act(); } }
   draw(u) {
     const d = this.c.d, inj = d.injury, lvl = this.c.injuryLevel, col = lvl === 'danger' ? '#ff5b5b' : lvl === 'warn' ? '#ffb347' : UI.inj;
-    this.frame(u, '항구의원 — 부상 진료', 80, 34, 480, 290, '#6be3c8');
+    this.frame(u, this.ship ? '선내 의무실 — 부상 진료 (유료)' : '항구의원 — 부상 진료', 80, 34, 480, 290, '#6be3c8');
     icon(u, 'bandage', 104, 64, col, { scale: 2 });
     drawText(u, '부상 게이지', 128, 62, { color: col });
     gauge(u, 128, 82, 300, 12, inj / 100, 'inj', { col, colD: '#3a1450' });
     drawText(u, Math.round(inj) + '%', 436, 80, { color: col, bold: true });
     rect(u, '#ffb347', 128 + 300 * B.injuryWarn / 100, 78, 1, 20); rect(u, '#ff5b5b', 128 + 300 * B.injuryDanger / 100, 78, 1, 20);
     drawText(u, '주의', 128 + 300 * B.injuryWarn / 100, 98, { size: 11, align: 'c', color: '#ffb347' }); drawText(u, '위험', 128 + 300 * B.injuryDanger / 100, 98, { size: 11, align: 'c', color: '#ff5b5b' });
-    drawText(u, inj >= 100 ? '…' : lvl === 'danger' ? '위험: 경기에서 100%가 되면 선수 생명이 끝납니다.' : lvl === 'warn' ? '주의: 부상이 쌓였습니다. 치료를 권합니다.' : '경기에서 받은 피해만큼 조금씩 쌓입니다. 쉬어도 낫지 않습니다.', 320, 116, { size: 11, align: 'c', color: '#eef2ff' });
+    drawText(u, inj >= 100 ? '…' : lvl === 'danger' ? '위험: 경기에서 100%가 되면 선수 생명이 끝납니다.' : lvl === 'warn' ? '주의: 부상이 쌓였습니다. 치료를 권합니다.' : '경기에서 받은 피해만큼 조금씩 쌓입니다. 쉬어도 낫지 않습니다.', 320, 112, { size: 11, align: 'c', color: '#eef2ff' });
     const o = this.opts();
     o.forEach((it, i) => { const y = 140 + i * 36, on = i === this.sel; rect(u, on ? '#1f4a4a' : '#141a36', 100, y, 440, 32); if (on) rect(u, '#6be3c8', 100, y, 2, 32); drawText(u, it.label, 110, y + 3, { color: on ? '#ffffff' : '#c9e8e0' }); if (it.sub) drawText(u, it.sub, 110, y + 18, { size: 11, color: UI.dim }); });
     drawText(u, '소지금 ' + this.c.money() + `  ·  붕대 ${d.items.bandage || 0} / 고급 붕대 ${d.items.bigBandage || 0} (Tab→소지품)`, 320, 290, { size: 11, align: 'c', color: UI.dim });

@@ -89,5 +89,19 @@ const mk = (a, b, o = {}) => { const m = new MatchManager(Object.assign({ mode: 
   let whipped = false, rag = false; for (let i = 0; i < 90; i++) { m.update(1 / 60); if (v.st === 'WHIPPED') whipped = true; if (v.rag && v.st === 'DOWN') rag = true; }
   check(whipped && !rag, 'the Irish whip from a strong down runs them into the ropes', JSON.stringify({ whipped, rag, st: v.st }));
 }
+{
+  // the ship's infirmary on every third floor: paid, the harbour clinic's prices, no overnight stay on board
+  const { LOCATIONS } = await import('../src/world/locations.js');
+  await import('../src/world/leviathan.js');
+  const { ClinicMenu } = await import('../src/world/menus.js');
+  const at = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter(n => LOCATIONS['ship' + n].objects.some(o => o.act === 'shipClinic'));
+  check(at.join() === '3,6,9', `an infirmary on floors ${at.join(', ')}`);
+  for (const k of ['save3', 'save3.chk']) Save.del(k);
+  const c = Career.create(3, { name: '파도', style: 'all' }); c.d.injury = 50; c.d.money = 100000;
+  const W = { c, game: { audio: { sfx() {} }, input: {} }, toast() {}, closeTop() {} };
+  const ship = new ClinicMenu(W, { ship: 1 }), town = new ClinicMenu(W), so = ship.opts(), to = town.opts();
+  check(so.length === to.length - 1 && !so.some(o => o.label === '입원 치료') && so[0].price === to[0].price && so[0].price > 0, 'the infirmary charges what the clinic does, without the overnight stay');
+  so[0].act(); check(c.d.injury < 50 && c.d.money === 100000 - so[0].price, 'and treatment is paid for', JSON.stringify({ inj: c.d.injury, money: c.d.money }));
+}
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');
 process.exit(fails ? 1 : 0);

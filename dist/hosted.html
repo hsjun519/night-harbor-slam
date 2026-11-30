@@ -13573,8 +13573,19 @@ const OBJ = {
   7: [{ x: 415, w: 70, act: 'cageView', label: '경기장 쪽 창' }],
   8: [{ x: 850, w: 60, act: 'alarmPanel', label: '경보 패널' }],
   9: [{ x: 415, w: 110, act: 'captainBox', label: '선장 관람석' }],
+  // 3, 6, 9: the ship's infirmary (paid, like the harbour clinic; added below to OBJ by CLINIC_X)
   10: [{ x: 220, w: 100, act: 'exBelts', label: '역대 벨트' }, { x: 345, w: 90, act: 'exTrophies', label: '세계 각지의 트로피' }, { x: 478, w: 140, act: 'exShips', label: '선항의 옛 배 사진' }, { x: 637, w: 80, act: 'exPosters', label: '옛 경기 포스터' }, { x: 775, w: 110, act: 'exCrewPhoto', label: '육대 갑판장 단체 사진' }],
 };
+// the infirmary on every third floor: a white booth with a red cross, the ship's doctor's prices (the harbour clinic's)
+const CLINIC_X = { 3: 440, 6: 1230, 9: 862 };   // clear of the floor's people and the ring gate
+for (const n in CLINIC_X) OBJ[n].push({ x: CLINIC_X[n], w: 90, act: 'shipClinic', label: '선내 의무실' });
+function infirmary(g, x, T) {
+  rect(g, '#05060f', x - 46, 196, 92, 106); rect(g, '#e9ecf2', x - 45, 197, 90, 104); rect(g, T.trim, x - 45, 197, 90, 3);
+  rect(g, '#05060f', x - 18, 222, 36, 80); rect(g, '#c8d4e0', x - 17, 223, 34, 78); rect(g, '#9aa8b8', x + 8, 260, 4, 4);   // the door
+  rect(g, '#d83a3a', x - 34, 214, 10, 3); rect(g, '#d83a3a', x - 30.5, 210.5, 3, 10); rect(g, '#d83a3a', x + 24, 214, 10, 3); rect(g, '#d83a3a', x + 27.5, 210.5, 3, 10);   // red crosses
+  rect(g, '#05060f', x - 36, 176, 72, 16); rect(g, '#d83a3a', x - 35, 177, 70, 14); drawText(g, '의무실', x, 178, { size: 11, align: 'c', color: '#ffffff' });
+  rect(g, '#05060f', x - 40, 286, 18, 16); rect(g, '#f2efe4', x - 39, 287, 16, 14); rect(g, '#d83a3a', x - 34, 292, 6, 2); rect(g, '#d83a3a', x - 32, 290, 2, 6);   // a first-aid box
+}
 function registerShip() {
   if (LOCATIONS.ship1) return;
   for (let n = 1; n <= 10; n++) {
@@ -13583,7 +13594,7 @@ function registerShip() {
     if (n < 10) doors.push({ x: F.w - 56, to: shipLoc(n + 1), at: 90, label: `${n + 1}층 계단`, lock: 'ship' + (n + 1) });
     LOCATIONS[id] = { name: `리바이어던 ${n}층`, full: `리바이어던 ${F.name}`, w: F.w, music: n >= 8 ? 'boss' : 'ship', rim: T.light, light: n >= 7 ? -.04 : 0, ship: n, doors,
       objects: OBJ[n].concat([{ x: F.gate, w: F.gw, act: 'shipRing', label: n >= 3 ? `${F.name.split(' · ')[1]} — 경기장` : `${n}층 경기장` }]),
-      paint: (g, L) => PAINTERS[n](g, L, T), live: shipLive(n) };
+      paint: (g, L) => { PAINTERS[n](g, L, T); if (CLINIC_X[n]) infirmary(g, CLINIC_X[n], T); }, live: shipLive(n) };
   }
   LOCATIONS.shipBridge = { name: '리바이어던 선장실', w: 640, music: 'ship', rim: '#9fd6ff', light: -.06, ship: 11, doors: [], objects: [], paint: paintBridge };
 }
@@ -13597,7 +13608,7 @@ const shipStage = d => stateAtLeast(d, 'FIRST_INVASION');
 const shipRand = (d, k) => new RNG(d.day * 131 + k * 17).next();
 const shipMix = mixHex;
 
-return { matchStep, shipPeople, crewLine, tauntDue, tauntMark, cage, registerShip, FLOORS, shipLoc, floorOfLoc, ESCAPE_X, SHIP_MATCH, SHIP_FREE, CHIEF_JOBS, chiefJobsLeft, SHIP_DINER, SHIP_VIP, SHIP_PROPS, PROP_NAMES, ARCADE_PRIZE, shipFloorName, floorReady, floorCleared, chainStep, shipStage, shipRand, shipMix };
+return { matchStep, shipPeople, crewLine, tauntDue, tauntMark, cage, registerShip, FLOORS, shipLoc, floorOfLoc, ESCAPE_X, SHIP_MATCH, SHIP_FREE, CHIEF_JOBS, chiefJobsLeft, SHIP_DINER, SHIP_VIP, SHIP_PROPS, PROP_NAMES, ARCADE_PRIZE, CLINIC_X, shipFloorName, floorReady, floorCleared, chainStep, shipStage, shipRand, shipMix };
 })();
 // ---- world/waveTalk.js
 __m["world/waveTalk.js"] = (function () {
@@ -17071,13 +17082,14 @@ class ShopMenu extends Menu {
 
 // ---- clinic ----
 class ClinicMenu extends Menu {
+  constructor(W, o = {}) { super(W); this.ship = !!o.ship; }   // ship: the LEVIATHAN's infirmary (3, 6, 9F): the same prices, no overnight stay
   opts() {
     const d = this.c.d, inj = d.injury, k = saleOn(d) ? .7 : 1;
     const full = mPrice(d, 'clinic', 'full', Math.round(Math.max(7000, inj * 1050) * k / 1000) * 1000), part = mPrice(d, 'clinic', 'part', Math.round(17600 * k / 100) * 100), stay = mPrice(d, 'clinic', 'stay', Math.round(Math.max(13000, inj * 900 + 7500) * k / 1000) * 1000);
     return [
       { label: '응급 처치', sub: `부상 -16 · ${fmtMoney(part)}`, price: part, act: () => this.treat(16, part, 0) },
       { label: '정밀 치료', sub: `부상 전부 · ${fmtMoney(full)} · 시간 1칸`, price: full, act: () => this.treat(100, full, 1) },
-      { label: '입원 치료', sub: `부상 전부 + 피로 0 · ${fmtMoney(stay)} · 다음 날 아침까지`, price: stay, act: () => this.hospital(stay) },
+      ...(this.ship ? [] : [{ label: '입원 치료', sub: `부상 전부 + 피로 0 · ${fmtMoney(stay)} · 다음 날 아침까지`, price: stay, act: () => this.hospital(stay) }]),
       { label: '나가기', act: () => this.W.closeTop() },
     ];
   }
@@ -17100,14 +17112,14 @@ class ClinicMenu extends Menu {
   update(dt) { super.update(dt); const o = this.opts(); this.nav(o.length); if (this.back()) return; if (this.ok()) { this.game.audio.sfx('ok'); o[this.sel].act(); } }
   draw(u) {
     const d = this.c.d, inj = d.injury, lvl = this.c.injuryLevel, col = lvl === 'danger' ? '#ff5b5b' : lvl === 'warn' ? '#ffb347' : UI.inj;
-    this.frame(u, '항구의원 — 부상 진료', 80, 34, 480, 290, '#6be3c8');
+    this.frame(u, this.ship ? '선내 의무실 — 부상 진료 (유료)' : '항구의원 — 부상 진료', 80, 34, 480, 290, '#6be3c8');
     icon(u, 'bandage', 104, 64, col, { scale: 2 });
     drawText(u, '부상 게이지', 128, 62, { color: col });
     gauge(u, 128, 82, 300, 12, inj / 100, 'inj', { col, colD: '#3a1450' });
     drawText(u, Math.round(inj) + '%', 436, 80, { color: col, bold: true });
     rect(u, '#ffb347', 128 + 300 * B.injuryWarn / 100, 78, 1, 20); rect(u, '#ff5b5b', 128 + 300 * B.injuryDanger / 100, 78, 1, 20);
     drawText(u, '주의', 128 + 300 * B.injuryWarn / 100, 98, { size: 11, align: 'c', color: '#ffb347' }); drawText(u, '위험', 128 + 300 * B.injuryDanger / 100, 98, { size: 11, align: 'c', color: '#ff5b5b' });
-    drawText(u, inj >= 100 ? '…' : lvl === 'danger' ? '위험: 경기에서 100%가 되면 선수 생명이 끝납니다.' : lvl === 'warn' ? '주의: 부상이 쌓였습니다. 치료를 권합니다.' : '경기에서 받은 피해만큼 조금씩 쌓입니다. 쉬어도 낫지 않습니다.', 320, 116, { size: 11, align: 'c', color: '#eef2ff' });
+    drawText(u, inj >= 100 ? '…' : lvl === 'danger' ? '위험: 경기에서 100%가 되면 선수 생명이 끝납니다.' : lvl === 'warn' ? '주의: 부상이 쌓였습니다. 치료를 권합니다.' : '경기에서 받은 피해만큼 조금씩 쌓입니다. 쉬어도 낫지 않습니다.', 320, 112, { size: 11, align: 'c', color: '#eef2ff' });
     const o = this.opts();
     o.forEach((it, i) => { const y = 140 + i * 36, on = i === this.sel; rect(u, on ? '#1f4a4a' : '#141a36', 100, y, 440, 32); if (on) rect(u, '#6be3c8', 100, y, 2, 32); drawText(u, it.label, 110, y + 3, { color: on ? '#ffffff' : '#c9e8e0' }); if (it.sub) drawText(u, it.sub, 110, y + 18, { size: 11, color: UI.dim }); });
     drawText(u, '소지금 ' + this.c.money() + `  ·  붕대 ${d.items.bandage || 0} / 고급 붕대 ${d.items.bigBandage || 0} (Tab→소지품)`, 320, 290, { size: 11, align: 'c', color: UI.dim });
@@ -19243,6 +19255,7 @@ class WorldScene {
       case 'propShop': this.openShipShop('props'); return true;
       case 'arcade': this.open(new Training(this, o.game, 2000)); return true;
       case 'casino': this.open(new Casino(this, o.game)); return true;
+      case 'shipClinic': this.game.audio.sfx('ui'); this.open(new Menus.ClinicMenu(this, { ship: 1 })); return true;   // 3, 6, 9F: paid treatment
       case 'shipTrain': this.shipTraining(); return true;
       case 'crewPhoto': this.say([N('오래된 단체 사진', '"육대 갑판장". 선항 레슬링의 여섯 갑판장이 갑판 위에서 팔짱을 끼고 있다.'), N('오래된 단체 사진', '맨 끝 한 사람은 그늘에 가려 얼굴이 잘 보이지 않는다. 셔츠에 혹등고래 무늬… 어디선가 본 듯한 어깨다.')]); return true;
       case 'jellyTank': this.say([N('해파리 수조', '푸르게 빛나는 해파리들이 천천히 떠다닌다. 안개 기계가 바닥을 따라 연기를 뿜는다. 해무의 무대 장치다.')]); return true;
