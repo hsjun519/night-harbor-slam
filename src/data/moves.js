@@ -1,4 +1,6 @@
 // Wrestling moves. One entry = gameplay numbers + a two-person timeline. Add a move by adding an entry.
+import { EVOLUTION_MOVES } from './evolutionMoves.js';
+import { EVOLVED_FROM } from './mastery.js';
 /* Timeline conventions (attacker faces right, feet at 0,0):
    A  attacker poses   [t, pose, ease]
    V  victim poses     [t, pose, ease]   (victim drawn with facing vf: -1 faces the attacker, 1 same way)
@@ -428,6 +430,7 @@ export const MOVES = {
   },
   dragonSuplex: {
     name: '드래곤 수플렉스', pos: 'rear', hp: 23, stun: 26, gain: 18, lift: 1.3, self: .55, evo: 'german', desc: '양팔로 목을 걸어 잠그고(풀 넬슨) 다리를 버틴 채 뒤로 넘긴다. 저먼 수플렉스가 진화한 기술.',
+    evolvedPower: 1,
     dur: 1.64, rel: 1.12, vf: 1, vel: [-70, -70, -1.2], land: 'sup',
     A: [[0, REAR_A], [.22, 'sp14 hd-6 a150/70 b150/70 t40/50 u0/50', 'io'], [.4, 'sp24 hd-4 a140/64 b142/62 t58/74 u8/64', 'io'], [.6, 'r-14 sp-30 hd-18 a150/50 b152/48 t22/32 u-12/34', 'out'], [.84, 'r-60 sp-50 hd-44 a160/30 b162/30 t72/98 u62/98 ox-12', 'in'], [1.2, 'r-62 sp-52 hd-46 a160/30 b162/30 t72/98 u62/98 ox-12'], [1.64, 'r-80 sp-10 hd-10 a110/20 b110/20 t50/80 u40/80 ox-12']],
     V: [[0, REAR_V], [.22, 'sp10 hd24 a120/30 b116/30 t20/34 u6/40'], [.4, 'sp6 hd26 a124/30 b120/30 t20/40 u6/44'], [.6, 'sp-18 hd10 a130/20 b130/20 t40/30 u30/44'], [.84, 'sp36 hd56 a160/20 b150/20 t84/24 u96/34'], [1.2, 'sp36 hd56 a150/30 b140/30 t80/30 u92/40']],
@@ -470,6 +473,7 @@ MOVES.fManta = Object.assign({}, MOVES.airplane, { name: '흑익 활강', pos: '
 MOVES.fOrca = Object.assign({}, MOVES.german, { name: '범고래 사냥', pos: 'fin', hp: 38, stun: 62, gain: 0, evo: null, sig: 0, quake: 55, desc: '허리를 끌어안아 높이 던져 꽂는다. 먹잇감을 던지는 범고래처럼.' });
 MOVES.fKraken = Object.assign({}, MOVES.giantSwing, { name: '심해 소용돌이', pos: 'fin', hp: 36, stun: 60, gain: 0, evo: null, sig: 0, desc: '다리를 휘감아 소용돌이처럼 돌리다 깊은 곳으로 내던진다.' });
 MOVES.fAbyss = Object.assign({}, MOVES.piledriver, { name: '심해 낙하', pos: 'fin', hp: 40, stun: 64, gain: 0, evo: null, sig: 0, quake: 70, desc: '거꾸로 들어 올린 채 깊은 바다로 가라앉듯 무겁게 꽂는다.' });
+for (const id in EVOLUTION_MOVES) MOVES[id] = { ...EVOLUTION_MOVES[id], evo: EVOLVED_FROM[id] };
 for (const id in MOVES) MOVES[id].id = id;
 
 // Looping tie-ups used while nobody has chosen a move yet, and the pinfall cover.

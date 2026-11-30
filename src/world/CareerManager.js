@@ -205,6 +205,9 @@ export class Career {
       delete L.down;
       delete L.kbr;
     }
+    for (const id of Object.keys(EVOLVE)) {
+      if (masteryLv(this.masteryOf(id)) === MAX_LV && this.d.known.includes(id)) this.unlockEvolution(id);
+    }
     // Very old saves used Fog King as the placeholder for a vacant title.
     if (!this.d.flags.champion && this.d.champ === 'fogking' && !this.d.flags.fogTitle) this.d.champ = null;
     this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
@@ -770,11 +773,18 @@ export class Career {
       const lv = masteryLv(M[k]);
       out.gains.push({ k, name, add, lv });
       if (lv > lv0) out.ups.push({ k, name, lv, text: `${name} ${lvText(lv)} (피해 +${Math.round(lv * MASTERY.bonus * 100)}%)` });
-      const evo = EVOLVE[k];
-      if (lv >= MAX_LV && evo && MOVES[evo] && !d.known.includes(evo)) { d.known.push(evo); this.swapMove(k, evo); out.evolved.push({ from: k, to: evo, fromName: name, toName: MOVES[evo].name }); }
+      const evo = lv >= MAX_LV && this.unlockEvolution(k);
+      if (evo) out.evolved.push({ from: k, to: evo, fromName: name, toName: MOVES[evo].name });
     }
     out.gains.sort((a, b) => b.add - a.add);
     return out;
+  }
+  unlockEvolution(from) {
+    const to = EVOLVE[from], known = this.d.known;
+    if (!MOVES[to] || known.includes(to)) return null;
+    known.push(to);
+    if (MOVES[to].autoEquip !== false) this.swapMove(from, to);
+    return to;
   }
   // an evolved move takes the old one's place in every slot it was in
   swapMove(from, to) { const mv = this.d.moves; for (const pos of ['front', 'rear']) for (const s in mv[pos]) if (mv[pos][s] === from) mv[pos][s] = to; }

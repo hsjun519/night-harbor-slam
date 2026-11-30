@@ -1,6 +1,6 @@
 // Evaluates two-person move timelines into joints for both wrestlers, keeping hands attached by IK.
 import { DEG, EASE, clamp01, lerp } from '../core/util.js';
-import { pose, poseLerp, POSE_N, solveFK, ik2, J, JN, Joints } from './skeleton.js';
+import { pose, poseLerp, PF, POSE_N, solveFK, ik2, J, JN, Joints } from './skeleton.js';
 
 const compiledMoves = new WeakMap();
 export function compileMove(m) {
@@ -21,6 +21,7 @@ export function compileMove(m) {
   return c;
 }
 const tmpA = new Float32Array(POSE_N), tmpV = new Float32Array(POSE_N);
+const plantPose = new Float32Array(POSE_N), plantJoints = new Joints();
 function trackPose(K, t, out) {
   if (t <= K[0].t) { out.set(K[0].p); return out; }
   for (let i = 1; i < K.length; i++) if (t <= K[i].t) return poseLerp(K[i - 1].p, K[i].p, K[i].e(clamp01((t - K[i - 1].t) / (K[i].t - K[i - 1].t || 1))), out);
@@ -37,7 +38,7 @@ export function yawAt(m, t) { const c = compileMove(m); return c.yaw ? trackVal(
 const REF_H = 94;
 /* res: {front} front=true when the victim should be drawn over the attacker. Joints come out in attacker-local
    space: attacker feet at (0,0), facing right, y down. */
-export function evalPaired(m, t, dA, dV, outA, outV, res, modA) {
+export function evalPaired(m, t, dA, dV, outA, outV, res, modA, seat) {
   const c = compileMove(m), kA = dA.height / REF_H;
   trackPose(c.A, t, tmpA);
   if (modA) modA(tmpA);
@@ -79,26 +80,62 @@ export function evalPaired(m, t, dA, dV, outA, outV, res, modA) {
       const mm = Math.max(.2, Math.abs(cs)); jt.S *= mm; jt.H = jt.H * mm; jt.yaw = Math.abs(cs);
     };
     if (!c.yawV) apply(outA, false);
-    if (!c.yawA) apply(outV, true);
+    if (!c.yawA) {
+      apply(outV, true);
+      // The hips turn in place as the arms guide the wrestler onto the pad.
+      if (m.seatAlign) for (let j = 0; j < JN; j++) P[j * 2] += px * (1 - cs);
+    }
     res.front = sn > .05;
     res.yaw = a;
   } else res.yaw = 0;
+  if (m.plant && t >= m.plant[0] && t <= m.plant[1]) {
+    const [start, end, foot] = m.plant, index = J[foot];
+    const w = EASE.io(clamp01(Math.min((t - start) / .04, (end - t) / .065)));
+    solveFK(trackPose(c.A, start, plantPose), dA, plantJoints);
+    const yaw = c.yaw && !c.yawV ? Math.cos(trackVal(c.yaw, start) * DEG) : 1;
+    shiftPose(outA.p, (plantJoints.x(index) * yaw - outA.x(index)) * w, 0);
+  }
+  if (m.front && t >= m.front[0] && t < m.front[1]) res.front = true;
+  if (seat && m.seatAlign && t >= m.seatAlign[0]) {
+    const [start, end] = m.seatAlign, u = EASE.io(clamp01((t - start) / (end - start)));
+    shiftPose(P, (seat.x - outV.x(J.pelvis)) * u, (seat.y - outV.y(J.pelvis)) * u);
+  }
+  if (m.brace && t >= m.brace.start && t <= m.brace.end) {
+    // Lower back meets the knee even when the wrestlers have different proportions.
+    const { start, at, end } = m.brace;
+    const u = EASE.io(clamp01(Math.min((t - start) / (at - start), (end - t) / (end - at))));
+    const x = lerp(outV.x(J.pelvis), outV.x(J.chest), .38);
+    const y = lerp(outV.y(J.pelvis), outV.y(J.chest), .38) + dV.gr[J.pelvis] * .65;
+    shiftPose(P, (outA.x(J.kN) - x) * u, (outA.y(J.kN) - dA.gr[J.kN] * .5 - y) * u);
+    res.front = true;
+  }
   const dirA = outA.face;
   for (const k of c.ik) {
     if (t < k.t0 || t > k.t1) continue;
     const w = Math.min(clamp01((t - k.t0) / .08), clamp01((k.t1 - t) / .05));
     const tx = P[k.j * 2], ty = P[k.j * 2 + 1];
-    const s = k.arm === 'N' ? 4 : 7, ap = outA.p;
-    const ex = ap[(s + 1) * 2], ey = ap[(s + 1) * 2 + 1], hx = ap[(s + 2) * 2], hy = ap[(s + 2) * 2 + 1];
-    ik2(ap, s, s + 1, s + 2, tx, ty, dA.ua, dA.fa, dirA);
-    if (w < 1) { ap[(s + 1) * 2] = lerp(ex, ap[(s + 1) * 2], w); ap[(s + 1) * 2 + 1] = lerp(ey, ap[(s + 1) * 2 + 1], w); ap[(s + 2) * 2] = lerp(hx, ap[(s + 2) * 2], w); ap[(s + 2) * 2 + 1] = lerp(hy, ap[(s + 2) * 2 + 1], w); }
+    solveGrip(outA.p, k.arm === 'N' ? 4 : 7, tx, ty, dA, dirA, w);
   }
   for (const k of c.ikV) {
     if (t < k.t0 || t > k.t1) continue;
     const tx = outA.p[k.j * 2], ty = outA.p[k.j * 2 + 1];
-    for (const s of k.arm === 'both' ? [4, 7] : k.arm === 'N' ? [4] : [7]) ik2(P, s, s + 1, s + 2, tx, ty, dV.ua, dV.fa, outV.face);
+    for (const s of k.arm === 'both' ? [4, 7] : k.arm === 'N' ? [4] : [7]) {
+      const w = m.precise ? Math.min(clamp01((t - k.t0) / .08), clamp01((k.t1 - t) / .06)) : 1;
+      solveGrip(P, s, tx, ty, dV, outV.face, w);
+    }
   }
   return res;
+}
+function solveGrip(p, s, x, y, d, face, weight) {
+  const ei = (s + 1) * 2, hi = (s + 2) * 2;
+  const ex = p[ei], ey = p[ei + 1], hx = p[hi], hy = p[hi + 1];
+  ik2(p, s, s + 1, s + 2, x, y, d.ua, d.fa, face);
+  if (weight >= 1) return;
+  p[ei] = lerp(ex, p[ei], weight); p[ei + 1] = lerp(ey, p[ei + 1], weight);
+  p[hi] = lerp(hx, p[hi], weight); p[hi + 1] = lerp(hy, p[hi + 1], weight);
+}
+function shiftPose(P, dx, dy) {
+  for (let i = 0; i < JN; i++) { P[i * 2] += dx; P[i * 2 + 1] += dy; }
 }
 export function pairBuffers() { return { A: new Joints(), V: new Joints(), res: { front: false, yaw: 0 } }; }
 // Furthest forward and backward reach of the victim during a move, for keeping pairs inside the ring.
@@ -108,6 +145,12 @@ export function moveExtent(m) {
   if (e) return e;
   let lo = 0, hi = 0;
   for (const k of m.R) { lo = Math.min(lo, k[1]); hi = Math.max(hi, k[1]); }
+  if (m.precise) {
+    for (const k of m.A) { const x = pose(k[1])[PF.ox]; lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    for (const branch of [m.route?.back, m.route?.forward]) {
+      if (branch) for (const k of branch.R) { lo = Math.min(lo, k[1]); hi = Math.max(hi, k[1]); }
+    }
+  }
   e = { lo: lo - 16, hi: hi + 16 };
   extentMemo.set(m, e);
   return e;

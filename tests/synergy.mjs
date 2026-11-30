@@ -4,6 +4,7 @@
 // a move that completes a 시너지 brings news. Run: node tests/synergy.mjs
 import { MatchManager } from '../src/combat/MatchManager.js';
 import { SYNERGY, synergyOf, needMoves } from '../src/data/synergy.js';
+import { BALANCE as B } from '../src/data/balance.js';
 import { Career, OLD_FREE } from '../src/world/CareerManager.js';
 import { Save } from '../src/core/SaveManager.js';
 
@@ -59,6 +60,25 @@ function whip(syn, keys = ['grab']) {
   const A = setup([]); A.m.wrestle.start(A.h, A.v, 'german', { noReverse: true }); A.step(160);
   const B = setup(['german2']); B.m.wrestle.start(B.h, B.v, 'german', { noReverse: true }); B.step(160);
   check(!opened(A.ev, 'german').includes('german') && opened(B.ev, 'german').includes('german'), '연속 저먼 opens after a confirmed hit if learned at 파식대 학원');
+}
+// ---- the Dragon's own chain works with the advanced or inherited lesson
+{
+  for (const learned of ['german2', 'dragon2']) {
+    const { m, h, v, ev, step } = setup([learned]);
+    h.evolved = new Set(['dragonSuplex']);
+    h.stats.crit = 0;
+    v.maxHp = v.hp = h.maxHp;
+    v.stats.weight = 95;
+    const health = [];
+    m.on('moveLand', e => { if (e.a === h && e.move.id === 'dragonSuplex') health.push(v.hp); });
+    m.wrestle.start(h, v, 'dragonSuplex', { noReverse: true });
+    for (let i = 0; i < 160 && !h.follow; i++) step();
+    step(155, ['grab']);
+    const mat = 1 + B.slamBonus + .2 * B.slamBonusStrong;
+    const damage = [(v.maxHp - health[0]) / mat, (health[0] - health[1]) / mat];
+    check(damage.every((d, i) => Math.abs(d - [23, 20][i]) < .0001) && ev.synergy.some(e => e.id === 'dragon2'),
+      `Dragon Suplex with ${learned}: 23 + 20 base damage, using its own follow-up`, JSON.stringify(damage));
+  }
 }
 // ---- the same move twice at most (the old endless suplex)
 {

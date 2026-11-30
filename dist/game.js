@@ -3507,9 +3507,314 @@ for (let n = 1; n <= 10; n++) {
 
 return { Arena, ARENAS, SHIP_ARENA_NAMES };
 })();
+// ---- data/evolutionMoves.js
+__m["data/evolutionMoves.js"] = (function () {
+// New mastery moves use authored joint tracks and their listed damage at unlock.
+const tieA = 'sp18 hd-9 a74/41 b68/45 t26/37 u-19/18';
+const tieV = 'sp32 hd12 a56/38 b48/34 t17/30 u-14/22';
+const settled = 'sp12 hd-7 a28/58 b45/52 t19/26 u-18/16';
+
+const whipA = [
+  [0, 'sp14 hd-8 a82/22 b48/42 t27/32 u-17/22'],
+  [.16, 'sp-6 hd2 a76/40 b46/48 t24/51 u-26/17 ox-4'],
+  [.32, 'sp-14 hd6 a70/51 b40/54 t35/48 u-31/15 ox-8'],
+];
+const whipV = [
+  [0, 'sp12 hd4 a76/14 b37/40 t11/24 u-12/20'],
+  [.16, 'sp30 hd-4 a94/8 b41/48 t33/42 u-25/18'],
+  [.32, 'sp28 hd-13 a96/4 b43/40 t36/43 u-24/18'],
+];
+const whipR = [[0, 33, 'g', 0], [.16, 25, 'g', -6], [.32, 19, 'g', -8]];
+const reverseRelease = {
+  dur: .92, rel: .67, throwDir: -1, turnWithYaw: true, plant: [.38, .61, 'aN'],
+  A: [
+    ...whipA, [.39, 'r-4 sp-7 hd-8 a66/65 b45/69 t44/48 u-22/26 ox-4'],
+    [.47, 'r-4 sp4 hd-11 a81/64 b45/64 t36/48 u10/57 ox-4'],
+    [.53, 'sp8 hd-9 a88/50 b48/59 t36/46 u-20/27 ox-5', 'lin'],
+    [.59, 'sp15 hd-9 a99/28 b41/52 t45/38 u-34/13 ox-6'],
+    [.67, 'sp28 hd-12 a112/5 b37/40 t52/35 u-35/13 ox-8', 'out'],
+    [.75, 'sp17 hd-8 a74/35 b32/54 t38/36 u-24/20 ox-9'],
+    [.92, settled + ' ox-9'],
+  ],
+  V: [
+    ...whipV, [.39, 'sp6 hd-4 a90/17 b48/49 t30/37 u-22/27'],
+    [.47, 'sp19 hd-7 a64/38 b39/55 t48/55 u-26/28'],
+    [.53, 'sp22 hd-7 a10/73 b37/46 t41/51 u-22/37', 'lin'],
+    [.59, 'sp19 hd-8 a-18/70 b46/51 t42/34 u-32/35'],
+    [.67, 'sp27 hd-13 a-39/30 b51/57 t52/44 u-39/16', 'out'],
+  ],
+  R: [...whipR, [.39, 15, 'g', -9], [.46, 7, 'g', -10], [.53, -6, 'g', -13, 'lin'], [.59, -20, 'g', -12, 'lin'], [.67, -43, 'g', -11, 'lin']],
+  yaw: [[.39, 0, 'lin', 'A'], [.48, 58, 'in'], [.55, 129], [.61, 180, 'out']],
+  ik: [[-.06, .64, 'N', 'hN']],
+  front: [.44, .59],
+  ev: [[.07, 'grip'], [.39, 'step'], [.57, 'whoosh'], [.67, 'release', { d: 1 }]],
+};
+
+const swingA = [
+  [0, tieA],
+  [.23, 'sp36 hd-14 a59/38 b64/36 t44/55 u-2/47 ox5'],
+  [.45, 'sp55 hd-21 a49/16 b62/12 t62/69 u17/66 ox11'],
+  [.67, 'sp-5 hd4 a80/30 b75/30 t43/49 u-23/35 ox6', 'out'],
+  [.94, 'sp-15 hd4 a78/19 b84/14 t29/48 u-29/29 ox3'],
+  [1.23, 'sp-19 hd1 a82/13 b86/12 t41/49 u-29/38 ox1'],
+  [1.48, 'sp-22 hd4 a84/9 b87/7 t31/42 u-34/30'],
+  [1.63, 'sp-18 hd0 a83/14 b83/11 t45/54 u-27/37'],
+];
+const swingV = [
+  [0, tieV],
+  [.23, 'sp-4 hd-6 a58/60 b66/51 t23/41 u-13/38'],
+  [.45, 'sp-7 hd-13 a97/20 b132/22 t14/34 u22/38'],
+  [.67, 'sp-12 hd-10 a136/18 b146/21 t8/26 u13/31', 'out'],
+  [1.03, 'sp-9 hd-16 a158/16 b150/14 t8/14 u12/20'],
+  [1.48, 'sp-4 hd-14 a166/9 b159/13 t4/11 u10/16'],
+  [1.63, 'sp-7 hd-12 a160/12 b150/19 t6/16 u14/23'],
+];
+const swingR = [
+  [0, 24, 'g', -10], [.23, 31, 39, 30], [.45, 52, 24, 61],
+  [.67, 64, 42, 77, 'out'], [.96, 65, 45, 83], [1.23, 67, 49, 85],
+  [1.48, 68, 53, 85], [1.63, 67, 50, 88],
+];
+const swingYaw = [[.64, 0], [1.04, 190, 'in'], [1.31, 430], [1.48, 627], [1.63, 780]];
+const swingGrip = [[.38, 1.92, 'N', 'aF'], [.39, 1.91, 'F', 'aN']];
+const longSwing = (dir, angle) => ({
+  noFollow: true, turnWithYaw: true, vel: [dir * 285, -135, -dir * 4.1],
+  A: [...swingA, [1.92, 'sp10 hd-7 a104/8 b102/11 t47/49 u-27/32', 'out'], [2.26, settled, 'io']],
+  V: [...swingV, [1.92, 'sp-6 hd-10 a146/17 b122/23 t9/19 u14/25']],
+  R: [...swingR, [1.92, 78, 55, 85, 'out']],
+  yaw: [...swingYaw, [1.92, angle, 'out'], [2.06, angle + 17, 'out'], [2.26, angle, 'io']],
+  ik: swingGrip,
+  ev: [[.18, 'grip'], [.6, 'lift'], [.96, 'spin'], [1.24, 'spin'], [1.52, 'spin'], [1.77, 'whoosh'], [1.92, 'release', { d: 1 }]],
+});
+
+const EVOLUTION_MOVES = {
+  jumpingPiledriver: {
+    name: '점핑 파일드라이버', pos: 'front', hp: 21, stun: 28, gain: 16, lift: 1.5, self: .6, evolvedPower: 1, precise: true,
+    desc: '상대를 들어 세우고 두 발로 뛰어오른다. 착지한 뒤 말뚝 닻이나 핀으로 이어갈 수 있다.',
+    dur: 1.84, rel: 1.49, vf: -1, vel: [22, -7, .28], land: 'sup',
+    A: [
+      [0, tieA], [.22, 'sp49 hd-20 a52/42 b58/35 t55/66 u10/62 ox3'],
+      [.50, 'sp5 hd-2 a58/58 b64/59 t19/25 u-14/18 ox3', 'out'],
+      [.70, 'sp2 hd3 a54/61 b60/54 t50/72 u23/63 ox2', 'in'],
+      [.82, 'sp-6 hd3 a56/56 b67/49 t17/16 u-17/11 ox3', 'in'],
+      [.99, 'r-3 sp6 hd-5 a64/61 b61/54 t67/119 u53/113 lift21 ox7', 'out'],
+      [1.08, 'sp8 hd-5 a56/62 b60/58 t79/59 u65/70 lift18 ox9', 'lin'],
+      [1.23, 'sp10 hd-3 a46/59 b60/47 t95/14 u84/17 ox12', 'in'],
+      [1.30, 'sp25 hd-13 a44/53 b53/46 t94/15 u100/20 ox12', 'out'],
+      [1.43, 'r-8 sp24 hd-13 a43/28 b25/50 t86/31 u94/26 ox11'],
+      [1.57, 'sp26 hd-13 a20/56 b33/61 t75/73 u33/85 ox9'],
+      [1.84, settled + ' ox11', 'out'],
+    ],
+    V: [
+      [0, tieV], [.22, 'sp26 hd18 a18/44 b24/33 t13/40 u-8/37'],
+      [.50, 'sp0 hd-2 a157/20 b144/23 t15/38 u26/45'],
+      [.82, 'sp1 hd-4 a152/18 b139/24 t8/29 u22/39'],
+      [.99, 'sp-4 hd-6 a155/23 b143/32 t14/24 u19/39'],
+      [1.23, 'sp9 hd13 a139/16 b132/22 t21/32 u35/45', 'in'],
+      [1.34, 'sp16 hd17 a120/31 b111/35 t29/38 u40/54'],
+      [1.43, 'sp14 hd13 a129/32 b105/39 t36/53 u49/63'],
+      [1.49, 'sp8 hd4 a126/23 b94/28 t33/55 u44/65'],
+    ],
+    R: [
+      [0, 24, 'g', -18], [.22, 24, 40, -69], [.50, 20, 71, -179, 'out'],
+      [.70, 19, 63, -178], [.82, 19, 74, -181, 'in'], [.99, 21, 95, -179, 'out'],
+      [1.08, 24, 92, -177, 'lin'], [1.23, 30, 'g', -177, 'in'], [1.32, 34, 'g', -190],
+      [1.43, 41, 'g', -232, 'lin'], [1.49, 52, 'g', -267, 'out'],
+    ],
+    ik: [[.15, 1.43, 'N', 'pN'], [.16, 1.38, 'F', 'pF']],
+    ev: [[.18, 'grip'], [.47, 'lift'], [.82, 'whoosh'], [1.23, 'impact', { p: 1.53, d: 1, word: '콰앙!' }]],
+  },
+  swingDDT: {
+    name: '스윙 DDT', pos: 'front', hp: 13, stun: 23, gain: 12, lift: 0, self: .35, evolvedPower: 1, precise: true,
+    desc: '목을 감은 채 축발로 돌아 상대를 반대편에 꽂는다. 착지 위치에서 바로 핀을 노릴 수 있다.',
+    dur: 1.23, rel: .9, vf: -1, vel: [-20, -14, -.7], land: 'prone',
+    A: [
+      [0, 'sp24 hd-7 a77/74 b60/48 t26/35 u-19/21'],
+      [.20, 'sp24 hd-13 a86/72 b56/48 t40/64 u-19/34 ox3'],
+      [.39, 'r-12 sp16 hd-6 a73/93 b36/72 t30/43 u-23/32 ox9'],
+      [.57, 'r-27 sp4 hd12 a59/86 b25/64 t39/51 u-34/35 ox14'],
+      [.73, 'r-75 sp-4 hd16 a55/82 b40/52 t40/65 u9/57 ox11', 'in'],
+      [.84, 'r-84 sp-5 hd8 a60/63 b47/46 t38/52 u18/62 ox9', 'out'],
+      [1.23, 'r-76 sp-8 hd6 a50/55 b40/52 t26/57 u14/55 ox9'],
+    ],
+    V: [[0, 'sp58 hd23 a37/35 b44/25 t15/29 u-14/25'], [.2, 'sp60 hd8 a42/38 b52/36 t23/46 u-17/34'], [.39, 'sp49 hd2 a57/42 b42/43 t24/49 u-17/33'], [.57, 'sp28 hd12 a94/21 b104/23 t13/42 u16/52'], [.73, 'sp16 hd10 a130/28 b145/24 t11/38 u20/36'], [.9, 'sp8 hd-8 a146/24 b119/39 t10/25 u19/36']],
+    R: [[0, 28, 'g', -9], [.2, 31, 'g', -12], [.39, 22, 52, -31], [.57, -2, 55, -59, 'lin'], [.73, -31, 'g', -132, 'in'], [.9, -40, 'g', -117, 'out']],
+    front: [.35, .77],
+    ik: [[-.06, .86, 'N', 'neck'], [.14, .54, 'F', 'sN']],
+    ev: [[.08, 'grip'], [.34, 'step'], [.52, 'whoosh'], [.73, 'impact', { p: 1.12, d: 1, word: '콱!' }]],
+  },
+  reverseWhip: {
+    name: '리버스 아이리시 휩', pos: 'front', hp: 0, stun: 6, gain: 4, lift: 0, self: .1, tags: ['whip'], evolvedPower: 1, precise: true,
+    desc: '놓기 전 좌우 방향을 눌러 보낼 로프를 고른다. 로프에서 돌아오는 상대에게 받기 연계를 걸 수 있다.',
+    dur: .75, rel: .52, vf: -1, vel: [300, 0, 0], whip: 1, chooseRope: true,
+    A: [...whipA, [.42, 'sp10 hd-9 a95/24 b35/54 t38/40 u-31/20 ox0', 'in'], [.52, 'sp33 hd-15 a107/3 b24/54 t49/26 u-33/11 ox7', 'out'], [.75, settled + ' ox9']],
+    V: [...whipV, [.42, 'sp16 hd-4 a79/14 b38/46 t32/43 u-24/26'], [.52, 'sp-18 hd8 a73/30 b32/56 t36/48 u-25/23']],
+    R: [...whipR, [.42, 31, 'g', -7, 'in'], [.52, 49, 'g', 12, 'out']],
+    ik: [[-.06, .48, 'N', 'hN']],
+    ev: [[.07, 'grip'], [.33, 'step'], [.42, 'whoosh'], [.52, 'release', { d: 1 }]],
+    route: { start: .08, end: .32, back: reverseRelease, prompt: '보낼 로프 선택' },
+  },
+  turnbucklePowerbomb: {
+    name: '턴버클 파워밤', pos: 'front', hp: 18, stun: 23, gain: 16, lift: 1.5, self: .46, evolvedPower: 1, precise: true,
+    autoEquip: false, inheritFollow: false, need: 'rope', push: 1, toSeat: 1,
+    desc: '로프 가까이에서 상대를 들어 코너 위에 걸터앉힌다. 숙련으로 해금한 뒤 잡기 슬롯에 장착한다.',
+    dur: 1.64, rel: 1.30, vf: -1, vel: [-14, -20, .5], land: 'sup',
+    A: [
+      [0, tieA], [.24, 'sp48 hd-19 a51/37 b56/35 t54/65 u10/61'],
+      [.53, 'sp1 hd-5 a108/66 b116/52 t23/34 u-12/28', 'out'],
+      [.70, 'sp-11 hd-2 a142/34 b154/28 t17/25 u-21/19'],
+      [.89, 'sp-7 hd-2 a147/24 b151/23 t23/30 u-19/23 ox3'],
+      [1.04, 'sp11 hd-10 a150/13 b145/19 t44/40 u-29/21 ox8', 'in'],
+      [1.17, 'sp27 hd-11 a125/20 b132/19 t54/49 u-28/18 ox8', 'out'],
+      [1.37, 'sp21 hd-7 a53/53 b61/51 t32/40 u-21/25 ox2'],
+      [1.64, settled + ' ox-5'],
+    ],
+    V: [[0, tieV], [.24, 'sp56 hd17 a40/41 b44/39 t14/29 u-5/31'], [.53, 'sp12 hd-1 a104/30 b71/49 t54/45 u62/48'], [.70, 'sp-13 hd-6 a64/50 b77/35 t77/54 u91/57'], [.89, 'sp2 hd-8 a74/50 b66/47 t91/65 u88/56'], [1.04, 'sp18 hd7 a51/55 b58/55 t79/80 u70/76'], [1.21, 'sp14 hd9 a43/66 b35/68 t77/83 u73/86'], [1.3, 'sp8 hd5 a42/65 b36/64 t78/83 u76/86']],
+    R: [[0, 24, 'g', -17], [.24, 23, 48, -103], [.53, 14, 91, -53, 'out'], [.70, 10, 111, -6], [.89, 13, 113, -1], [1.04, 25, 90, 24, 'in'], [1.21, 31, 65, 1, 'out'], [1.30, 31, 65, 0]],
+    yaw: [[.72, 0, 'lin', 'V'], [1.13, 180, 'io']],
+    seatAlign: [1.01, 1.21],
+    ik: [[.10, .62, 'N', 'pN'], [.12, .62, 'F', 'pF'], [.64, 1.10, 'N', 'kF'], [.64, 1.08, 'F', 'kN']],
+    ev: [[.16, 'grip'], [.57, 'lift'], [.93, 'whoosh'], [1.21, 'impact', { p: 1.25, d: 1, word: '쾅!', wall: 1, contact: 'pelvis' }]],
+  },
+  slingshotSwing: {
+    name: '슬링샷 자이언트 스윙', pos: 'front', hp: 14, stun: 26, gain: 15, lift: 1.5, self: .5, sweep: 64, tags: ['swing'], evolvedPower: 1, precise: true,
+    desc: '발목을 잡고 돌린 뒤 가까이 떨어뜨려 연계한다. 회전 중 좌우를 고르면 그 방향으로 멀리 던진다.',
+    dur: 2.26, rel: 1.92, vf: -1, vel: [18, -12, .55], land: 'sup',
+    A: [...swingA, [1.77, 'sp-3 hd2 a79/32 b84/28 t52/61 u-24/48 ox4', 'out'], [1.92, 'sp28 hd-9 a68/17 b65/22 t48/65 u-23/51 ox8', 'in'], [2.26, settled + ' ox7']],
+    V: [...swingV, [1.77, 'sp-10 hd-14 a137/23 b125/28 t20/25 u29/32'], [1.91, 'sp5 hd2 a124/38 b108/46 t32/42 u23/47']],
+    R: [...swingR, [1.77, 54, 34, 90, 'out'], [1.90, 44, 'g', 93, 'in'], [1.92, 44, 'g', 94]],
+    yaw: [...swingYaw, [1.92, 1080, 'out']],
+    ik: [[.38, 1.88, 'N', 'aF'], [.39, 1.86, 'F', 'aN']],
+    ev: [[.18, 'grip'], [.6, 'lift'], [.96, 'spin'], [1.24, 'spin'], [1.52, 'spin'], [1.77, 'whoosh'], [1.90, 'impact', { p: 1.03, d: 1, word: '쿵!' }]],
+    route: { start: .85, end: 1.63, back: longSwing(-1, 900), forward: longSwing(1, 1080), prompt: '멀리 던질 방향 선택' },
+  },
+  sitoutChokeslam: {
+    name: '시트아웃 초크슬램', pos: 'front', hp: 18, stun: 21, gain: 15, lift: 1.7, self: .43, evolvedPower: 1, precise: true, sitout: true,
+    desc: '한 손으로 들어 올린 뒤 주저앉으며 상대를 등으로 내리친다. 아래를 누르면 착지에서 핀으로 이어진다.',
+    dur: 1.56, rel: 1.23, vf: -1, vel: [14, -9, -.32], land: 'sup', plant: [.87, 1.08, 'aN'],
+    A: [
+      [0, 'sp12 hd-6 a82/15 b29/53 t26/37 u-19/24'],
+      [.20, 'sp19 hd-8 a83/35 b34/53 t44/58 u-9/48 ox2'],
+      [.40, 'sp4 hd-7 a115/24 b45/53 t35/42 u-15/33 ox3', 'in'],
+      [.63, 'sp-8 hd-12 a156/12 b58/48 t18/19 u-19/20 ox4', 'out'],
+      [.80, 'sp-11 hd-11 a151/15 b52/41 t22/29 u-14/27 ox5'],
+      [.88, 'sp-7 hd-8 a145/25 b49/42 t43/38 u-19/25 ox5'],
+      [.97, 'sp1 hd-9 a131/32 b48/32 t56/59 u25/84 ox2', 'in'],
+      [1.055, 'r-7 sp13 hd-10 a111/31 b39/31 t73/43 u50/76 ox-1', 'lin'],
+      [1.14, 'sp24 hd-9 a72/14 b24/27 t103/14 u93/22 ox-4', 'in'],
+      [1.24, 'sp18 hd-8 a51/22 b-21/15 t98/22 u94/34 ox-4', 'out'],
+      [1.56, 'sp21 hd-12 a34/40 b-27/14 t89/31 u73/61 ox-4'],
+    ],
+    V: [
+      [0, 'sp-10 hd-14 a65/79 b74/80 t10/19 u-12/21'],
+      [.22, 'sp-14 hd-20 a73/81 b90/70 t13/27 u-8/24'],
+      [.63, 'sp-12 hd-13 a71/92 b83/83 t21/49 u4/36'],
+      [.80, 'sp-12 hd-7 a72/83 b77/79 t14/32 u-12/28'],
+      [.97, 'sp-13 hd-8 a85/51 b78/54 t22/44 u14/45'],
+      [1.055, 'sp-4 hd-11 a117/27 b91/49 t28/46 u21/49'],
+      [1.14, 'sp0 hd-4 a123/24 b99/41 t34/41 u22/37'],
+      [1.23, 'sp6 hd7 a123/32 b92/44 t37/49 u28/41'],
+    ],
+    R: [
+      [0, 33, 'g', -1], [.22, 30, 'g', 2], [.4, 27, 61, 9, 'in'], [.63, 25, 86, 11, 'out'],
+      [.80, 25, 91, 18], [.89, 25, 84, 25], [.97, 29, 73, 39, 'in'],
+      [1.055, 35, 46, 66, 'lin'], [1.14, 47, 'g', 92, 'in'], [1.23, 52, 'g', 96],
+    ],
+    ik: [[-.05, 1.17, 'N', 'neck']], ikV: [[.12, .98, 'both', 'A:hN']],
+    ev: [[.09, 'grip'], [.54, 'lift'], [.88, 'step'], [.96, 'whoosh'], [1.14, 'impact', { p: 1.34, d: 1, word: '쾅!' }]],
+  },
+  rotatingBackbreaker: {
+    name: '회전 백브레이커', pos: 'front', hp: 15, stun: 24, gain: 13, lift: 1.1, self: .35, evolvedPower: 1, precise: true,
+    desc: '안아 올린 채 반 바퀴 돌아 세운 무릎에 상대를 떨어뜨린다. 등 꺾기 조르기로 연결된다.',
+    dur: 1.49, rel: 1.20, vf: -1, vel: [-12, -8, .5], land: 'sup', turnWithYaw: true,
+    A: [
+      [0, tieA], [.21, 'sp37 hd-19 a63/40 b69/41 t53/63 u12/59 ox3'],
+      [.48, 'sp-7 hd-3 a107/50 b109/44 t26/34 u-18/31', 'out'],
+      [.67, 'sp-11 hd1 a110/49 b102/50 t25/41 u-17/30'],
+      [.88, 'sp6 hd-11 a89/55 b95/48 t53/67 u-9/61', 'in'],
+      [1.02, 'sp18 hd-10 a73/49 b79/43 t88/84 u-11/108', 'in'],
+      [1.10, 'sp29 hd-11 a65/53 b68/39 t89/86 u-11/111', 'out'],
+      [1.22, 'sp23 hd-10 a58/45 b65/41 t83/74 u-7/97'],
+      [1.49, settled],
+    ],
+    V: [[0, tieV], [.21, 'sp25 hd2 a47/57 b56/45 t23/46 u12/43'], [.48, 'sp-6 hd-6 a106/26 b84/49 t28/28 u18/47'], [.67, 'sp-8 hd-9 a117/20 b102/34 t21/34 u31/46'], [.88, 'sp-13 hd-15 a131/17 b104/35 t14/37 u19/50'], [1.02, 'sp-25 hd-23 a143/13 b99/26 t-10/43 u-5/61'], [1.20, 'sp-12 hd-12 a111/28 b104/42 t13/50 u28/47']],
+    R: [[0, 23, 'g', -12], [.21, 20, 43, 11], [.48, 17, 74, 79, 'out'], [.67, 18, 77, 87], [.88, 19, 66, 88], [1.02, 22, 40, 90, 'in'], [1.10, 24, 37, 93], [1.20, 29, 'g', 95, 'in']],
+    yaw: [[.43, 0], [.73, 112, 'io'], [.96, 180, 'out']],
+    brace: { start: .92, at: 1.02, end: 1.14 },
+    ik: [[.10, 1.12, 'N', 'pN'], [.11, 1.13, 'F', 'chest']],
+    ev: [[.12, 'grip'], [.43, 'lift'], [.75, 'step'], [1.02, 'impact', { p: 1.13, d: 1, word: '퍽!', contact: 'knee' }]],
+  },
+  draggingAnchorHold: {
+    name: '끌어잠그는 닻줄 조르기', pos: 'rear', hp: 13, stun: 22, gain: 14, lift: 0, self: .28, evolvedPower: 1, precise: true,
+    desc: '좌우 방향으로 잡은 채 짧게 이동한 뒤 무게를 실어 조인다. 상대는 연타로 탈출할 수 있다.',
+    dur: 2.36, rel: 2.13, vf: 1, vel: [14, -8, .28], land: 'prone',
+    drag: { start: .18, end: .98, speed: 54, max: 40, prompt: '잡은 채 위치 이동' }, sub: [1.04, 2.08], revAt: [.13, .33],
+    A: [
+      [0, 'sp9 hd-4 a72/60 b68/65 t23/30 u-20/23'],
+      [.18, 'sp15 hd-10 a76/74 b78/65 t32/45 u-20/34'],
+      [.52, 'r-11 sp18 hd-4 a82/76 b85/67 t32/43 u-25/35'],
+      [.98, 'r-12 sp18 hd-5 a78/79 b84/69 t37/51 u-22/44'],
+      [1.19, 'r-34 sp29 hd-4 a76/83 b91/70 t65/77 u44/90 ox-3', 'in'],
+      [1.36, 'r-41 sp28 hd-5 a81/92 b92/84 t81/63 u56/92 ox-6', 'out'],
+      [1.6, 'r-39 sp28 hd-5 a82/90 b93/81 t80/65 u56/92 ox-6'],
+      [1.87, 'r-42 sp26 hd-6 a87/95 b96/87 t83/63 u58/92 ox-6'],
+      [2.08, 'r-39 sp26 hd-6 a84/91 b95/83 t79/68 u55/91 ox-6'],
+      [2.36, 'sp23 hd-9 a32/67 b51/57 t58/86 u12/69 ox-7'],
+    ],
+    V: [
+      [0, 'sp1 hd-5 a34/61 b46/58 t11/21 u-10/23'],
+      [.18, 'sp-6 hd-9 a67/77 b76/71 t12/29 u-7/29'],
+      [.52, 'sp-9 hd-13 a71/79 b82/67 t15/32 u-14/29'],
+      [.98, 'sp-9 hd-19 a74/85 b84/77 t29/52 u4/44'],
+      [1.19, 'sp11 hd-15 a78/89 b80/88 t54/66 u38/74'],
+      [1.36, 'sp11 hd-15 a72/87 b81/83 t67/52 u48/77'],
+      [1.6, 'sp3 hd-11 a82/90 b89/81 t49/63 u63/68'],
+      [1.87, 'sp9 hd-18 a71/89 b80/85 t66/58 u49/76'],
+      [2.13, 'sp23 hd7 a57/62 b67/67 t51/68 u57/72'],
+    ],
+    R: [[0, 17, 'g', 0], [.18, 17, 'g', -2], [.52, 18, 'g', -9], [.98, 16, 'g', -13], [1.19, 14, 'g', -27, 'in'], [1.36, 14, 'g', -37, 'out'], [1.87, 13, 'g', -40], [2.13, 23, 'g', 19, 'in']],
+    ik: [[.01, 2.09, 'N', 'neck'], [.09, 2.09, 'F', 'sN']],
+    front: [.34, 2.12],
+    ev: [[.12, 'grip'], [1.19, 'squeeze', { d: .22 }], [1.47, 'squeeze', { d: .24 }], [1.75, 'squeeze', { d: .24 }], [2.06, 'squeeze', { d: .30, word: '으윽!' }]],
+  },
+};
+
+return { EVOLUTION_MOVES };
+})();
+// ---- data/mastery.js
+__m["data/mastery.js"] = (function () {
+// Move mastery. Every landed use of a grapple move or the finisher in a career match gives that move experience.
+// Each level adds a little damage; a few moves grow into a bigger version when the bar is full (MAX).
+const MASTERY = {
+  levels: [0, 20, 50, 90, 140, 200],   // experience where Lv1..Lv5 start (Lv5 = MAX)
+  bonus: .03,                           // damage per level: +15% at MAX
+  use: 10,                              // experience per landed use
+  cap: 4,                               // uses counted per move per match
+  practice: .5,                         // sparring counts half
+};
+const MAX_LV = MASTERY.levels.length - 1;
+// at MAX the move evolves: it is learned and takes the old one's place in every slot (the old one stays learned)
+const EVOLVE = {
+  bulldog: 'runningBulldog', suplex: 'f5', bodySlam: 'powerSlam', german: 'dragonSuplex',
+  piledriver: 'jumpingPiledriver', ddt: 'swingDDT', irishWhip: 'reverseWhip',
+  powerbomb: 'turnbucklePowerbomb', giantSwing: 'slingshotSwing', chokeslam: 'sitoutChokeslam',
+  backbreaker: 'rotatingBackbreaker', anchorHold: 'draggingAnchorHold',
+};
+const EVOLVED_FROM = Object.fromEntries(Object.entries(EVOLVE).map(([a, b]) => [b, a]));
+const finKey = id => 'fin:' + id;
+function masteryLv(xp = 0) { const L = MASTERY.levels; let lv = 0; while (lv < MAX_LV && xp >= L[lv + 1]) lv++; return lv; }
+function masteryInfo(xp = 0) {
+  const L = MASTERY.levels, lv = masteryLv(xp), max = lv >= MAX_LV;
+  return { lv, max, xp, from: L[lv], to: max ? L[lv] : L[lv + 1], k: max ? 1 : (xp - L[lv]) / (L[lv + 1] - L[lv]), bonus: lv * MASTERY.bonus };
+}
+const lvText = lv => (lv >= MAX_LV ? 'MAX' : 'Lv' + lv);
+
+return { masteryLv, masteryInfo, MASTERY, MAX_LV, EVOLVE, EVOLVED_FROM, finKey, lvText };
+})();
 // ---- data/moves.js
 __m["data/moves.js"] = (function () {
 // Wrestling moves. One entry = gameplay numbers + a two-person timeline. Add a move by adding an entry.
+const { EVOLUTION_MOVES } = __m["data/evolutionMoves.js"];
+const { EVOLVED_FROM } = __m["data/mastery.js"];
 /* Timeline conventions (attacker faces right, feet at 0,0):
    A  attacker poses   [t, pose, ease]
    V  victim poses     [t, pose, ease]   (victim drawn with facing vf: -1 faces the attacker, 1 same way)
@@ -3939,6 +4244,7 @@ const MOVES = {
   },
   dragonSuplex: {
     name: '드래곤 수플렉스', pos: 'rear', hp: 23, stun: 26, gain: 18, lift: 1.3, self: .55, evo: 'german', desc: '양팔로 목을 걸어 잠그고(풀 넬슨) 다리를 버틴 채 뒤로 넘긴다. 저먼 수플렉스가 진화한 기술.',
+    evolvedPower: 1,
     dur: 1.64, rel: 1.12, vf: 1, vel: [-70, -70, -1.2], land: 'sup',
     A: [[0, REAR_A], [.22, 'sp14 hd-6 a150/70 b150/70 t40/50 u0/50', 'io'], [.4, 'sp24 hd-4 a140/64 b142/62 t58/74 u8/64', 'io'], [.6, 'r-14 sp-30 hd-18 a150/50 b152/48 t22/32 u-12/34', 'out'], [.84, 'r-60 sp-50 hd-44 a160/30 b162/30 t72/98 u62/98 ox-12', 'in'], [1.2, 'r-62 sp-52 hd-46 a160/30 b162/30 t72/98 u62/98 ox-12'], [1.64, 'r-80 sp-10 hd-10 a110/20 b110/20 t50/80 u40/80 ox-12']],
     V: [[0, REAR_V], [.22, 'sp10 hd24 a120/30 b116/30 t20/34 u6/40'], [.4, 'sp6 hd26 a124/30 b120/30 t20/40 u6/44'], [.6, 'sp-18 hd10 a130/20 b130/20 t40/30 u30/44'], [.84, 'sp36 hd56 a160/20 b150/20 t84/24 u96/34'], [1.2, 'sp36 hd56 a150/30 b140/30 t80/30 u92/40']],
@@ -3981,6 +4287,7 @@ MOVES.fManta = Object.assign({}, MOVES.airplane, { name: '흑익 활강', pos: '
 MOVES.fOrca = Object.assign({}, MOVES.german, { name: '범고래 사냥', pos: 'fin', hp: 38, stun: 62, gain: 0, evo: null, sig: 0, quake: 55, desc: '허리를 끌어안아 높이 던져 꽂는다. 먹잇감을 던지는 범고래처럼.' });
 MOVES.fKraken = Object.assign({}, MOVES.giantSwing, { name: '심해 소용돌이', pos: 'fin', hp: 36, stun: 60, gain: 0, evo: null, sig: 0, desc: '다리를 휘감아 소용돌이처럼 돌리다 깊은 곳으로 내던진다.' });
 MOVES.fAbyss = Object.assign({}, MOVES.piledriver, { name: '심해 낙하', pos: 'fin', hp: 40, stun: 64, gain: 0, evo: null, sig: 0, quake: 70, desc: '거꾸로 들어 올린 채 깊은 바다로 가라앉듯 무겁게 꽂는다.' });
+for (const id in EVOLUTION_MOVES) MOVES[id] = { ...EVOLUTION_MOVES[id], evo: EVOLVED_FROM[id] };
 for (const id in MOVES) MOVES[id].id = id;
 
 // Looping tie-ups used while nobody has chosen a move yet, and the pinfall cover.
@@ -4700,13 +5007,14 @@ const FOLLOW = {
   powerbomb: [{ key: 'grab', id: 'powerbomb', lift: 1, name: '다시 들어 올려 한 번 더' }, { key: 'fin', id: 'spb3', parts: ['pbAgain', 'spb3'], lift: 1, cost: 50, syn: 'superBomb', name: '슈퍼 파워밤' }, { key: 'down', pin: 1.35 }],
   piledriver: [{ key: 'grab', id: 'anchorHammer' }, { key: 'down', pin: 1.35 }],
   chokeslam: [{ key: 'atk', id: 'bigElbow' }, { key: 'down', pin: 1.3 }],
+  sitoutChokeslam: [{ key: 'down', pin: 1.3, direct: 1, name: '그대로 누르기' }],
   giantSwing: [{ key: 'atk', id: 'fElbow' }, { key: 'down', pin: 1.2 }],
   airplane: [{ key: 'atk', id: 'bigElbow' }, { key: 'down', pin: 1.2 }],
   german: [{ key: 'grab', id: 'german', lift: 1, fixedPower: true, finishChain: true, name: '연속 저먼' }, { key: 'down', pin: 1.2 }],
   runningBulldog: [{ key: 'down', pin: 1.25 }],
   f5: [{ key: 'down', pin: 1.4 }],
   powerSlam: [{ key: 'atk', id: 'fElbow' }, { key: 'down', pin: 1.4, direct: 1, name: '그대로 누르기' }],
-  dragonSuplex: [{ key: 'grab', id: 'dragonSuplex', lift: 1, finishChain: true, name: '저먼에서 드래곤으로' }, { key: 'down', pin: 1.5 }],
+  dragonSuplex: [{ key: 'grab', id: 'dragonSuplex', lift: 1, fixedPower: true, finishChain: true, name: '저먼에서 드래곤으로' }, { key: 'down', pin: 1.5 }],
   cutter: [{ key: 'grab', id: 'anchorHammer' }, { key: 'down', pin: 1.2 }],
   spear: [{ key: 'grab', id: 'anchorHammer' }, { key: 'down', pin: 1.2 }],
   anchorHammer: [{ key: 'down', pin: 1.45, direct: 1, name: '그대로 누르기' }],
@@ -4754,6 +5062,7 @@ __m["data/synergy.js"] = (function () {
 //   how a chain runs: catch (after an Irish whip, K on the way back), follow (K right after the first move lets go),
 //   upgrade (pressed early in the first move: it turns into the longer one), seq (a three-move chain: the last hits harder)
 const { MOVES } = __m["data/moves.js"];
+const { EVOLVED_FROM } = __m["data/mastery.js"];
 const { COMBO_MOVES } = __m["data/combos.js"];
 const SYNERGY = {
   // ---- 백 관장 (two different moves)
@@ -4773,8 +5082,9 @@ const SYNERGY = {
   suplex2: { kind: 'chain', a: 'suplex', b: 'suplex', run: 'follow', lift: 1, power: 1.1, cost: 160000, name: '2연속 수플렉스', how: '수플렉스가 끝나면 K: 끌어올려 한 번 더' },
   bomb2: { kind: 'chain', a: 'powerbomb', b: 'powerbomb', run: 'follow', lift: 1, power: 1.15, cost: 260000, name: '2연속 파워밤', how: '파워밤이 끝나면 K: 다시 들어 올려 한 번 더' },
   slam2: { kind: 'chain', a: 'bodySlam', b: 'bodySlam', run: 'follow', lift: 1, power: 1.1, cost: 140000, name: '2연속 바디 슬램', how: '바디 슬램이 끝나면 K: 일으켜 한 번 더' },
+  // Match the Dragon chain before its German alias. Base damage is 23 on the opener and 20 on the follow-up.
+  dragon2: { kind: 'chain', a: 'dragonSuplex', b: 'dragonSuplex', run: 'follow', power: 20 / MOVES.dragonSuplex.hp, inherited: 'german2', cost: 240000, name: '저먼에서 드래곤으로', how: '첫 드래곤 수플렉스 적중 뒤 연계 게이지가 표시되면 K' },
   german2: { kind: 'chain', a: 'german', b: 'german', run: 'follow', power: 1.5, cost: 200000, name: '연속 저먼', how: '첫 저먼 수플렉스가 적중한 뒤 연계 게이지가 표시되면 K' },
-  dragon2: { kind: 'chain', a: 'dragonSuplex', b: 'dragonSuplex', run: 'follow', power: 1.25, cost: 240000, name: '저먼에서 드래곤으로', how: '첫 드래곤 수플렉스 적중 뒤 연계 게이지가 표시되면 K' },
   // ---- 파식대 학원: special
   superBomb: { kind: 'special', a: 'powerbomb', b: 'powerbomb', run: 'follow', power: 1, cost: 320000, name: '슈퍼 파워밤 · 북해 삼연타', how: '첫 파워밤 적중 뒤 연계 게이지가 표시되면 Space (에너지 50)' },
   swingElbow: { kind: 'special', a: 'giantSwing', b: 'fElbow', run: 'follow', power: 1.35, cost: 220000, name: '회오리 엘보', how: '자이언트 스윙이 끝나면 J: 어지러운 상대에게 엘보' },
@@ -4792,8 +5102,7 @@ const synReady = (known, S) => needMoves(S).every(id => known.includes(id));
 const synName = id => (MOVES[id] ? MOVES[id].name : COMBO_MOVES[id] ? COMBO_MOVES[id].name : id);
 // the 시너지 that a chain from `from` into `to` would be, if any (the computer's follow-ups are left alone)
 // an evolved move counts as the one it grew out of (2026-11-30: evolving no longer loses the chains)
-const BASE_OF = { runningBulldog: 'bulldog', f5: 'suplex', powerSlam: 'bodySlam', dragonSuplex: 'german' };
-const same = (x, y) => x === y || BASE_OF[x] === y;
+const same = (x, y) => x === y || EVOLVED_FROM[x] === y;
 function synergyOf(from, to, run) {
   for (const id in SYNERGY) { const S = SYNERGY[id]; if (same(from, S.a) && same(to, S.b) && (!run || S.run === run || (run === 'follow' && S.run === 'seq'))) return id; }
   return null;
@@ -4802,35 +5111,10 @@ function synergyOf(from, to, run) {
 function synAllowed(f, from, to, run) {
   const id = synergyOf(from, to, run);
   if (!id) return { ok: true, id: null };
-  return { ok: !f.syn || f.syn.has(id), id };
+  return { ok: !f.syn || f.syn.has(id) || f.syn.has(SYNERGY[id].inherited), id };
 }
 
 return { synMoves, needMoves, synergyOf, synAllowed, SYNERGY, SYN_KIND, fromTrainer, comboOnly, synReady, synName };
-})();
-// ---- data/mastery.js
-__m["data/mastery.js"] = (function () {
-// Move mastery. Every landed use of a grapple move or the finisher in a career match gives that move experience.
-// Each level adds a little damage; a few moves grow into a bigger version when the bar is full (MAX).
-const MASTERY = {
-  levels: [0, 20, 50, 90, 140, 200],   // experience where Lv1..Lv5 start (Lv5 = MAX)
-  bonus: .03,                           // damage per level: +15% at MAX
-  use: 10,                              // experience per landed use
-  cap: 4,                               // uses counted per move per match
-  practice: .5,                         // sparring counts half
-};
-const MAX_LV = MASTERY.levels.length - 1;
-// at MAX the move evolves: it is learned and takes the old one's place in every slot (the old one stays learned)
-const EVOLVE = { bulldog: 'runningBulldog', suplex: 'f5', bodySlam: 'powerSlam', german: 'dragonSuplex' };
-const EVOLVED_FROM = Object.fromEntries(Object.entries(EVOLVE).map(([a, b]) => [b, a]));
-const finKey = id => 'fin:' + id;
-function masteryLv(xp = 0) { const L = MASTERY.levels; let lv = 0; while (lv < MAX_LV && xp >= L[lv + 1]) lv++; return lv; }
-function masteryInfo(xp = 0) {
-  const L = MASTERY.levels, lv = masteryLv(xp), max = lv >= MAX_LV;
-  return { lv, max, xp, from: L[lv], to: max ? L[lv] : L[lv + 1], k: max ? 1 : (xp - L[lv]) / (L[lv + 1] - L[lv]), bonus: lv * MASTERY.bonus };
-}
-const lvText = lv => (lv >= MAX_LV ? 'MAX' : 'Lv' + lv);
-
-return { masteryLv, masteryInfo, MASTERY, MAX_LV, EVOLVE, EVOLVED_FROM, finKey, lvText };
 })();
 // ---- combat/ComboSystem.js
 __m["combat/ComboSystem.js"] = (function () {
@@ -4844,7 +5128,12 @@ const { MOVES } = __m["data/moves.js"];
 const { FOLLOW, COUNTERS, SPECIALS, SIGNATURES, COMBO } = __m["data/combos.js"];
 const { EVOLVE } = __m["data/mastery.js"];
 // an evolved move keeps the follow-ups of the move it grew out of (its own come first)
-for (const b in EVOLVE) { const e = EVOLVE[b]; if (FOLLOW[b]) FOLLOW[e] = (FOLLOW[e] || []).concat(FOLLOW[b].filter(x => !(FOLLOW[e] || []).some(y => y.id === x.id))); }
+for (const base in EVOLVE) {
+  const evo = EVOLVE[base];
+  if (!FOLLOW[base] || MOVES[evo].inheritFollow === false) continue;
+  const own = FOLLOW[evo] || [];
+  FOLLOW[evo] = own.concat(FOLLOW[base].filter(o => !own.some(n => n.key === o.key && n.id === o.id)));
+}
 const { J } = __m["anim/skeleton.js"];
 const KEYBUF = { atk: 'atk', grab: 'grab', fin: 'fin', down: 'downEdge' };
 const KEYNAME = { atk: 'atk', grab: 'grab', fin: 'fin', down: 'down' };
@@ -5042,8 +5331,8 @@ class ComboSystem {
     m.emit('special', { a: f, v, id, cost: sup ? SPECIALS.superGerman : 0 });
     return true;
   }
-  seat(v, a) {
-    const m = this.m, ar = m.arena, left = v.x < ar.mid, rx = left ? ar.ropeL : ar.ropeR, out = left ? -1 : 1;
+  seat(v, a, dir) {
+    const m = this.m, ar = m.arena, left = dir ? dir < 0 : v.x < ar.mid, rx = left ? ar.ropeL : ar.ropeR, out = left ? -1 : 1;
     v.dropRag();
     v.seat = { x: rx - out * 7, y: ar.matY - ar.ropeH - 5, face: out, t: 2.6 + (v.ai ? 0 : .4) };
     v.x = v.seat.x; v.y = v.seat.y; v.vx = v.vy = 0; v.side = 'in'; v.ground = true; v.face = out;
@@ -5464,7 +5753,7 @@ const CONTROL = {
       return;
     }
     if (!w.back && f.touchRope) { w.lean = B.ropeLean; w.rd = f.touchRope === 'L' ? -1 : 1; w.rx = f.x; return; }
-    if (!w.back && w.t > 1.6) { recover(f); return; }
+    if (!w.back && w.t > (w.outMax || 1.6)) { recover(f); return; }
     if (w.back) {
       if (w.t > .2 && f.consume('dodge')) { f.grabImm = .5; recover(f); return; }
       if (w.t > .3 && f.consume('atk')) { f.running = true; f.set('IDLE', { force: true }); f.vx = w.dir * 230; startAttack(f, ATTACKS[f.char.run]); return; }
@@ -6284,7 +6573,7 @@ return { GrappleSystem };
 __m["anim/paired.js"] = (function () {
 // Evaluates two-person move timelines into joints for both wrestlers, keeping hands attached by IK.
 const { DEG, EASE, clamp01, lerp } = __m["core/util.js"];
-const { pose, poseLerp, POSE_N, solveFK, ik2, J, JN, Joints } = __m["anim/skeleton.js"];
+const { pose, poseLerp, PF, POSE_N, solveFK, ik2, J, JN, Joints } = __m["anim/skeleton.js"];
 const compiledMoves = new WeakMap();
 function compileMove(m) {
   let c = compiledMoves.get(m);
@@ -6304,6 +6593,7 @@ function compileMove(m) {
   return c;
 }
 const tmpA = new Float32Array(POSE_N), tmpV = new Float32Array(POSE_N);
+const plantPose = new Float32Array(POSE_N), plantJoints = new Joints();
 function trackPose(K, t, out) {
   if (t <= K[0].t) { out.set(K[0].p); return out; }
   for (let i = 1; i < K.length; i++) if (t <= K[i].t) return poseLerp(K[i - 1].p, K[i].p, K[i].e(clamp01((t - K[i - 1].t) / (K[i].t - K[i - 1].t || 1))), out);
@@ -6320,7 +6610,7 @@ function yawAt(m, t) { const c = compileMove(m); return c.yaw ? trackVal(c.yaw, 
 const REF_H = 94;
 /* res: {front} front=true when the victim should be drawn over the attacker. Joints come out in attacker-local
    space: attacker feet at (0,0), facing right, y down. */
-function evalPaired(m, t, dA, dV, outA, outV, res, modA) {
+function evalPaired(m, t, dA, dV, outA, outV, res, modA, seat) {
   const c = compileMove(m), kA = dA.height / REF_H;
   trackPose(c.A, t, tmpA);
   if (modA) modA(tmpA);
@@ -6362,26 +6652,62 @@ function evalPaired(m, t, dA, dV, outA, outV, res, modA) {
       const mm = Math.max(.2, Math.abs(cs)); jt.S *= mm; jt.H = jt.H * mm; jt.yaw = Math.abs(cs);
     };
     if (!c.yawV) apply(outA, false);
-    if (!c.yawA) apply(outV, true);
+    if (!c.yawA) {
+      apply(outV, true);
+      // The hips turn in place as the arms guide the wrestler onto the pad.
+      if (m.seatAlign) for (let j = 0; j < JN; j++) P[j * 2] += px * (1 - cs);
+    }
     res.front = sn > .05;
     res.yaw = a;
   } else res.yaw = 0;
+  if (m.plant && t >= m.plant[0] && t <= m.plant[1]) {
+    const [start, end, foot] = m.plant, index = J[foot];
+    const w = EASE.io(clamp01(Math.min((t - start) / .04, (end - t) / .065)));
+    solveFK(trackPose(c.A, start, plantPose), dA, plantJoints);
+    const yaw = c.yaw && !c.yawV ? Math.cos(trackVal(c.yaw, start) * DEG) : 1;
+    shiftPose(outA.p, (plantJoints.x(index) * yaw - outA.x(index)) * w, 0);
+  }
+  if (m.front && t >= m.front[0] && t < m.front[1]) res.front = true;
+  if (seat && m.seatAlign && t >= m.seatAlign[0]) {
+    const [start, end] = m.seatAlign, u = EASE.io(clamp01((t - start) / (end - start)));
+    shiftPose(P, (seat.x - outV.x(J.pelvis)) * u, (seat.y - outV.y(J.pelvis)) * u);
+  }
+  if (m.brace && t >= m.brace.start && t <= m.brace.end) {
+    // Lower back meets the knee even when the wrestlers have different proportions.
+    const { start, at, end } = m.brace;
+    const u = EASE.io(clamp01(Math.min((t - start) / (at - start), (end - t) / (end - at))));
+    const x = lerp(outV.x(J.pelvis), outV.x(J.chest), .38);
+    const y = lerp(outV.y(J.pelvis), outV.y(J.chest), .38) + dV.gr[J.pelvis] * .65;
+    shiftPose(P, (outA.x(J.kN) - x) * u, (outA.y(J.kN) - dA.gr[J.kN] * .5 - y) * u);
+    res.front = true;
+  }
   const dirA = outA.face;
   for (const k of c.ik) {
     if (t < k.t0 || t > k.t1) continue;
     const w = Math.min(clamp01((t - k.t0) / .08), clamp01((k.t1 - t) / .05));
     const tx = P[k.j * 2], ty = P[k.j * 2 + 1];
-    const s = k.arm === 'N' ? 4 : 7, ap = outA.p;
-    const ex = ap[(s + 1) * 2], ey = ap[(s + 1) * 2 + 1], hx = ap[(s + 2) * 2], hy = ap[(s + 2) * 2 + 1];
-    ik2(ap, s, s + 1, s + 2, tx, ty, dA.ua, dA.fa, dirA);
-    if (w < 1) { ap[(s + 1) * 2] = lerp(ex, ap[(s + 1) * 2], w); ap[(s + 1) * 2 + 1] = lerp(ey, ap[(s + 1) * 2 + 1], w); ap[(s + 2) * 2] = lerp(hx, ap[(s + 2) * 2], w); ap[(s + 2) * 2 + 1] = lerp(hy, ap[(s + 2) * 2 + 1], w); }
+    solveGrip(outA.p, k.arm === 'N' ? 4 : 7, tx, ty, dA, dirA, w);
   }
   for (const k of c.ikV) {
     if (t < k.t0 || t > k.t1) continue;
     const tx = outA.p[k.j * 2], ty = outA.p[k.j * 2 + 1];
-    for (const s of k.arm === 'both' ? [4, 7] : k.arm === 'N' ? [4] : [7]) ik2(P, s, s + 1, s + 2, tx, ty, dV.ua, dV.fa, outV.face);
+    for (const s of k.arm === 'both' ? [4, 7] : k.arm === 'N' ? [4] : [7]) {
+      const w = m.precise ? Math.min(clamp01((t - k.t0) / .08), clamp01((k.t1 - t) / .06)) : 1;
+      solveGrip(P, s, tx, ty, dV, outV.face, w);
+    }
   }
   return res;
+}
+function solveGrip(p, s, x, y, d, face, weight) {
+  const ei = (s + 1) * 2, hi = (s + 2) * 2;
+  const ex = p[ei], ey = p[ei + 1], hx = p[hi], hy = p[hi + 1];
+  ik2(p, s, s + 1, s + 2, x, y, d.ua, d.fa, face);
+  if (weight >= 1) return;
+  p[ei] = lerp(ex, p[ei], weight); p[ei + 1] = lerp(ey, p[ei + 1], weight);
+  p[hi] = lerp(hx, p[hi], weight); p[hi + 1] = lerp(hy, p[hi + 1], weight);
+}
+function shiftPose(P, dx, dy) {
+  for (let i = 0; i < JN; i++) { P[i * 2] += dx; P[i * 2 + 1] += dy; }
 }
 function pairBuffers() { return { A: new Joints(), V: new Joints(), res: { front: false, yaw: 0 } }; }
 // Furthest forward and backward reach of the victim during a move, for keeping pairs inside the ring.
@@ -6391,6 +6717,12 @@ function moveExtent(m) {
   if (e) return e;
   let lo = 0, hi = 0;
   for (const k of m.R) { lo = Math.min(lo, k[1]); hi = Math.max(hi, k[1]); }
+  if (m.precise) {
+    for (const k of m.A) { const x = pose(k[1])[PF.ox]; lo = Math.min(lo, x); hi = Math.max(hi, x); }
+    for (const branch of [m.route?.back, m.route?.forward]) {
+      if (branch) for (const k of branch.R) { lo = Math.min(lo, k[1]); hi = Math.max(hi, k[1]); }
+    }
+  }
   e = { lo: lo - 16, hi: hi + 16 };
   extentMemo.set(m, e);
   return e;
@@ -6407,6 +6739,9 @@ const { BALANCE: B } = __m["data/balance.js"];
 const { MOVES } = __m["data/moves.js"];
 const { STATES } = __m["combat/StateMachine.js"];
 const { moveExtent, yawAt, compileMove } = __m["anim/paired.js"];
+const { J, PF } = __m["anim/skeleton.js"];
+const routeMoves = new WeakMap();
+
 // How many moves this down may carry (see BALANCE.moveChainByDown) and its index for the other per-down tables.
 function chainAllow(v) { const i = Math.max(0, Math.min(v.downs || 1, B.moveChainByDown.length) - 1); return { i, n: Math.min(B.moveChainMax, B.moveChainByDown[i]) }; }
 
@@ -6447,7 +6782,7 @@ class WrestlingMoveSystem {
     L.synergy = o.synergy;
     L.noFollow = !!o.noFollow;
     if (o.fixedPower) L.power = a.stats.grp * (o.power || 1);
-    if (a.evolved && a.evolved.has(mv.id)) L.power *= B.evolvedPower;   // a move grown out of mastery hits twice as hard
+    if (a.evolved?.has(mv.id)) L.power *= mv.evolvedPower ?? B.evolvedPower;
     L.whipCatch = !!o.whipCatch;
     a.link = v.link = L;
     m.links.push(L);
@@ -6488,11 +6823,13 @@ class WrestlingMoveSystem {
   }
   tick(L, dt) {
     const m = this.m, { a } = L;
-    let mv = L.move;
-    const before = L.t;
     L.t += dt;
+    if (L.v && L.move.route && !L.routeChosen) this.chooseRoute(L);
+    let mv = L.move;
     // eased slide into position
     if (L.shift) { const T = mv.push ? .46 : .4, k = clamp01(L.t / T), s = k * k * (3 - 2 * k); a.x = L.x0 + L.shift * s; if (k >= 1) { L.x0 = a.x; L.shift = 0; } }
+    if (L.v && mv.drag) this.drag(L, dt);
+    if (L.v && mv.precise && (L.t >= mv.rel || mv.ev[L.evI]?.[0] <= L.t)) m.anim.link(L, 0);
     if (L.v) this.placeVictim(L);
     this.reversal(L, dt);
     if (a.link !== L) return; // reversed or cancelled
@@ -6503,8 +6840,9 @@ class WrestlingMoveSystem {
     if (L.t >= mv.dur) {
       if (L.part < L.parts.length - 1) {
         const c = compileMove(mv), last = c.A[c.A.length - 1].p;
-        a.x += a.face * last[12];
+        a.x += a.face * last[PF.ox];
         L.part++; L.move = mv = MOVES[L.parts[L.part]]; L.t = 0; L.evI = 0; L.x0 = a.x; L.committed = true;
+        L.routeChosen = false; L.routeDir = 0; L.dragStep = 0; L.dragTravel = 0; L.dragOrigin = null;
         this.planShift(L);
         m.anim.freezeBlend(a, .1); if (L.v) m.anim.freezeBlend(L.v, .1);
         return;
@@ -6513,7 +6851,37 @@ class WrestlingMoveSystem {
       if (L.v && !L.released) this.release(L);
       this.finish(L);
     }
-    void before;
+  }
+  chooseRoute(L) {
+    const { a, move } = L, { route } = move, ar = this.m.arena;
+    if (L.t < route.start) return;
+    if (a.ctrl !== 'ai') {
+      if (a.intent.mx) L.routeDir = sgn(a.intent.mx) * a.face;
+    } else if (a.side === 'in' && ar.hasRing) {
+      const near = ar.nearRope(a.x);
+      if (move.whip || near.dist < 160 && L.v.hp < L.v.maxHp * .65) L.routeDir = near.dir * a.face;
+    }
+    if (L.t < route.end) return;
+    L.routeChosen = true;
+    const branch = L.routeDir < 0 ? route.back : L.routeDir > 0 ? route.forward : null;
+    if (!branch) return;
+    if (!routeMoves.has(branch)) routeMoves.set(branch, { ...move, ...branch, route: null });
+    L.move = routeMoves.get(branch);
+    L.noFollow ||= !!branch.noFollow;
+  }
+  drag(L, dt) {
+    const { a, move, t } = L, D = move.drag, ar = this.m.arena;
+    if (t < D.start || t > D.end || L.shift) { L.dragStep = 0; return; }
+    const inside = ar.hasRing && a.side === 'in', near = ar.nearRope(a.x);
+    const dir = a.ctrl === 'ai' ? (inside && near.dist < 95 ? -near.dir : 0) : sgn(a.intent.mx);
+    if (L.dragOrigin == null) L.dragOrigin = a.x;
+    const scale = a.dims.height / 94;
+    const lo = Math.max(L.dragOrigin - D.max, (inside ? ar.ropeL : ar.x0) + (a.face > 0 ? 30 : 46) * scale);
+    const hi = Math.min(L.dragOrigin + D.max, (inside ? ar.ropeR : ar.x1) - (a.face > 0 ? 46 : 30) * scale);
+    const from = a.x;
+    if (dir && lo <= hi) a.x = clamp(from + dir * D.speed * dt, lo, hi);
+    L.dragStep = (a.x - from) * a.face / (D.speed * dt || 1);
+    L.dragTravel = (L.dragTravel || 0) + Math.abs(a.x - from);
   }
   placeVictim(L) {
     const { a, v } = L;
@@ -6647,11 +7015,12 @@ class WrestlingMoveSystem {
     const m = this.m, { a, move } = L, v = L.v || L.relV;
     if (o.d && v?.alive) {
       // slammed onto a chair lying on the mat: the chair breaks and the rest of the move hits twice as hard
-      if (k === 'impact' && !L.chairK) { const ch = m.props.under(v); if (ch) { L.chairK = L.fin ? B.chairSlamFin : B.chairSlam; m.emit('chairSlam', { a, v, x: ch.x, y: ch.y, k: L.chairK }); if (!ch.owned) m.props.breakProp(ch, 'slam'); } }
+      const matImpact = k === 'impact' && !(move.precise && o.contact);
+      if (matImpact && !L.chairK) { const ch = m.props.under(v); if (ch) { L.chairK = L.fin ? B.chairSlamFin : B.chairSlam; m.emit('chairSlam', { a, v, x: ch.x, y: ch.y, k: L.chairK }); if (!ch.owned) m.props.breakProp(ch, 'slam'); } }
       // career mastery: a little more damage per level; each landed move (a finisher once) counts as one use
       const key = L.fin ? 'fin:' + L.fin.id : move.id, tag = L.fin ? 'fin' : L.part;
       // slammed onto the mat in the ring: a bonus that grows with how big the foe is next to you
-      const ring = k === 'impact' && v.side === 'in' && m.arena.hasRing ? B.slamBonus + B.slamBonusStrong * clamp(v.maxHp / Math.max(1, a.maxHp) - .8, 0, 1) : 0;
+      const ring = matImpact && v.side === 'in' && m.arena.hasRing ? B.slamBonus + B.slamBonusStrong * clamp(v.maxHp / Math.max(1, a.maxHp) - .8, 0, 1) : 0;
       if (ring && !L.slamSaid) { L.slamSaid = 1; if (ring >= .2) m.emit('slamBonus', { a, v, k: ring }); }
       if (L.crit && k === 'impact' && !L.critSaid) { L.critSaid = 1; m.emit('crit', { a, v, x: v.x, y: v.y - 40, move }); }
       const ck = L.crit ? B.critMul : 1, hp = move.hp * L.power * o.d * (1 + (a.mastery && a.mastery[key] || 0)) * (L.chairK || 1) * (1 + ring) * ck, st = move.stun * o.d * (L.chairK ? 1.3 : 1) * (L.crit ? B.critStun : 1) + (L.crit && k === 'impact' ? v.maxStun * B.critStunFlat * o.d : 0);
@@ -6659,7 +7028,7 @@ class WrestlingMoveSystem {
       const tide = !!(v.char && v.char.ow && B.tideMoves.includes(move.id)), tks = tide ? B.tideMoveStun : 1;   // 역조's moves on 선항 레슬링
       // the weapon war: the body comes down on an unfolded table: this blow, exactly x3 health (the stun as it is), and the table is gone
       let tk = tide ? B.tideMoveHp : 1;
-      const W = m.special && m.special.war, T = W && k === 'impact' && !L.tableHit ? W.tableUnder(v) : null;
+      const W = m.special && m.special.war, T = W && matImpact && !L.tableHit ? W.tableUnder(v) : null;
       if (T) { L.tableHit = true; tk *= B.tableK; W.breakTable(T, a, v); }
       if (tide && !L.tideSaid && (hp > 0 || st > 0)) { L.tideSaid = 1; m.emit('tideBite', { a, v, x: v.x, y: v.y - 50, move }); }
       m.combat.damage(v, hp * L.momentum * tk, st * L.momentum * tks, a, { move, pierce: tide, impact: k === 'impact', table: !!T });
@@ -6680,6 +7049,8 @@ class WrestlingMoveSystem {
   }
   contactPoint(L, o) {
     const v = L.v || L.relV || L.a;
+    if (o.contact === 'knee') return [L.a.joints.x(J.kN), L.a.joints.y(J.kN)];
+    if (o.contact === 'pelvis') return [v.joints.x(J.pelvis), v.joints.y(J.pelvis)];
     if (v.joints) { const j = v.joints, i = o.body ? 1 : 0; return [j.x(i), o.body || L.move.vf === undefined ? j.y(i) : L.a.y]; }
     return [v.x, v.y];
   }
@@ -6705,15 +7076,21 @@ class WrestlingMoveSystem {
     const standsUp = !!(move.whip || move.toSeat || move.stagger);
     const remaining = standsUp ? 0 : Math.max(0, L.remainingDown - (L.fin ? 0 : m.time - L.started));
     if (standsUp) v.strongDown = false;
-    if (!remaining && move.toSeat && v.hp > 0) { m.combo.seat(v, a); m.emit('release', { a, v, move, L }); return; }
+    if (!remaining && move.toSeat && v.hp > 0) { m.combo.seat(v, a, move.seatAlign ? a.face : undefined); m.emit('release', { a, v, move, L }); return; }
     // a victim spun half way round (yaw) faces the other way when let go
     const yawFlip = move.yaw && Math.cos(yawAt(move, L.t) * Math.PI / 180) < 0 ? -1 : 1;
     v.side = a.side; v.ground = false; v.face = a.face * move.vf * (L.faceFlip || 1) * yawFlip;
     const vel = move.vel || [0, -60, 0], k = 1 / Math.sqrt(v.stats.kbr);
     if (!remaining && move.whip) {
-      const dir = a.face;
+      const dir = a.face * (move.throwDir || 1);
+      if (L.usedTag !== L.part && !L.fin) a.moveUses[move.id] = (a.moveUses[move.id] || 0) + 1;
       v.face = dir; v.ground = true; v.y = a.y;
       v.whip = { dir, t: 0, speed: 290, back: false, lean: 0, max: .85, by: a };
+      if (move.chooseRope) {
+        const rope = dir < 0 ? m.arena.ropeL : m.arena.ropeR;
+        v.whip.outMax = Math.max(1.6, Math.abs(rope - v.x) / 290 + .2);
+        v.whip.max = Math.max(.85, Math.abs(rope - a.x) / 262 + .15);
+      }
       v.set('WHIPPED', { force: true }); v.stun = Math.max(v.stun, v.maxStun * .34); v.vx = dir * 290;
       m.emit('whip', { a, v });
       return;
@@ -6756,10 +7133,11 @@ class WrestlingMoveSystem {
     if (!a.alive) return;
     const c = compileMove(move), last = c.A[c.A.length - 1].p;
     m.anim.freezeBlend(a, .12);
-    a.x += a.face * last[12];
+    if (move.turnWithYaw && Math.cos(yawAt(move, move.dur) * Math.PI / 180) < 0) a.face *= -1;
+    a.x += a.face * last[PF.ox];
     a.ground = true; a.y = m.arena.ground(a.x, a.y, a.side);
     const selfT = (move.self || .2) / a.stats.rec * .5;
-    if (last[0] < -45 || last[0] > 45) { a.gettingUp = { wait: selfT * .5, dur: .5 / a.stats.rec, prot: .25, clip: last[0] < 0 ? 'getupSup' : 'getupProne' }; a.set('GET_UP', { force: true }); }
+    if (move.sitout || last[0] < -45 || last[0] > 45) { a.gettingUp = { wait: selfT * .5, dur: .5 / a.stats.rec, prot: .25, clip: last[0] < 0 || move.sitout ? 'getupSup' : 'getupProne' }; a.set('GET_UP', { force: true }); }
     else { a.landT = Math.max(.07, selfT * .6); a.set('IDLE', { force: true }); }
     if (move.endApron && m.arena.hasRing) { const ar = m.arena, left = a.x < ar.mid; a.side = 'out'; a.x = left ? ar.ropeL - 9 : ar.ropeR + 9; a.y = ar.matY; a.ground = true; a.vx = a.vy = 0; a.set('APRON', { force: true }); }
     m.emit('moveEnd', { a, move });
@@ -6961,7 +7339,20 @@ class AnimationSystem {
       a.gait += dt * 4.4 * L.walk * a.face;
       modA = p => { for (let i = 0; i < 16; i++) P3[i] = p[i]; gaitPose(p, a.gait, 'walk', .85); for (const i of [1, 2, 3, 4, 5, 6]) p[i] = P3[i]; };
     }
-    evalPaired(mv, t, a.dims, v ? v.dims : L.dV, a.joints, jV, B2.res, modA);
+    if (mv.drag && L.dragStep) {
+      modA = p => {
+        const phase = (L.dragTravel || 0) * .19;
+        const step = Math.sin(phase) * L.dragStep;
+        p[7] += step * 23; p[8] += Math.max(0, step) * 31;
+        p[9] -= step * 23; p[10] += Math.max(0, -step) * 31;
+      };
+    }
+    let seat;
+    if (mv.seatAlign && t >= mv.seatAlign[0]) {
+      const ar = this.m.arena, rx = a.face > 0 ? ar.ropeR : ar.ropeL;
+      seat = { x: (rx - a.x) * a.face - 7, y: ar.matY - ar.ropeH - 5 - a.y };
+    }
+    evalPaired(mv, t, a.dims, v ? v.dims : L.dV, a.joints, jV, B2.res, modA, seat);
     L.front = B2.res.front;
     if (L.kind === 'hold' && L.strikeT > 0) { // knee strike over the hold pose
       sampleClip(clip('knee'), .26 - L.strikeT, P1); solveFK(P1, a.dims, a.joints, {});
@@ -10679,6 +11070,14 @@ class HUD {
     // grapple choice
     if (L && L.kind === 'hold' && L.a === f && L.pos === 'carry') { this.carryMenu(g, m, f, L, camX); return; }
     if (L && L.kind === 'hold' && L.a === f) { this.grappleMenu(g, m, f, L, camX); return; }
+    if (L && L.kind === 'move' && L.a === f && L.v) {
+      const direction = L.move.route || L.move.drag;
+      if (direction && L.t >= direction.start && L.t < direction.end) {
+        const dir = (L.routeDir || 0) * f.face, keys = [inp.label('left'), inp.label('right')];
+        prompt(g, dir ? [keys[dir < 0 ? 0 : 1]] : keys, direction.prompt, 320, 301, { align: 'c', bg: 1 });
+        return;
+      }
+    }
     if (L && L.v === f) {
       const x = Math.round(f.x - camX), y = f.y - 118;
       if (L.kind === 'hold') {
@@ -12854,6 +13253,9 @@ class Career {
       delete L.down;
       delete L.kbr;
     }
+    for (const id of Object.keys(EVOLVE)) {
+      if (masteryLv(this.masteryOf(id)) === MAX_LV && this.d.known.includes(id)) this.unlockEvolution(id);
+    }
     // Very old saves used Fog King as the placeholder for a vacant title.
     if (!this.d.flags.champion && this.d.champ === 'fogking' && !this.d.flags.fogTitle) this.d.champ = null;
     this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
@@ -13419,11 +13821,18 @@ class Career {
       const lv = masteryLv(M[k]);
       out.gains.push({ k, name, add, lv });
       if (lv > lv0) out.ups.push({ k, name, lv, text: `${name} ${lvText(lv)} (피해 +${Math.round(lv * MASTERY.bonus * 100)}%)` });
-      const evo = EVOLVE[k];
-      if (lv >= MAX_LV && evo && MOVES[evo] && !d.known.includes(evo)) { d.known.push(evo); this.swapMove(k, evo); out.evolved.push({ from: k, to: evo, fromName: name, toName: MOVES[evo].name }); }
+      const evo = lv >= MAX_LV && this.unlockEvolution(k);
+      if (evo) out.evolved.push({ from: k, to: evo, fromName: name, toName: MOVES[evo].name });
     }
     out.gains.sort((a, b) => b.add - a.add);
     return out;
+  }
+  unlockEvolution(from) {
+    const to = EVOLVE[from], known = this.d.known;
+    if (!MOVES[to] || known.includes(to)) return null;
+    known.push(to);
+    if (MOVES[to].autoEquip !== false) this.swapMove(from, to);
+    return to;
   }
   // an evolved move takes the old one's place in every slot it was in
   swapMove(from, to) { const mv = this.d.moves; for (const pos of ['front', 'rear']) for (const s in mv[pos]) if (mv[pos][s] === from) mv[pos][s] = to; }
@@ -15175,10 +15584,10 @@ class MatchScene {
       case 'impact': {
         const p = o.p || 1;
         S.shake(Math.min(1, .25 + p * .22)); A.sfx('slam', { p });
-        fx.dust(gx, gy, p * .9); fx.ring(gx, gy, 40 + p * 30, '#ffffff', .35 + p * .1);
-        if (v) { const hx = v.joints.x(J.head), hy = v.joints.y(J.head); fx.spark(hx, hy, Math.min(2, p), fin ? fin.color : '#fff3b0'); fx.sweat(hx, hy, 4 + p * 2); }
-        if (o.word) fx.word(o.word, gx, gy - 60 - p * 8, fin ? fin.color : '#ffffff', fin ? 3 : 2);
-        this.m.arena.slam(gx, p);
+        if (!o.contact) { fx.dust(gx, gy, p * .9); fx.ring(gx, gy, 40 + p * 30, '#ffffff', .35 + p * .1); this.m.arena.slam(gx, p); }
+        if (o.contact && o.wall) this.m.arena.twang(a.face > 0 ? 'R' : 'L', 150 * p);
+        if (v) { const hx = v.joints.x(J.head), hy = v.joints.y(J.head); fx.spark(o.contact ? e.x : hx, o.contact ? e.y : hy, Math.min(2, p), fin ? fin.color : '#fff3b0'); fx.sweat(hx, hy, 4 + p * 2); }
+        if (o.word) fx.word(o.word, o.contact ? e.x : gx, o.contact ? e.y - 35 : gy - 60 - p * 8, fin ? fin.color : '#ffffff', fin ? 3 : 2);
         if (fin) { S.flash(1, 1, 1, .45); S.goal.zoom = Math.max(S.goal.zoom, 1.42); this.focusT = Math.max(this.focusT, .6); S.fx.chroma = 1; fx.screenLines = .5; fx.lineCol = fin.color; }
         if (o.spark) fx.weld(gx, gy - 60);
         this.ar.boost(.3 + p * .15); if (p >= 1) A.cheer(Math.min(1.5, p * .7));
@@ -20197,7 +20606,7 @@ __m["net/Net.js"] = (function () {
 // cloud server only introduces the two browsers; the match data goes directly between them. A room code is five
 // characters; the host's peer id is PREFIX + code.
 const PREFIX = 'nhs-slam-v1-', ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const NET_V = 3;
+const NET_V = 4;
 function newCode() { let s = ''; for (let i = 0; i < 5; i++) s += ALPHA[Math.floor(Math.random() * ALPHA.length)]; return s; }
 function cleanCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); }
 

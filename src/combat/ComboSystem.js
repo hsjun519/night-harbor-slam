@@ -8,7 +8,12 @@ import { MOVES } from '../data/moves.js';
 import { FOLLOW, COUNTERS, SPECIALS, SIGNATURES, COMBO } from '../data/combos.js';
 import { EVOLVE } from '../data/mastery.js';
 // an evolved move keeps the follow-ups of the move it grew out of (its own come first)
-for (const b in EVOLVE) { const e = EVOLVE[b]; if (FOLLOW[b]) FOLLOW[e] = (FOLLOW[e] || []).concat(FOLLOW[b].filter(x => !(FOLLOW[e] || []).some(y => y.id === x.id))); }
+for (const base in EVOLVE) {
+  const evo = EVOLVE[base];
+  if (!FOLLOW[base] || MOVES[evo].inheritFollow === false) continue;
+  const own = FOLLOW[evo] || [];
+  FOLLOW[evo] = own.concat(FOLLOW[base].filter(o => !own.some(n => n.key === o.key && n.id === o.id)));
+}
 import { J } from '../anim/skeleton.js';
 
 const KEYBUF = { atk: 'atk', grab: 'grab', fin: 'fin', down: 'downEdge' };
@@ -207,8 +212,8 @@ export class ComboSystem {
     m.emit('special', { a: f, v, id, cost: sup ? SPECIALS.superGerman : 0 });
     return true;
   }
-  seat(v, a) {
-    const m = this.m, ar = m.arena, left = v.x < ar.mid, rx = left ? ar.ropeL : ar.ropeR, out = left ? -1 : 1;
+  seat(v, a, dir) {
+    const m = this.m, ar = m.arena, left = dir ? dir < 0 : v.x < ar.mid, rx = left ? ar.ropeL : ar.ropeR, out = left ? -1 : 1;
     v.dropRag();
     v.seat = { x: rx - out * 7, y: ar.matY - ar.ropeH - 5, face: out, t: 2.6 + (v.ai ? 0 : .4) };
     v.x = v.seat.x; v.y = v.seat.y; v.vx = v.vy = 0; v.side = 'in'; v.ground = true; v.face = out;

@@ -356,7 +356,7 @@ export const CONTROL = {
       return;
     }
     if (!w.back && f.touchRope) { w.lean = B.ropeLean; w.rd = f.touchRope === 'L' ? -1 : 1; w.rx = f.x; return; }
-    if (!w.back && w.t > 1.6) { recover(f); return; }
+    if (!w.back && w.t > (w.outMax || 1.6)) { recover(f); return; }
     if (w.back) {
       if (w.t > .2 && f.consume('dodge')) { f.grabImm = .5; recover(f); return; }
       if (w.t > .3 && f.consume('atk')) { f.running = true; f.set('IDLE', { force: true }); f.vx = w.dir * 230; startAttack(f, ATTACKS[f.char.run]); return; }

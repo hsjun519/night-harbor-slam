@@ -9,7 +9,12 @@ export const MASTERY = {
 };
 export const MAX_LV = MASTERY.levels.length - 1;
 // at MAX the move evolves: it is learned and takes the old one's place in every slot (the old one stays learned)
-export const EVOLVE = { bulldog: 'runningBulldog', suplex: 'f5', bodySlam: 'powerSlam', german: 'dragonSuplex' };
+export const EVOLVE = {
+  bulldog: 'runningBulldog', suplex: 'f5', bodySlam: 'powerSlam', german: 'dragonSuplex',
+  piledriver: 'jumpingPiledriver', ddt: 'swingDDT', irishWhip: 'reverseWhip',
+  powerbomb: 'turnbucklePowerbomb', giantSwing: 'slingshotSwing', chokeslam: 'sitoutChokeslam',
+  backbreaker: 'rotatingBackbreaker', anchorHold: 'draggingAnchorHold',
+};
 export const EVOLVED_FROM = Object.fromEntries(Object.entries(EVOLVE).map(([a, b]) => [b, a]));
 export const finKey = id => 'fin:' + id;
 export function masteryLv(xp = 0) { const L = MASTERY.levels; let lv = 0; while (lv < MAX_LV && xp >= L[lv + 1]) lv++; return lv; }

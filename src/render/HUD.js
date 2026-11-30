@@ -164,6 +164,14 @@ export class HUD {
     // grapple choice
     if (L && L.kind === 'hold' && L.a === f && L.pos === 'carry') { this.carryMenu(g, m, f, L, camX); return; }
     if (L && L.kind === 'hold' && L.a === f) { this.grappleMenu(g, m, f, L, camX); return; }
+    if (L && L.kind === 'move' && L.a === f && L.v) {
+      const direction = L.move.route || L.move.drag;
+      if (direction && L.t >= direction.start && L.t < direction.end) {
+        const dir = (L.routeDir || 0) * f.face, keys = [inp.label('left'), inp.label('right')];
+        prompt(g, dir ? [keys[dir < 0 ? 0 : 1]] : keys, direction.prompt, 320, 301, { align: 'c', bg: 1 });
+        return;
+      }
+    }
     if (L && L.v === f) {
       const x = Math.round(f.x - camX), y = f.y - 118;
       if (L.kind === 'hold') {

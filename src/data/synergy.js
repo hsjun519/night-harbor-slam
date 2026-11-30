@@ -6,6 +6,7 @@
 //   how a chain runs: catch (after an Irish whip, K on the way back), follow (K right after the first move lets go),
 //   upgrade (pressed early in the first move: it turns into the longer one), seq (a three-move chain: the last hits harder)
 import { MOVES } from './moves.js';
+import { EVOLVED_FROM } from './mastery.js';
 import { COMBO_MOVES } from './combos.js';
 
 export const SYNERGY = {
@@ -26,8 +27,9 @@ export const SYNERGY = {
   suplex2: { kind: 'chain', a: 'suplex', b: 'suplex', run: 'follow', lift: 1, power: 1.1, cost: 160000, name: '2연속 수플렉스', how: '수플렉스가 끝나면 K: 끌어올려 한 번 더' },
   bomb2: { kind: 'chain', a: 'powerbomb', b: 'powerbomb', run: 'follow', lift: 1, power: 1.15, cost: 260000, name: '2연속 파워밤', how: '파워밤이 끝나면 K: 다시 들어 올려 한 번 더' },
   slam2: { kind: 'chain', a: 'bodySlam', b: 'bodySlam', run: 'follow', lift: 1, power: 1.1, cost: 140000, name: '2연속 바디 슬램', how: '바디 슬램이 끝나면 K: 일으켜 한 번 더' },
+  // Match the Dragon chain before its German alias. Base damage is 23 on the opener and 20 on the follow-up.
+  dragon2: { kind: 'chain', a: 'dragonSuplex', b: 'dragonSuplex', run: 'follow', power: 20 / MOVES.dragonSuplex.hp, inherited: 'german2', cost: 240000, name: '저먼에서 드래곤으로', how: '첫 드래곤 수플렉스 적중 뒤 연계 게이지가 표시되면 K' },
   german2: { kind: 'chain', a: 'german', b: 'german', run: 'follow', power: 1.5, cost: 200000, name: '연속 저먼', how: '첫 저먼 수플렉스가 적중한 뒤 연계 게이지가 표시되면 K' },
-  dragon2: { kind: 'chain', a: 'dragonSuplex', b: 'dragonSuplex', run: 'follow', power: 1.25, cost: 240000, name: '저먼에서 드래곤으로', how: '첫 드래곤 수플렉스 적중 뒤 연계 게이지가 표시되면 K' },
   // ---- 파식대 학원: special
   superBomb: { kind: 'special', a: 'powerbomb', b: 'powerbomb', run: 'follow', power: 1, cost: 320000, name: '슈퍼 파워밤 · 북해 삼연타', how: '첫 파워밤 적중 뒤 연계 게이지가 표시되면 Space (에너지 50)' },
   swingElbow: { kind: 'special', a: 'giantSwing', b: 'fElbow', run: 'follow', power: 1.35, cost: 220000, name: '회오리 엘보', how: '자이언트 스윙이 끝나면 J: 어지러운 상대에게 엘보' },
@@ -45,8 +47,7 @@ export const synReady = (known, S) => needMoves(S).every(id => known.includes(id
 export const synName = id => (MOVES[id] ? MOVES[id].name : COMBO_MOVES[id] ? COMBO_MOVES[id].name : id);
 // the 시너지 that a chain from `from` into `to` would be, if any (the computer's follow-ups are left alone)
 // an evolved move counts as the one it grew out of (2026-11-30: evolving no longer loses the chains)
-const BASE_OF = { runningBulldog: 'bulldog', f5: 'suplex', powerSlam: 'bodySlam', dragonSuplex: 'german' };
-const same = (x, y) => x === y || BASE_OF[x] === y;
+const same = (x, y) => x === y || EVOLVED_FROM[x] === y;
 export function synergyOf(from, to, run) {
   for (const id in SYNERGY) { const S = SYNERGY[id]; if (same(from, S.a) && same(to, S.b) && (!run || S.run === run || (run === 'follow' && S.run === 'seq'))) return id; }
   return null;
@@ -55,5 +56,5 @@ export function synergyOf(from, to, run) {
 export function synAllowed(f, from, to, run) {
   const id = synergyOf(from, to, run);
   if (!id) return { ok: true, id: null };
-  return { ok: !f.syn || f.syn.has(id), id };
+  return { ok: !f.syn || f.syn.has(id) || f.syn.has(SYNERGY[id].inherited), id };
 }

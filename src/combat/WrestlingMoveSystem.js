@@ -5,6 +5,9 @@ import { BALANCE as B } from '../data/balance.js';
 import { MOVES } from '../data/moves.js';
 import { STATES } from './StateMachine.js';
 import { moveExtent, yawAt, compileMove } from '../anim/paired.js';
+import { J, PF } from '../anim/skeleton.js';
+
+const routeMoves = new WeakMap();
 
 // How many moves this down may carry (see BALANCE.moveChainByDown) and its index for the other per-down tables.
 export function chainAllow(v) { const i = Math.max(0, Math.min(v.downs || 1, B.moveChainByDown.length) - 1); return { i, n: Math.min(B.moveChainMax, B.moveChainByDown[i]) }; }
@@ -46,7 +49,7 @@ export class WrestlingMoveSystem {
     L.synergy = o.synergy;
     L.noFollow = !!o.noFollow;
     if (o.fixedPower) L.power = a.stats.grp * (o.power || 1);
-    if (a.evolved && a.evolved.has(mv.id)) L.power *= B.evolvedPower;   // a move grown out of mastery hits twice as hard
+    if (a.evolved?.has(mv.id)) L.power *= mv.evolvedPower ?? B.evolvedPower;
     L.whipCatch = !!o.whipCatch;
     a.link = v.link = L;
     m.links.push(L);
@@ -87,11 +90,13 @@ export class WrestlingMoveSystem {
   }
   tick(L, dt) {
     const m = this.m, { a } = L;
-    let mv = L.move;
-    const before = L.t;
     L.t += dt;
+    if (L.v && L.move.route && !L.routeChosen) this.chooseRoute(L);
+    let mv = L.move;
     // eased slide into position
     if (L.shift) { const T = mv.push ? .46 : .4, k = clamp01(L.t / T), s = k * k * (3 - 2 * k); a.x = L.x0 + L.shift * s; if (k >= 1) { L.x0 = a.x; L.shift = 0; } }
+    if (L.v && mv.drag) this.drag(L, dt);
+    if (L.v && mv.precise && (L.t >= mv.rel || mv.ev[L.evI]?.[0] <= L.t)) m.anim.link(L, 0);
     if (L.v) this.placeVictim(L);
     this.reversal(L, dt);
     if (a.link !== L) return; // reversed or cancelled
@@ -102,8 +107,9 @@ export class WrestlingMoveSystem {
     if (L.t >= mv.dur) {
       if (L.part < L.parts.length - 1) {
         const c = compileMove(mv), last = c.A[c.A.length - 1].p;
-        a.x += a.face * last[12];
+        a.x += a.face * last[PF.ox];
         L.part++; L.move = mv = MOVES[L.parts[L.part]]; L.t = 0; L.evI = 0; L.x0 = a.x; L.committed = true;
+        L.routeChosen = false; L.routeDir = 0; L.dragStep = 0; L.dragTravel = 0; L.dragOrigin = null;
         this.planShift(L);
         m.anim.freezeBlend(a, .1); if (L.v) m.anim.freezeBlend(L.v, .1);
         return;
@@ -112,7 +118,37 @@ export class WrestlingMoveSystem {
       if (L.v && !L.released) this.release(L);
       this.finish(L);
     }
-    void before;
+  }
+  chooseRoute(L) {
+    const { a, move } = L, { route } = move, ar = this.m.arena;
+    if (L.t < route.start) return;
+    if (a.ctrl !== 'ai') {
+      if (a.intent.mx) L.routeDir = sgn(a.intent.mx) * a.face;
+    } else if (a.side === 'in' && ar.hasRing) {
+      const near = ar.nearRope(a.x);
+      if (move.whip || near.dist < 160 && L.v.hp < L.v.maxHp * .65) L.routeDir = near.dir * a.face;
+    }
+    if (L.t < route.end) return;
+    L.routeChosen = true;
+    const branch = L.routeDir < 0 ? route.back : L.routeDir > 0 ? route.forward : null;
+    if (!branch) return;
+    if (!routeMoves.has(branch)) routeMoves.set(branch, { ...move, ...branch, route: null });
+    L.move = routeMoves.get(branch);
+    L.noFollow ||= !!branch.noFollow;
+  }
+  drag(L, dt) {
+    const { a, move, t } = L, D = move.drag, ar = this.m.arena;
+    if (t < D.start || t > D.end || L.shift) { L.dragStep = 0; return; }
+    const inside = ar.hasRing && a.side === 'in', near = ar.nearRope(a.x);
+    const dir = a.ctrl === 'ai' ? (inside && near.dist < 95 ? -near.dir : 0) : sgn(a.intent.mx);
+    if (L.dragOrigin == null) L.dragOrigin = a.x;
+    const scale = a.dims.height / 94;
+    const lo = Math.max(L.dragOrigin - D.max, (inside ? ar.ropeL : ar.x0) + (a.face > 0 ? 30 : 46) * scale);
+    const hi = Math.min(L.dragOrigin + D.max, (inside ? ar.ropeR : ar.x1) - (a.face > 0 ? 46 : 30) * scale);
+    const from = a.x;
+    if (dir && lo <= hi) a.x = clamp(from + dir * D.speed * dt, lo, hi);
+    L.dragStep = (a.x - from) * a.face / (D.speed * dt || 1);
+    L.dragTravel = (L.dragTravel || 0) + Math.abs(a.x - from);
   }
   placeVictim(L) {
     const { a, v } = L;
@@ -246,11 +282,12 @@ export class WrestlingMoveSystem {
     const m = this.m, { a, move } = L, v = L.v || L.relV;
     if (o.d && v?.alive) {
       // slammed onto a chair lying on the mat: the chair breaks and the rest of the move hits twice as hard
-      if (k === 'impact' && !L.chairK) { const ch = m.props.under(v); if (ch) { L.chairK = L.fin ? B.chairSlamFin : B.chairSlam; m.emit('chairSlam', { a, v, x: ch.x, y: ch.y, k: L.chairK }); if (!ch.owned) m.props.breakProp(ch, 'slam'); } }
+      const matImpact = k === 'impact' && !(move.precise && o.contact);
+      if (matImpact && !L.chairK) { const ch = m.props.under(v); if (ch) { L.chairK = L.fin ? B.chairSlamFin : B.chairSlam; m.emit('chairSlam', { a, v, x: ch.x, y: ch.y, k: L.chairK }); if (!ch.owned) m.props.breakProp(ch, 'slam'); } }
       // career mastery: a little more damage per level; each landed move (a finisher once) counts as one use
       const key = L.fin ? 'fin:' + L.fin.id : move.id, tag = L.fin ? 'fin' : L.part;
       // slammed onto the mat in the ring: a bonus that grows with how big the foe is next to you
-      const ring = k === 'impact' && v.side === 'in' && m.arena.hasRing ? B.slamBonus + B.slamBonusStrong * clamp(v.maxHp / Math.max(1, a.maxHp) - .8, 0, 1) : 0;
+      const ring = matImpact && v.side === 'in' && m.arena.hasRing ? B.slamBonus + B.slamBonusStrong * clamp(v.maxHp / Math.max(1, a.maxHp) - .8, 0, 1) : 0;
       if (ring && !L.slamSaid) { L.slamSaid = 1; if (ring >= .2) m.emit('slamBonus', { a, v, k: ring }); }
       if (L.crit && k === 'impact' && !L.critSaid) { L.critSaid = 1; m.emit('crit', { a, v, x: v.x, y: v.y - 40, move }); }
       const ck = L.crit ? B.critMul : 1, hp = move.hp * L.power * o.d * (1 + (a.mastery && a.mastery[key] || 0)) * (L.chairK || 1) * (1 + ring) * ck, st = move.stun * o.d * (L.chairK ? 1.3 : 1) * (L.crit ? B.critStun : 1) + (L.crit && k === 'impact' ? v.maxStun * B.critStunFlat * o.d : 0);
@@ -258,7 +295,7 @@ export class WrestlingMoveSystem {
       const tide = !!(v.char && v.char.ow && B.tideMoves.includes(move.id)), tks = tide ? B.tideMoveStun : 1;   // 역조's moves on 선항 레슬링
       // the weapon war: the body comes down on an unfolded table: this blow, exactly x3 health (the stun as it is), and the table is gone
       let tk = tide ? B.tideMoveHp : 1;
-      const W = m.special && m.special.war, T = W && k === 'impact' && !L.tableHit ? W.tableUnder(v) : null;
+      const W = m.special && m.special.war, T = W && matImpact && !L.tableHit ? W.tableUnder(v) : null;
       if (T) { L.tableHit = true; tk *= B.tableK; W.breakTable(T, a, v); }
       if (tide && !L.tideSaid && (hp > 0 || st > 0)) { L.tideSaid = 1; m.emit('tideBite', { a, v, x: v.x, y: v.y - 50, move }); }
       m.combat.damage(v, hp * L.momentum * tk, st * L.momentum * tks, a, { move, pierce: tide, impact: k === 'impact', table: !!T });
@@ -279,6 +316,8 @@ export class WrestlingMoveSystem {
   }
   contactPoint(L, o) {
     const v = L.v || L.relV || L.a;
+    if (o.contact === 'knee') return [L.a.joints.x(J.kN), L.a.joints.y(J.kN)];
+    if (o.contact === 'pelvis') return [v.joints.x(J.pelvis), v.joints.y(J.pelvis)];
     if (v.joints) { const j = v.joints, i = o.body ? 1 : 0; return [j.x(i), o.body || L.move.vf === undefined ? j.y(i) : L.a.y]; }
     return [v.x, v.y];
   }
@@ -304,15 +343,21 @@ export class WrestlingMoveSystem {
     const standsUp = !!(move.whip || move.toSeat || move.stagger);
     const remaining = standsUp ? 0 : Math.max(0, L.remainingDown - (L.fin ? 0 : m.time - L.started));
     if (standsUp) v.strongDown = false;
-    if (!remaining && move.toSeat && v.hp > 0) { m.combo.seat(v, a); m.emit('release', { a, v, move, L }); return; }
+    if (!remaining && move.toSeat && v.hp > 0) { m.combo.seat(v, a, move.seatAlign ? a.face : undefined); m.emit('release', { a, v, move, L }); return; }
     // a victim spun half way round (yaw) faces the other way when let go
     const yawFlip = move.yaw && Math.cos(yawAt(move, L.t) * Math.PI / 180) < 0 ? -1 : 1;
     v.side = a.side; v.ground = false; v.face = a.face * move.vf * (L.faceFlip || 1) * yawFlip;
     const vel = move.vel || [0, -60, 0], k = 1 / Math.sqrt(v.stats.kbr);
     if (!remaining && move.whip) {
-      const dir = a.face;
+      const dir = a.face * (move.throwDir || 1);
+      if (L.usedTag !== L.part && !L.fin) a.moveUses[move.id] = (a.moveUses[move.id] || 0) + 1;
       v.face = dir; v.ground = true; v.y = a.y;
       v.whip = { dir, t: 0, speed: 290, back: false, lean: 0, max: .85, by: a };
+      if (move.chooseRope) {
+        const rope = dir < 0 ? m.arena.ropeL : m.arena.ropeR;
+        v.whip.outMax = Math.max(1.6, Math.abs(rope - v.x) / 290 + .2);
+        v.whip.max = Math.max(.85, Math.abs(rope - a.x) / 262 + .15);
+      }
       v.set('WHIPPED', { force: true }); v.stun = Math.max(v.stun, v.maxStun * .34); v.vx = dir * 290;
       m.emit('whip', { a, v });
       return;
@@ -355,10 +400,11 @@ export class WrestlingMoveSystem {
     if (!a.alive) return;
     const c = compileMove(move), last = c.A[c.A.length - 1].p;
     m.anim.freezeBlend(a, .12);
-    a.x += a.face * last[12];
+    if (move.turnWithYaw && Math.cos(yawAt(move, move.dur) * Math.PI / 180) < 0) a.face *= -1;
+    a.x += a.face * last[PF.ox];
     a.ground = true; a.y = m.arena.ground(a.x, a.y, a.side);
     const selfT = (move.self || .2) / a.stats.rec * .5;
-    if (last[0] < -45 || last[0] > 45) { a.gettingUp = { wait: selfT * .5, dur: .5 / a.stats.rec, prot: .25, clip: last[0] < 0 ? 'getupSup' : 'getupProne' }; a.set('GET_UP', { force: true }); }
+    if (move.sitout || last[0] < -45 || last[0] > 45) { a.gettingUp = { wait: selfT * .5, dur: .5 / a.stats.rec, prot: .25, clip: last[0] < 0 || move.sitout ? 'getupSup' : 'getupProne' }; a.set('GET_UP', { force: true }); }
     else { a.landT = Math.max(.07, selfT * .6); a.set('IDLE', { force: true }); }
     if (move.endApron && m.arena.hasRing) { const ar = m.arena, left = a.x < ar.mid; a.side = 'out'; a.x = left ? ar.ropeL - 9 : ar.ropeR + 9; a.y = ar.matY; a.ground = true; a.vx = a.vy = 0; a.set('APRON', { force: true }); }
     m.emit('moveEnd', { a, move });

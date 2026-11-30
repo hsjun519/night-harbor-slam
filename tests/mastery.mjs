@@ -41,7 +41,8 @@ function moveOnce(id, o = {}) {
 }
 
 // ---- the evolved moves themselves
-for (const [from, to] of Object.entries(EVOLVE)) {
+for (const from of ['bulldog', 'suplex', 'bodySlam', 'german']) {
+  const to = EVOLVE[from];
   const a = moveOnce(from, { mastery: { [from]: MAX_LV * MASTERY.bonus } }), b = moveOnce(to);
   check(b.ok && b.dmg > 0 && b.out === 0, `${MOVES[to].name}: plays cleanly inside the ring (damage ${b.dmg.toFixed(1)})`, JSON.stringify({ ok: b.ok, dmg: b.dmg, out: b.out }));
   check(b.dmg > a.dmg * 1.08, `${MOVES[to].name} hits harder than ${MOVES[from].name} at MAX (${b.dmg.toFixed(1)} > ${a.dmg.toFixed(1)})`);

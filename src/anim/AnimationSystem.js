@@ -65,7 +65,20 @@ export class AnimationSystem {
       a.gait += dt * 4.4 * L.walk * a.face;
       modA = p => { for (let i = 0; i < 16; i++) P3[i] = p[i]; gaitPose(p, a.gait, 'walk', .85); for (const i of [1, 2, 3, 4, 5, 6]) p[i] = P3[i]; };
     }
-    evalPaired(mv, t, a.dims, v ? v.dims : L.dV, a.joints, jV, B2.res, modA);
+    if (mv.drag && L.dragStep) {
+      modA = p => {
+        const phase = (L.dragTravel || 0) * .19;
+        const step = Math.sin(phase) * L.dragStep;
+        p[7] += step * 23; p[8] += Math.max(0, step) * 31;
+        p[9] -= step * 23; p[10] += Math.max(0, -step) * 31;
+      };
+    }
+    let seat;
+    if (mv.seatAlign && t >= mv.seatAlign[0]) {
+      const ar = this.m.arena, rx = a.face > 0 ? ar.ropeR : ar.ropeL;
+      seat = { x: (rx - a.x) * a.face - 7, y: ar.matY - ar.ropeH - 5 - a.y };
+    }
+    evalPaired(mv, t, a.dims, v ? v.dims : L.dV, a.joints, jV, B2.res, modA, seat);
     L.front = B2.res.front;
     if (L.kind === 'hold' && L.strikeT > 0) { // knee strike over the hold pose
       sampleClip(clip('knee'), .26 - L.strikeT, P1); solveFK(P1, a.dims, a.joints, {});

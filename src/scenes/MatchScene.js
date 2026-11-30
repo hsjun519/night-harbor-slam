@@ -323,10 +323,10 @@ export class MatchScene {
       case 'impact': {
         const p = o.p || 1;
         S.shake(Math.min(1, .25 + p * .22)); A.sfx('slam', { p });
-        fx.dust(gx, gy, p * .9); fx.ring(gx, gy, 40 + p * 30, '#ffffff', .35 + p * .1);
-        if (v) { const hx = v.joints.x(J.head), hy = v.joints.y(J.head); fx.spark(hx, hy, Math.min(2, p), fin ? fin.color : '#fff3b0'); fx.sweat(hx, hy, 4 + p * 2); }
-        if (o.word) fx.word(o.word, gx, gy - 60 - p * 8, fin ? fin.color : '#ffffff', fin ? 3 : 2);
-        this.m.arena.slam(gx, p);
+        if (!o.contact) { fx.dust(gx, gy, p * .9); fx.ring(gx, gy, 40 + p * 30, '#ffffff', .35 + p * .1); this.m.arena.slam(gx, p); }
+        if (o.contact && o.wall) this.m.arena.twang(a.face > 0 ? 'R' : 'L', 150 * p);
+        if (v) { const hx = v.joints.x(J.head), hy = v.joints.y(J.head); fx.spark(o.contact ? e.x : hx, o.contact ? e.y : hy, Math.min(2, p), fin ? fin.color : '#fff3b0'); fx.sweat(hx, hy, 4 + p * 2); }
+        if (o.word) fx.word(o.word, o.contact ? e.x : gx, o.contact ? e.y - 35 : gy - 60 - p * 8, fin ? fin.color : '#ffffff', fin ? 3 : 2);
         if (fin) { S.flash(1, 1, 1, .45); S.goal.zoom = Math.max(S.goal.zoom, 1.42); this.focusT = Math.max(this.focusT, .6); S.fx.chroma = 1; fx.screenLines = .5; fx.lineCol = fin.color; }
         if (o.spark) fx.weld(gx, gy - 60);
         this.ar.boost(.3 + p * .15); if (p >= 1) A.cheer(Math.min(1.5, p * .7));
