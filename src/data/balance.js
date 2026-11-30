@@ -74,6 +74,17 @@ export const BALANCE = {
   // the cargo crates afloat in front of the ring (from laneOut px beyond one apron to the other): their tops crateH px over
   // the water, ridden at crateSpeed of the pace; wading is waterSpeed of the pace
   laneOut: 70, crateH: 6, crateSpeed: .8, waterSpeed: .72,
+  // 9F 심연's collapsing deck (붕괴 갑판전): deckTiles plates deckTileW px wide, deckTileGap px of whole floor between them, in
+  // the middle of the mat; a slam whose impact is
+  // deckCrackP or more (a body slam and up) on one cracks it, a second breaks it out. Through it: deckFallHp, deckFallStun and
+  // deckFallDown s down on the lower deck. The ladders stand deckLadderOut px out from the aprons, taken within deckLadderR px,
+  // climbed in deckClimb s. The computer goes for a pin rather than the plates below deckPinAt of the most health.
+  deckTiles: 3, deckTileW: 56, deckTileGap: 34, deckCrackP: 1, deckFallHp: 6, deckFallStun: 16, deckFallDown: 1.2, deckLadderOut: 14, deckLadderR: 22, deckClimb: 1.5, deckPinAt: .35,
+  // on the ladder: a blow from above slips one deckSlip of the way down (off: low on it, a big blow, or three in 1.6 s);
+  // from deckClimbHitP of the way up, J hits the legs of whoever stands within deckHeadR px of its head (stagger
+  // deckHeadStagger s). The computer guards a ladder's head deckGuardMax s at most (or two climbs knocked back), then
+  // leaves it deckGuardRest s.
+  deckSlip: .3, deckClimbHitP: .55, deckHeadR: 46, deckHeadStagger: .7, deckGuardMax: 12, deckGuardRest: 8,
   // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
   // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
   // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a

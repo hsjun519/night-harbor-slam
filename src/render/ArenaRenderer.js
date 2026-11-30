@@ -4,6 +4,7 @@ import { rampHex, mixHex, shade } from './palette.js';
 import { drawText } from './pixelfont.js';
 import { canvas, rect, bands, dither, line, ellipse, poly, glow, cone, neon, truss, lamp, poster, brick, planks, windowPane, box, tiles, sofa, plant } from './painter.js';
 import { SHIP_THEME, drawEmblem, chandelier, drawCage } from './shipArt.js';
+import { BALANCE as B } from '../data/balance.js';
 
 const W = 900;
 const SKIN = ['#f2c7a4', '#dca27a', '#b97a52', '#8a5a3e', '#5e3b2c'];
@@ -228,6 +229,8 @@ export class ArenaRenderer {
     ellipse(g, 'rgba(0,0,0,.35)', (L + R) / 2, front + 40, (R - L) / 2 + 40, 8);
     // apron face
     const skirt = ship ? shade(ST.wall, -.4) : dome ? '#14143a' : base ? '#140e0c' : '#0e1224';
+    if (this.def.deckHold) this.deckFrame(g, L, R, front, ST);   // 9F's collapsing deck: the ring stands on girders over the lower deck
+    else {
     rect(g, '#06070e', L - a.apron - 1, front, R - L + a.apron * 2 + 2, a.floorY - front + 2);
     bands(g, L - a.apron, front + 1, R - L + a.apron * 2, a.floorY - front - 1, [skirt, shade(skirt, .08), skirt, shade(skirt, -.2)]);
     rect(g, ship ? ST.trim : dome ? '#ffd65a' : '#ff5fa2', L - a.apron, front + 4, R - L + a.apron * 2, 2);
@@ -235,6 +238,7 @@ export class ArenaRenderer {
     const title = ship ? (this.def.floor === 10 ? '선장 고동 · 왕좌의 링' : `선항 레슬링 · 리바이어던 ${this.def.floor}층`) : dome ? '등대 돔 · 챔피언십' : gym ? '백 관장 체육관' : base ? '야항 레슬링 · 지하 격투장' : '항구 레슬링 연맹';
     drawText(g, title, (L + R) / 2, front + 12, { scale: 2, align: 'c', color: dome ? '#ffe9a8' : '#eef2ff', bold: true, outline: '#06070e' });
     for (const x of [L + 30, R - 30]) { ellipse(g, dome ? '#e0a32e' : '#49d6ff', x, front + 21, 7, 7); ellipse(g, skirt, x, front + 21, 4, 4); }
+    }
     // mat surface (trapezoid)
     const top = [[L + 14, back], [R - 14, back], [R + a.apron, front], [L - a.apron, front]];
     poly(g, M[0], [[top[0][0] - 1, back - 1], [top[1][0] + 1, back - 1], [top[2][0] + 1, front + 1], [top[3][0] - 1, front + 1]]);
@@ -248,8 +252,28 @@ export class ArenaRenderer {
     rect(g, M[4], L - a.apron, front - 1, R - L + a.apron * 2, 1);
     // back posts
     this.post(g, L + 14, back, dome || (ship && this.def.floor >= 6)); this.post(g, R - 14, back, dome || (ship && this.def.floor >= 6));
-    // steps
+    // steps (the collapsing deck: a ladder at each end, from the lower deck up to the apron)
+    if (this.def.deckHold) { for (const side of [-1, 1]) this.deckLadder(g, side < 0 ? L - a.apron - B.deckLadderOut : R + a.apron + B.deckLadderOut, a.floorY, my + 2); return; }
     for (const sx of [L - 40, R + 26]) { for (let i = 0; i < 3; i++) { rect(g, '#06070e', sx, a.floorY - 10 - i * 10, 14, 11); rect(g, '#2c3456', sx + 1, a.floorY - 9 - i * 10, 12, 9); rect(g, '#4a557e', sx + 1, a.floorY - 9 - i * 10, 12, 1); } }
+  }
+  // under the raised ring: the dark hold behind, I-beams and cross braces, a beam along the top with the floor's name
+  deckFrame(g, L, R, front, ST) {
+    const a = this.ar, x0 = L - a.apron, x1 = R + a.apron, y0 = front, y1 = a.floorY, steel = '#4a5670', dark = '#1a2030', lite = '#7a88a8';
+    rect(g, '#05070d', x0, y0, x1 - x0, y1 - y0); dither(g, x0, y0 + 10, x1 - x0, y1 - y0 - 10, '#0c1220', .35, 9);
+    for (let x = x0 + 30; x < x1 - 20; x += 92) {   // diagonal braces between the posts
+      const xb = Math.min(x + 92, x1 - 8);
+      line(g, dark, x, y0 + 14, xb, y1 - 4, 3); line(g, dark, xb, y0 + 14, x, y1 - 4, 3); line(g, steel, x, y0 + 13, xb, y1 - 5, 1); line(g, steel, xb, y0 + 13, x, y1 - 5, 1);
+    }
+    for (let x = x0 + 4, i = 0; x <= x1 - 6; x += 92, i++) { rect(g, '#06070e', x - 1, y0, 10, y1 - y0); rect(g, steel, x, y0, 8, y1 - y0); rect(g, lite, x + 1, y0, 1, y1 - y0); rect(g, dark, x + 6, y0, 2, y1 - y0); for (let y = y0 + 8; y < y1; y += 18) rect(g, '#9aa6c4', x + 3, y, 2, 2); }
+    rect(g, '#06070e', x0 - 1, y0, x1 - x0 + 2, 14); rect(g, steel, x0, y0 + 1, x1 - x0, 12); rect(g, lite, x0, y0 + 1, x1 - x0, 1); rect(g, ST ? ST.trim : '#ffd65a', x0, y0 + 11, x1 - x0, 1);
+    for (let x = x0 + 6; x < x1; x += 14) rect(g, '#9aa6c4', x, y0 + 6, 2, 2);
+    drawText(g, '부선장의 심연 · 붕괴 갑판', (L + R) / 2, y0 + 30, { size: 11, align: 'c', color: '#9fb0d8', outline: '#05060f' });
+  }
+  deckLadder(g, x, yb, yt) {
+    const c = '#8a96b8', d = '#3a4458';
+    for (const sx of [x - 8, x + 6]) { rect(g, '#06070e', sx - 1, yt - 1, 4, yb - yt + 2); rect(g, c, sx, yt, 2, yb - yt); rect(g, d, sx + 1, yt, 1, yb - yt); }
+    for (let y = yb - 8; y > yt + 2; y -= 11) { rect(g, '#06070e', x - 8, y - 1, 16, 3); rect(g, c, x - 7, y, 14, 1); }
+    rect(g, '#ffd65a', x - 9, yt - 3, 18, 2);   // the top, yellow-marked where it meets the apron
   }
   post(g, x, base, gold) {
     const c = gold ? '#e0a32e' : '#b9c2dc', R = rampHex(c);

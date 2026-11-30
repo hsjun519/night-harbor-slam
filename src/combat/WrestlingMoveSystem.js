@@ -299,6 +299,7 @@ export class WrestlingMoveSystem {
       if (T) { L.tableHit = true; tk *= B.tableK; W.breakTable(T, a, v); }
       if (tide && !L.tideSaid && (hp > 0 || st > 0)) { L.tideSaid = 1; m.emit('tideBite', { a, v, x: v.x, y: v.y - 50, move }); }
       m.combat.damage(v, hp * L.momentum * tk, st * L.momentum * tks, a, { move, pierce: tide, impact: k === 'impact', table: !!T });
+      if (matImpact && m.special && m.special.deck) m.special.deck.impact(L, a, v, move, o);   // the collapsing deck: the plate under the body cracks or breaks
       if (L.hitPart !== L.part && (hp > 0 || st > 0)) {
         L.hitPart = L.part;
         m.emit('moveLand', { L, a, v, move });

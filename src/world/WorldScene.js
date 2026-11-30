@@ -1034,7 +1034,7 @@ export class WorldScene {
       if (M.opp === 'godong') Object.assign(F, { look: LOOKS.godongMask, unmask: LOOKS.godong, name: '가면을 쓴 사내' });
       if (key === 'simyeon' && (o.step || 0) === 1) F.aiBoost = .2;
       const late = (M.late || []).map((id, i) => Object.assign(foe(id), { team: 1, late: 72 + i * 5, lateHp: .55, waitTurn: 3.6, difficulty: 'normal', stats: scaled(id, .6) }));
-      const cfg = { mode: M.mode || 'single', special: M.special || null, barbed: M.barbed || 0, falls: M.falls || 0, iron: M.iron || 0, rules: Object.assign({}, M.rules || {}, M.downs ? { downs: M.downs } : {}), arena: 'ship' + n, entrants: [me, F, ...late], career: 1, boss: true, title: M.title, ruleText: M.rule, music: 'boss', introTime: 4.2, prize: M.prize || null,
+      const cfg = { mode: M.mode || 'single', special: M.special || null, barbed: M.barbed || 0, falls: M.falls || 0, iron: M.iron || 0, rules: Object.assign({}, M.rules || {}, M.downs ? { downs: M.downs } : {}), arena: M.arena || 'ship' + n, entrants: [me, F, ...late], career: 1, boss: true, title: M.title, ruleText: M.rule, music: 'boss', introTime: 4.2, prize: M.prize || null,
         arenaOver: { watcher: M.watcher && !stateAtLeast(d, 'FLOOR_9_CLEARED') ? M.watcher : null, bossCage: n === 7 && bossMissing(d) ? 1 : 0 }, entrances: c.entranceOpt(kind, o, this.game.settings), talk: (SHIP_TALK[key] || (() => null))(), preTalk: (SHIP_PRE[key] || (() => null))(d, o.step || 0), events: [] };
       if (key === 'haemu') cfg.events.push({ kind: 'coachChair', when: 'foeLosing', below: .45, coachName: '선항 선원' });
       if (M.blackout) cfg.events.push({ kind: 'lightsOut', at: 34 }, { kind: 'lightsOut', at: 82 });

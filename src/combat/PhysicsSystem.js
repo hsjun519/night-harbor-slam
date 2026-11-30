@@ -36,12 +36,12 @@ export class PhysicsSystem {
       } else {
         const inX = f.x > ar.ropeL + 2 && f.x < ar.ropeR - 2;
         if (inX && hgt > ar.ropeH - 10) f.side = 'in';
-        else if (f.y > ar.matY + 3 && !ar.flooded) { // beside the apron (a flooded floor: one wades round the front of the ring)
+        else if (f.y > ar.matY + 3 && !ar.freeFloor) { // beside the apron (a free floor: flooded, or the lower deck under the ring)
           const L = ar.ropeL - ar.apron - 10, R = ar.ropeR + ar.apron + 10, mid = ar.mid;
           if (f.x > L && f.x < mid) { f.x = Math.min(px > L ? L : f.x, L); if (f.vx > 0) f.vx = 0; }
           else if (f.x < R && f.x >= mid) { f.x = Math.max(px < R ? R : f.x, R); if (f.vx < 0) f.vx = 0; }
         }
-        else if (f.y > ar.matY + 3 || ar.flooded) {} else { // above the apron but below the top rope: the ropes block the way in (flooded: in front of the ring there is only the water and the crates)
+        else if (f.y > ar.matY + 3 || ar.freeFloor) {} else { // above the apron but below the top rope: the ropes block the way in (flooded: in front of the ring there is only the water and the crates)
           if (f.x > ar.ropeL - 9 && f.x < ar.mid) { f.x = ar.ropeL - 9; if (f.vx > 0) { f.vx = 0; ar.press('L', 6); } }
           else if (f.x < ar.ropeR + 9 && f.x >= ar.mid) { f.x = ar.ropeR + 9; if (f.vx < 0) { f.vx = 0; ar.press('R', 6); } }
         }
@@ -50,6 +50,7 @@ export class PhysicsSystem {
     f.x = clamp(f.x, ar.x0 + 14, ar.x1 - 14);
     let g = ar.ground(f.x, f.y, f.side);
     if (ar.lane) g = ar.lane.groundOf(f, g);   // riding the crates
+    if (ar.deck) g = ar.deck.groundOf(f, g);   // a hole in the mat: through it to the lower deck
     if (f.y >= g) {
       if (!f.ground && f.vy > 0) { f.landV = f.vy; f.y = g; f.vy = 0; f.ground = true; f.vault = false; }
       else { f.y = g; f.vy = 0; f.ground = true; }

@@ -9,12 +9,14 @@ import { STATES } from './StateMachine.js';
 import { Unyielding } from './Unyielding.js';
 import { WeaponWar } from './WeaponWar.js';
 import { WaveMatch } from './WaveMatch.js';
+import { CollapseDeck } from './CollapseDeck.js';
 
 export const SPECIAL = {
   ladder: { name: '래더 매치', short: '래더', desc: '링 중앙의 접이식 사다리를 펼쳐 오르고, 꼭대기에서 타이밍을 맞춰 매달린 가방을 떼어 내면 승리.', rules: { ko: false, pin: false, ringOut: 'none', time: 480, ladder: true } },
   cage: { name: '스틸 케이지', short: '케이지', desc: '철창 안의 승부. KO·핀폴, 또는 철창 벽을 올라 꼭대기를 넘으면 승리.', rules: { ko: true, pin: true, ringOut: 'none', leave: false, ringOutThrow: false, time: 480, cage: true } },
   weapons: { name: '무기 소모전', short: '무기전', desc: '링 아래 두 보관칸의 무기를 둘이 함께 쓴다. 장외 카운트 없음. 링 안 3카운트 핀폴만이 승리.', rules: { ko: false, pin: true, ringOut: 'none', time: 480, weapons: true } },
   wave: { name: '파도 매치', short: '파도', desc: '첫 큰 파도가 한쪽 로프를 끊고, 물이 링 주위로 차오른다. 큰 파도마다 갑판이 한쪽으로 기운다. KO만 승리, 장외 카운트 없음.', rules: { ko: true, pin: false, ringOut: 'none', time: 480, wave: true } },
+  deck: { name: '붕괴 갑판전', short: '갑판', desc: '링 가운데 판은 강한 메치기 두 번에 무너진다. 떨어지면 아래층 갑판, 양쪽 사다리로 돌아온다. 링 안 3카운트 핀폴만 승리.', rules: { ko: false, pin: true, ringOut: 'none', time: 600, deck: true } },
   cell: { name: '헬 인 어 셀', short: '셀', desc: '링 밖 바닥까지 덮은 거대한 철창. 장외 카운트가 없다. KO나 핀폴만이 끝.', rules: { ko: true, pin: true, ringOut: 'none', time: 480, cell: true } },
 };
 export function specialRules(cfg) {
@@ -47,6 +49,7 @@ export class SpecialRules {
     }
     if (this.type === 'weapons') this.war = new WeaponWar(m);
     if (this.type === 'wave') this.wave = new WaveMatch(m, cfg);
+    if (this.type === 'deck') this.deck = new CollapseDeck(m);
     if (this.type === 'cell') m.on('wall', e => this.wallHit(e.f, 4, 10, 'cellHit'));
     if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron);   // 고동's 불굴 at 1:30 left
     if (this.boss) m.on('kickout', e => { if (this.boss.by.includes('kickout') && e.v.boss) this.bossUp(e.v, 'kickout'); });
@@ -61,6 +64,7 @@ export class SpecialRules {
     if (this.unyield) this.unyield.update(dt);
     if (this.war) this.war.update(dt);
     if (this.wave) this.wave.update(dt);
+    if (this.deck) this.deck.update(dt);
     const L = this.ladder;
     if (L) {
       if (this.prize) this.prize.sway += dt;
@@ -197,6 +201,7 @@ export class SpecialRules {
   }
   // W next to the open ladder: up the free side nearest to you
   ladderClimb(f, I) {
+    if (this.deck) return this.deck.climbStart(f, I);   // the collapsing deck's ladders
     const L = this.ladder;
     if (!L || L.state !== 'open' || f.side !== 'in' || this.m.phase !== 'fight' || Math.abs(f.x - L.x) > B.ladderSpread + 22) return false;
     let side = (I && I.mx) || sgn(f.x - L.x) || -f.face;   // holding A/D: that side of the A-frame
@@ -225,6 +230,7 @@ export class SpecialRules {
   climbTick(f, I, dt) {
     const c = f.climb, m = this.m;
     if (!c) return false;
+    if (c.kind === 'deck' && this.deck) return this.deck.climbTick(f, I, dt);
     if (c.kind === 'ladder' && (!this.ladder || this.ladder.state !== 'open')) return false;
     if (c.rock > 0) c.rock -= dt;
     if (c.slipT > 0) c.slipT -= dt;
@@ -312,6 +318,7 @@ export class SpecialRules {
   // a strike from the floor (or a chair) on somebody up the ladder: low down, or a big blow, and they come off;
   // higher up they slip a step. On the cage wall any strike from the floor still pulls you off.
   struck(v, a, d, dir) {
+    if (v.climb && v.climb.kind === 'deck') { if (this.deck.slipOrOff(v, a, d)) this.knockOff(v, a, -v.climb.side); return; }   // the deck's ladder: a step down, or off it
     if (v.st !== 'LADDER' || !v.climb || v.climb.p < .3 || (d && d.lv >= 4)) { this.knockOff(v, a, v.st === 'CAGE_CLIMB' && v.climb ? -v.climb.side : dir); return; }
     this.slip(v, a, B.ladderFloorSlip, dir);
     this.m.emit('climbHit', { a, v, kind: 'floor' });

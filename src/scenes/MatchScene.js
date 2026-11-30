@@ -203,6 +203,13 @@ export class MatchScene {
     m.on('overEdge', e => { fx.word('풍덩!', e.f.x, e.f.y - 90, '#9fd6ff', 2.4); A.sfx('crowdBoom'); cheer(1.2); });
     m.on('tiltWarn', e => { A.sfx('horn'); hud.push('큰 파도!', { col: '#9fd6ff', scale: 2, y: 96, life: 2, sub: `갑판이 ${e.dir < 0 ? '왼쪽' : '오른쪽'}으로 기운다 — 그쪽으로는 빨라지고 멈추기 어렵다` }); });
     m.on('tiltHit', () => { A.sfx('wave'); S.shake(.7); });
+    // the collapsing deck
+    m.on('deckCrack', e => { A.sfx('crack'); S.shake(.45); fx.dust(e.x, e.y, 1.2, '#8a96b8'); fx.word('쩌적!', e.x, e.y - 34, '#e6e9f2', 2.2); if (!this.crackTip) { this.crackTip = 1; hud.toast('판에 금이 갔다! 같은 판 위로 한 번 더 메치면 무너진다', '#c9d4ff'); } });
+    m.on('deckCollapse', e => { A.sfx('crack', { p: 1.6 }); A.sfx('slam'); A.sfx('crowdBoom'); S.shake(1.2); S.flash(.8, .8, 1, .3); fx.dust(e.x, e.y, 2.6, '#8a96b8'); fx.spark(e.x, e.y, 1.6, '#c9d4ff'); fx.word('바닥이 무너졌다!', e.x, e.y - 110, '#c9d4ff', 3); cheer(2); });
+    m.on('holeFall', e => { fx.word('추락!', e.x, e.y - 60, '#ffb347', 1.8); });
+    m.on('deckLand', e => { A.sfx('thud', { p: .9 }); S.shake(.35); fx.dust(e.x, e.y, 1.4); if (isH(e.f) && !this.deckTip) { this.deckTip = 1; hud.toast('아래층 갑판 — 링 양쪽 끝 사다리 앞에서 W: 올라간다 (S: 내려가기 · 위쪽에서 J: 머리 위 상대 다리 치기)', '#c9d4ff'); } });
+    m.on('deckClimb', () => A.sfx('step'));
+    m.on('deckClimbHit', e => { A.sfx('punch2'); fx.spark(e.x, e.y, 1, '#fff3b0'); fx.word('발목!', e.x, e.y - 20, '#ffd65a', 1.4); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });
     m.on('upgrade', e => { A.sfx('charge'); fx.word(e.o.name, e.a.x, e.a.y - 118, e.o.cost ? '#ff8a2b' : '#ffd65a', 3); cheer(e.o.cost ? 1.2 : .7); if (e.o.cost) this.ar.setScreen(e.o.name.replace('!', ''), e.a.name, '#ff8a2b', true); });
     m.on('followUp', e => { A.sfx('grip'); fx.word('연계! ' + (e.name || ''), e.a.x, e.a.y - 112, '#ffd65a', 2); cheer(.5); });

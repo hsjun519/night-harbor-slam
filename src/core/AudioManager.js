@@ -141,6 +141,7 @@ export class AudioManager {
       case 'boo': for (let i = 0; i < 3; i++) { this.tone('sawtooth', 150 + i * 23, 120 + i * 18, 1.1, .05 * p, i * .05); } this.burst(.9, .12 * p, 'lowpass', 420, .9); break;
       case 'pyro': for (let i = 0; i < 4 * p; i++) this.burst(.08, .22, 'highpass', 1800 + i * 300, .5, i * .11); this.tone('sine', 70, 40, .5, .3, 0); break;
       case 'gull': for (let i = 0; i < 2; i++) { this.tone('sine', 1900, 1250, .16, .05 * p, i * .22); this.tone('sine', 1500, 2100, .08, .03 * p, i * .22 + .14); } break;
+      case 'crack': for (let i = 0; i < 3; i++) this.burst(.05, .25 * p, 'highpass', 2600 - i * 500, 1.2, i * .045); this.tone('sawtooth', 160, 60, .32, .1 * p, .02); this.tone('sine', 70, 38, .3, .25 * p); break;   // a plate giving way: sharp snaps, a groan of metal
       case 'wave': this.burst(1.6, .16 * p, 'lowpass', 700, .9); this.burst(1.1, .06 * p, 'highpass', 2400, .7, .35); break;
       case 'horn': this.tone('sawtooth', 84, 78, 2.2, .16 * p); this.tone('sine', 42, 40, 2.4, .3 * p); this.tone('triangle', 126, 118, 1.8, .06 * p); break;
       case 'warn': for (let i = 0; i < 2; i++) { this.tone('square', 740, 740, .12, .1, i * .26); this.tone('square', 554, 554, .12, .1, i * .26 + .13); } break;

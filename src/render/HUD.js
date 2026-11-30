@@ -224,6 +224,7 @@ export class HUD {
     const SP = m.special;
     if (SP && SP.war) this.warPrompts(g, m, f, P, camX, inp);   // the weapon war: stores, tables, rolling somebody back in
     if (SP && SP.wave) this.wavePrompts(m, f, P, inp);   // the wave match: in the water, on the crates
+    if (SP && SP.deck) this.deckPrompts(m, f, P, inp);   // the collapsing deck: the ladders
     if (SP && SP.ladder) {
       const L = SP.ladder, c = f.climb, P0 = SP.prize;
       for (const o of m.fighters) {   // the other one's dial too: you can see when they are about to hit
@@ -333,6 +334,11 @@ export class HUD {
   // arc (red while you fumble); the pips under it count the hits the case has taken
   // the weapon war's prompts: at a store the list (W/S to choose, E to take), a table or a ladder in the hands, somebody lying outside by the apron
   // the wave match: in the water (up onto the crates in front of the ring; by an apron the way in is the usual one), on them
+  deckPrompts(m, f, P, inp) {
+    const D = m.special.deck, c = f.climb;
+    if (f.st === 'LADDER' && c && c.kind === 'deck') { P.push([[inp.label('up')], '오르기'], [[inp.label('down')], '내려가기']); if (c.p >= B.deckClimbHitP) P.push([[inp.label('atk')], '머리 위 상대 다리 치기']); return; }
+    if (f.side === 'out' && f.ground && f.fsm.is('IDLE', 'MOVE') && [-1, 1].some(s => Math.abs(f.x - D.ladderX(s)) < B.deckLadderR)) P.push([[inp.label('up')], '사다리 오르기']);
+  }
   wavePrompts(m, f, P, inp) {
     const W = m.special.wave, ar = m.arena;
     if (f.side !== 'out' || W.state !== 'broken' || !f.fsm.is('IDLE', 'MOVE')) return;

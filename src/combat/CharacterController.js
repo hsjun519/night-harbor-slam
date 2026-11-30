@@ -194,7 +194,7 @@ function startJump(f, I) {
     const nr = ar.nearRope(f.x);
     if (nr.dist < 34 && sgn(I.mx || f.face) === nr.dir && m.rules.climb !== false && !ar.open[nr.side]) { /* no corner where the rope is gone */ f.climbDir = nr.dir; f.face = nr.dir; if (f.set('CLIMB')) { f.vx = 0; m.emit('climb', { f }); return; } }
   }
-  if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4) {
+  if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4 && !ar.ladderOnly) {   // (the collapsing deck: only its ladders lead up)
     const dl = Math.abs(f.x - (ar.ropeL - ar.apron)), dr = Math.abs(f.x - (ar.ropeR + ar.apron));
     if (Math.min(dl, dr) < 46) { beginEnter(f); return; }
   }

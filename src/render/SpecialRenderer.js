@@ -6,6 +6,7 @@ import { BALANCE as B } from '../data/balance.js';
 import { J } from '../anim/skeleton.js';
 import { pillarX, pillarAt } from '../combat/Unyielding.js';
 import { drawWaveBack, drawWaveFront } from './WaveRenderer.js';
+import { drawDeckBack } from './DeckRenderer.js';
 
 const mk = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 const cache = new WeakMap();
@@ -88,6 +89,7 @@ function drawTable(g, T, camX) {
 export function drawSpecialBack(g, m, camX) {
   const S = m.special, ar = m.arena;
   if (S && S.wave) drawWaveBack(g, S.wave, m, camX);   // the wave match: the water, the crates, the warning
+  if (S && S.deck) drawDeckBack(g, S.deck, m, camX);   // the collapsing deck: the plates, the cracks, the holes
   if (S && S.war) { for (const st of S.war.stores) drawStore(g, S.war, st, ar, camX); for (const T of S.war.tables) drawTable(g, T, camX); }
   if (!S || !S.type) return;
   if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).bk, -Math.round(camX), 0);

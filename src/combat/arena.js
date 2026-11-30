@@ -15,6 +15,7 @@ export class Arena {
     // the wave match: a side whose rope is gone (its apron edge drops into the water), the floor flooded (no apron in the
     // way of those wading round the ring), and the crate lane that gives ground to those riding it
     this.open = { L: false, R: false }; this.flooded = false; this.lane = null;
+    this.freeFloor = false; this.ladderOnly = false; this.deck = null;   // the collapsing deck: the floor runs under the raised ring, up only by its ladders
   }
   // the edge of the mat on an open side, where one stops unless fast enough to go over
   ledge(side) { return side === 'L' ? this.ropeL - this.apron + 6 : this.ropeR + this.apron - 6; }
@@ -63,3 +64,5 @@ for (let n = 1; n <= 10; n++) {
   const w = 900 + (n - 1) * 30 + (n === 10 ? 60 : 0), ring = 488 + (n - 1) * 12 + (n === 10 ? 36 : 0), mid = w / 2;
   ARENAS['ship' + n] = { id: 'ship', floor: n, name: `리바이어던 ${SHIP_ARENA_NAMES[n]}`, desc: `선항 레슬링 ${n}층 경기장`, crowd: Math.min(1.4, .55 + n * .085), rim: ['', '#ffe0a0', '#ffcf8a', '#c9b6ff', '#5ac87a', '#bfe6ff', '#ffe9a8', '#f4f6fa', '#4a7aff', '#6a8ab8', '#9fd6ff'][n], light: n >= 8 ? -.05 : 0, tint: n === 8 ? [.92, .96, 1.1] : n === 9 ? [.94, .98, 1.06] : n === 4 ? [.96, 1.04, .98] : [1, 1, 1.02], width: w, x0: 34, x1: w - 34, ropeL: Math.round(mid - ring / 2), ropeR: Math.round(mid + ring / 2) };
 }
+// 9F's second match: the ring raised over the ship's lower deck (the plates in its middle can give way)
+ARENAS.deck9 = Object.assign({}, ARENAS.ship9, { name: '리바이어던 부선장의 심연 · 붕괴 갑판', matY: 196, deckHold: true });

@@ -49,7 +49,7 @@ export const SHIP_MATCH = {
   simyeonEx: { floor: 8, opp: 'simyeon', title: '부선장 심연 — 시범 경기', mode: 'single', rules: { ringOut: 'none' }, exhibition: { stopAt: .58, max: 95 }, reward: 0, fame: 0, lv: ['expert', 'expert'], rule: '짧은 시범 경기 · 결과는 기록에 남지 않는다' },
   simyeon: { floor: 9, opp: 'simyeon', title: '부선장 심연', reward: 350000, fame: 30, lv: ['expert', 'expert'], watcher: 'box', steps: [
     { special: 'cage', title: '심연 1경기 — 철창 매치', rule: '내려온 철창 안 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
-    { mode: 'single', rules: { ringOut: 'none' }, title: '심연 2경기 — 정식 1대1', rule: 'KO 승리 · 링 밖 카운트 없음 · 심연이 모든 것을 꺼낸다' },
+    { mode: 'pin', special: 'deck', arena: 'deck9', rules: { ko: false, pin: true, ringOut: 'none' }, title: '심연 2경기 — 붕괴 갑판전', rule: '링 가운데 판은 강한 메치기 두 번에 무너진다 (금이 간 판에 한 번 더) · 떨어지면 아래층 갑판, 링 양쪽 끝 사다리로 돌아온다 · 링 안 3카운트 핀폴만 승리' },   // 2026-11-30: the collapsing deck (was a plain 1-on-1)
   ] },
   godong: { floor: 10, opp: 'godong', title: '선장 고동 — 5분 아이언맨 매치', mode: 'single', iron: 300, rules: { ko: false, ringOut: 'none' }, reward: 1000000, fame: 60, lv: ['expert', 'expert'], rule: '정확히 5분 · 핀폴 1번에 1점 · 많이 딴 쪽이 승리 · 동점이면 다음 핀폴이 결승' },
 };

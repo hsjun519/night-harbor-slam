@@ -210,6 +210,7 @@ export class AIController {
     }
     if (m.special && m.special.war && m.special.war.aiChoose(this, t, add)) return;   // the weapon war: stores, tables, the ladder
     if (m.special && m.special.wave && m.special.wave.aiChoose(this, t, add)) return;   // the wave match: the water, the warnings, the open edge
+    if (m.special && m.special.deck && m.special.deck.aiChoose(this, t, add)) return;   // the collapsing deck: below, the ladders, the holes
     // chairs: swing the one in hand; otherwise fetch a loose one or take it off the foe
     if (f.prop && f.side === t.side) { if (!this.goal || this.goal.name !== 'chairSwing' || this.goal.data !== t) { this.goal = { name: 'chairSwing', data: t, t: 0 }; this.goalT = 0; } this.note = '체어샷'; return; }
     const loose = m.props.any && !f.prop ? m.props.loose(f, 260) : null;
@@ -293,6 +294,7 @@ export class AIController {
   move(to, stopAt = 4, run = false) {
     const f = this.f, d = to - f.x;
     if (Math.abs(d) <= stopAt) return true;
+    const SP = f.match.special; if (SP && SP.deck && SP.deck.aiStep(this, to)) return false;   // a hole on the way: a jump across it
     f.intent.mx = sgn(d) * (Math.abs(d) < 26 ? .6 : 1);
     if (run && Math.abs(d) > 120 && !f.running && this.rng.chance(.05)) f.running = true;
     return false;
@@ -303,6 +305,7 @@ export class AIController {
     g.t = (g.t || 0) + dt;
     if (g.name.startsWith('war') && m.special && m.special.war) { m.special.war.aiExec(this, g, dt); return; }   // the weapon war's own goals
     if (g.name.startsWith('wave') && m.special && m.special.wave) { m.special.wave.aiExec(this, g, dt); return; }   // the wave match's
+    if (g.name.startsWith('deck') && m.special && m.special.deck) { m.special.deck.aiExec(this, g, dt); return; }   // the collapsing deck's
     if (g.name === 'chair') {
       const c = g.data;
       if (!c || c.gone || c.state !== 'floor' || f.prop) { this.planT = 0; this.goal = null; return; }
@@ -538,6 +541,7 @@ export class AIController {
     this.carryPlan = null;
     if (m.special && m.special.war && m.special.war.aiHold(this, L)) return;   // an unfolded table near: drag them over it first
     if (m.special && m.special.wave && m.special.wave.aiHold(this, L)) return;   // the open edge ahead: whip them into the water
+    if (m.special && m.special.deck && m.special.deck.aiHold(this, L)) return;   // a plate near: slam them onto it (or onto whole floor to pin)
     if (!this.holdPlan) {
       const v = L.v, ar = m.arena;
       const choices = [];
@@ -584,6 +588,13 @@ export class AIController {
     const f = this.f, c = f.climb, m = f.match, D = this.D, SP = m.special;
     if (!c || !SP) return;
     if (c.out) { f.intent.down = true; return; }   // over the cage: straight down the outside
+    if (c.kind === 'deck') {   // the deck's ladder: up; low on it with its head guarded and the other one free, back down for that one
+      const t = f.nearestFoe(9999), D2 = SP.deck;
+      const g = this.goal && this.goal.name === 'deckUp' ? this.goal : null;
+      if (c.p < .45 && g && (g.flips || 0) < 2 && D2.guarded(t, c.side) && !D2.guarded(t, -c.side)) { f.intent.down = true; if (g.side === c.side) { g.side = -c.side; g.pickT = g.t; g.flips = (g.flips || 0) + 1; } return; }   // twice at most: then up whatever waits
+      if (c.p >= B.deckClimbHitP && D2.guarded(t, c.side) && this.wait <= 0 && this.rng.chance(.5 + D.pick * .4)) { this.tap('atk'); this.wait = .5; }   // the head guarded: a blow at their legs
+      f.intent.up = true; return;
+    }
     const foes = SP.climbers(f, c.kind).filter(o => f.isFoe(o));
     if (this.wait <= 0) {
       const above = foes.find(o => o.climb.p > c.p + .06 && o.climb.p - c.p <= B.climbReach + .1);

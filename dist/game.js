@@ -488,6 +488,7 @@ class AudioManager {
       case 'boo': for (let i = 0; i < 3; i++) { this.tone('sawtooth', 150 + i * 23, 120 + i * 18, 1.1, .05 * p, i * .05); } this.burst(.9, .12 * p, 'lowpass', 420, .9); break;
       case 'pyro': for (let i = 0; i < 4 * p; i++) this.burst(.08, .22, 'highpass', 1800 + i * 300, .5, i * .11); this.tone('sine', 70, 40, .5, .3, 0); break;
       case 'gull': for (let i = 0; i < 2; i++) { this.tone('sine', 1900, 1250, .16, .05 * p, i * .22); this.tone('sine', 1500, 2100, .08, .03 * p, i * .22 + .14); } break;
+      case 'crack': for (let i = 0; i < 3; i++) this.burst(.05, .25 * p, 'highpass', 2600 - i * 500, 1.2, i * .045); this.tone('sawtooth', 160, 60, .32, .1 * p, .02); this.tone('sine', 70, 38, .3, .25 * p); break;   // a plate giving way: sharp snaps, a groan of metal
       case 'wave': this.burst(1.6, .16 * p, 'lowpass', 700, .9); this.burst(1.1, .06 * p, 'highpass', 2400, .7, .35); break;
       case 'horn': this.tone('sawtooth', 84, 78, 2.2, .16 * p); this.tone('sine', 42, 40, 2.4, .3 * p); this.tone('triangle', 126, 118, 1.8, .06 * p); break;
       case 'warn': for (let i = 0; i < 2; i++) { this.tone('square', 740, 740, .12, .1, i * .26); this.tone('square', 554, 554, .12, .1, i * .26 + .13); } break;
@@ -3090,6 +3091,17 @@ const BALANCE = {
   // the cargo crates afloat in front of the ring (from laneOut px beyond one apron to the other): their tops crateH px over
   // the water, ridden at crateSpeed of the pace; wading is waterSpeed of the pace
   laneOut: 70, crateH: 6, crateSpeed: .8, waterSpeed: .72,
+  // 9F 심연's collapsing deck (붕괴 갑판전): deckTiles plates deckTileW px wide, deckTileGap px of whole floor between them, in
+  // the middle of the mat; a slam whose impact is
+  // deckCrackP or more (a body slam and up) on one cracks it, a second breaks it out. Through it: deckFallHp, deckFallStun and
+  // deckFallDown s down on the lower deck. The ladders stand deckLadderOut px out from the aprons, taken within deckLadderR px,
+  // climbed in deckClimb s. The computer goes for a pin rather than the plates below deckPinAt of the most health.
+  deckTiles: 3, deckTileW: 56, deckTileGap: 34, deckCrackP: 1, deckFallHp: 6, deckFallStun: 16, deckFallDown: 1.2, deckLadderOut: 14, deckLadderR: 22, deckClimb: 1.5, deckPinAt: .35,
+  // on the ladder: a blow from above slips one deckSlip of the way down (off: low on it, a big blow, or three in 1.6 s);
+  // from deckClimbHitP of the way up, J hits the legs of whoever stands within deckHeadR px of its head (stagger
+  // deckHeadStagger s). The computer guards a ladder's head deckGuardMax s at most (or two climbs knocked back), then
+  // leaves it deckGuardRest s.
+  deckSlip: .3, deckClimbHitP: .55, deckHeadR: 46, deckHeadStagger: .7, deckGuardMax: 12, deckGuardRest: 8,
   // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
   // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
   // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a
@@ -3475,6 +3487,7 @@ class Arena {
     // the wave match: a side whose rope is gone (its apron edge drops into the water), the floor flooded (no apron in the
     // way of those wading round the ring), and the crate lane that gives ground to those riding it
     this.open = { L: false, R: false }; this.flooded = false; this.lane = null;
+    this.freeFloor = false; this.ladderOnly = false; this.deck = null;   // the collapsing deck: the floor runs under the raised ring, up only by its ladders
   }
   // the edge of the mat on an open side, where one stops unless fast enough to go over
   ledge(side) { return side === 'L' ? this.ropeL - this.apron + 6 : this.ropeR + this.apron - 6; }
@@ -3523,6 +3536,8 @@ for (let n = 1; n <= 10; n++) {
   const w = 900 + (n - 1) * 30 + (n === 10 ? 60 : 0), ring = 488 + (n - 1) * 12 + (n === 10 ? 36 : 0), mid = w / 2;
   ARENAS['ship' + n] = { id: 'ship', floor: n, name: `리바이어던 ${SHIP_ARENA_NAMES[n]}`, desc: `선항 레슬링 ${n}층 경기장`, crowd: Math.min(1.4, .55 + n * .085), rim: ['', '#ffe0a0', '#ffcf8a', '#c9b6ff', '#5ac87a', '#bfe6ff', '#ffe9a8', '#f4f6fa', '#4a7aff', '#6a8ab8', '#9fd6ff'][n], light: n >= 8 ? -.05 : 0, tint: n === 8 ? [.92, .96, 1.1] : n === 9 ? [.94, .98, 1.06] : n === 4 ? [.96, 1.04, .98] : [1, 1, 1.02], width: w, x0: 34, x1: w - 34, ropeL: Math.round(mid - ring / 2), ropeR: Math.round(mid + ring / 2) };
 }
+// 9F's second match: the ring raised over the ship's lower deck (the plates in its middle can give way)
+ARENAS.deck9 = Object.assign({}, ARENAS.ship9, { name: '리바이어던 부선장의 심연 · 붕괴 갑판', matY: 196, deckHold: true });
 
 return { Arena, ARENAS, SHIP_ARENA_NAMES };
 })();
@@ -4438,6 +4453,7 @@ class Ragdoll {
     this.ground = false;
     const pelvisIn = x[0] > ar.ropeL && x[0] < ar.ropeR;
     if (ar.hasRing) {
+      if (this.side === 'in' && ar.deck && ar.deck.holeAt(x[0]) && y[0] > ar.matY - 4) { this.side = 'out'; this.through = true; }   // through a hole in the mat (the whole body follows)
       const openS = ar.open && ar.open[x[0] < ar.mid ? 'L' : 'R'];   // the wave match: that rope is gone, the edge drops into the water
       if (this.side === 'in' && !pelvisIn) { if (openS) { if (x[0] < ar.ropeL - ar.apron || x[0] > ar.ropeR + ar.apron) this.side = 'out'; } else if (!ar.cageH && (y[0] < ar.matY - ar.ropeH + 14 || this.over)) this.side = 'out'; }   // a cage keeps everybody in
       else if (this.side === 'out' && pelvisIn && y[0] < ar.matY - 2) this.side = 'in';
@@ -4458,11 +4474,12 @@ class Ragdoll {
             else if (x[i] > hi && !(ar.open && ar.open.R)) { const v = x[i] - px[i], p = x[i] - hi; x[i] = hi; px[i] = v > 0 ? hi + v * .3 : hi - v; if (hgt > 4) { ar.press('R', Math.min(18, p * 2 + Math.abs(v) / h * .02)); this.ropeHit = 1; } }
           }
         }
-        if (this.side === 'out' && y[i] > ar.matY + 6 && !ar.flooded) { // apron face (flooded: the body goes into the water round the ring)
+        if (this.side === 'out' && y[i] > ar.matY + 6 && !ar.freeFloor) { // apron face (a free floor: flooded, or the lower deck under the ring)
           const mid = (ar.ropeL + ar.ropeR) / 2, L = ar.ropeL - ar.apron - r[i], R = ar.ropeR + ar.apron + r[i];
           if (x[i] > L && x[i] < mid) { x[i] = L; px[i] = L + (L - px[i]) * .3; } else if (x[i] < R && x[i] >= mid) { x[i] = R; px[i] = R + (R - px[i]) * .3; }
         }
       }
+      if (ar.deck && (this.through || ar.deck.holeAt(x[i]))) g = ar.floorY;   // no mat over a hole (nor under a body going through one)
       const lo = ar.x0 + r[i], hi = ar.x1 - r[i];
       if (x[i] < lo) { const v = (x[i] - px[i]) / h; x[i] = lo; px[i] = lo + (x[i] - px[i]) * 0 + v * h * .35; if (v < -120) this.hitWall = Math.max(this.hitWall, -v); }
       else if (x[i] > hi) { const v = (x[i] - px[i]) / h; x[i] = hi; px[i] = hi + v * h * .35; if (v > 120) this.hitWall = Math.max(this.hitWall, v); }
@@ -5611,7 +5628,7 @@ function startJump(f, I) {
     const nr = ar.nearRope(f.x);
     if (nr.dist < 34 && sgn(I.mx || f.face) === nr.dir && m.rules.climb !== false && !ar.open[nr.side]) { /* no corner where the rope is gone */ f.climbDir = nr.dir; f.face = nr.dir; if (f.set('CLIMB')) { f.vx = 0; m.emit('climb', { f }); return; } }
   }
-  if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4) {
+  if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4 && !ar.ladderOnly) {   // (the collapsing deck: only its ladders lead up)
     const dl = Math.abs(f.x - (ar.ropeL - ar.apron)), dr = Math.abs(f.x - (ar.ropeR + ar.apron));
     if (Math.min(dl, dr) < 46) { beginEnter(f); return; }
   }
@@ -6005,12 +6022,12 @@ class PhysicsSystem {
       } else {
         const inX = f.x > ar.ropeL + 2 && f.x < ar.ropeR - 2;
         if (inX && hgt > ar.ropeH - 10) f.side = 'in';
-        else if (f.y > ar.matY + 3 && !ar.flooded) { // beside the apron (a flooded floor: one wades round the front of the ring)
+        else if (f.y > ar.matY + 3 && !ar.freeFloor) { // beside the apron (a free floor: flooded, or the lower deck under the ring)
           const L = ar.ropeL - ar.apron - 10, R = ar.ropeR + ar.apron + 10, mid = ar.mid;
           if (f.x > L && f.x < mid) { f.x = Math.min(px > L ? L : f.x, L); if (f.vx > 0) f.vx = 0; }
           else if (f.x < R && f.x >= mid) { f.x = Math.max(px < R ? R : f.x, R); if (f.vx < 0) f.vx = 0; }
         }
-        else if (f.y > ar.matY + 3 || ar.flooded) {} else { // above the apron but below the top rope: the ropes block the way in (flooded: in front of the ring there is only the water and the crates)
+        else if (f.y > ar.matY + 3 || ar.freeFloor) {} else { // above the apron but below the top rope: the ropes block the way in (flooded: in front of the ring there is only the water and the crates)
           if (f.x > ar.ropeL - 9 && f.x < ar.mid) { f.x = ar.ropeL - 9; if (f.vx > 0) { f.vx = 0; ar.press('L', 6); } }
           else if (f.x < ar.ropeR + 9 && f.x >= ar.mid) { f.x = ar.ropeR + 9; if (f.vx < 0) { f.vx = 0; ar.press('R', 6); } }
         }
@@ -6019,6 +6036,7 @@ class PhysicsSystem {
     f.x = clamp(f.x, ar.x0 + 14, ar.x1 - 14);
     let g = ar.ground(f.x, f.y, f.side);
     if (ar.lane) g = ar.lane.groundOf(f, g);   // riding the crates
+    if (ar.deck) g = ar.deck.groundOf(f, g);   // a hole in the mat: through it to the lower deck
     if (f.y >= g) {
       if (!f.ground && f.vy > 0) { f.landV = f.vy; f.y = g; f.vy = 0; f.ground = true; f.vault = false; }
       else { f.y = g; f.vy = 0; f.ground = true; }
@@ -7074,6 +7092,7 @@ class WrestlingMoveSystem {
       if (T) { L.tableHit = true; tk *= B.tableK; W.breakTable(T, a, v); }
       if (tide && !L.tideSaid && (hp > 0 || st > 0)) { L.tideSaid = 1; m.emit('tideBite', { a, v, x: v.x, y: v.y - 50, move }); }
       m.combat.damage(v, hp * L.momentum * tk, st * L.momentum * tks, a, { move, pierce: tide, impact: k === 'impact', table: !!T });
+      if (matImpact && m.special && m.special.deck) m.special.deck.impact(L, a, v, move, o);   // the collapsing deck: the plate under the body cracks or breaks
       if (L.hitPart !== L.part && (hp > 0 || st > 0)) {
         L.hitPart = L.part;
         m.emit('moveLand', { L, a, v, move });
@@ -7806,6 +7825,7 @@ class AIController {
     }
     if (m.special && m.special.war && m.special.war.aiChoose(this, t, add)) return;   // the weapon war: stores, tables, the ladder
     if (m.special && m.special.wave && m.special.wave.aiChoose(this, t, add)) return;   // the wave match: the water, the warnings, the open edge
+    if (m.special && m.special.deck && m.special.deck.aiChoose(this, t, add)) return;   // the collapsing deck: below, the ladders, the holes
     // chairs: swing the one in hand; otherwise fetch a loose one or take it off the foe
     if (f.prop && f.side === t.side) { if (!this.goal || this.goal.name !== 'chairSwing' || this.goal.data !== t) { this.goal = { name: 'chairSwing', data: t, t: 0 }; this.goalT = 0; } this.note = '체어샷'; return; }
     const loose = m.props.any && !f.prop ? m.props.loose(f, 260) : null;
@@ -7889,6 +7909,7 @@ class AIController {
   move(to, stopAt = 4, run = false) {
     const f = this.f, d = to - f.x;
     if (Math.abs(d) <= stopAt) return true;
+    const SP = f.match.special; if (SP && SP.deck && SP.deck.aiStep(this, to)) return false;   // a hole on the way: a jump across it
     f.intent.mx = sgn(d) * (Math.abs(d) < 26 ? .6 : 1);
     if (run && Math.abs(d) > 120 && !f.running && this.rng.chance(.05)) f.running = true;
     return false;
@@ -7899,6 +7920,7 @@ class AIController {
     g.t = (g.t || 0) + dt;
     if (g.name.startsWith('war') && m.special && m.special.war) { m.special.war.aiExec(this, g, dt); return; }   // the weapon war's own goals
     if (g.name.startsWith('wave') && m.special && m.special.wave) { m.special.wave.aiExec(this, g, dt); return; }   // the wave match's
+    if (g.name.startsWith('deck') && m.special && m.special.deck) { m.special.deck.aiExec(this, g, dt); return; }   // the collapsing deck's
     if (g.name === 'chair') {
       const c = g.data;
       if (!c || c.gone || c.state !== 'floor' || f.prop) { this.planT = 0; this.goal = null; return; }
@@ -8134,6 +8156,7 @@ class AIController {
     this.carryPlan = null;
     if (m.special && m.special.war && m.special.war.aiHold(this, L)) return;   // an unfolded table near: drag them over it first
     if (m.special && m.special.wave && m.special.wave.aiHold(this, L)) return;   // the open edge ahead: whip them into the water
+    if (m.special && m.special.deck && m.special.deck.aiHold(this, L)) return;   // a plate near: slam them onto it (or onto whole floor to pin)
     if (!this.holdPlan) {
       const v = L.v, ar = m.arena;
       const choices = [];
@@ -8180,6 +8203,13 @@ class AIController {
     const f = this.f, c = f.climb, m = f.match, D = this.D, SP = m.special;
     if (!c || !SP) return;
     if (c.out) { f.intent.down = true; return; }   // over the cage: straight down the outside
+    if (c.kind === 'deck') {   // the deck's ladder: up; low on it with its head guarded and the other one free, back down for that one
+      const t = f.nearestFoe(9999), D2 = SP.deck;
+      const g = this.goal && this.goal.name === 'deckUp' ? this.goal : null;
+      if (c.p < .45 && g && (g.flips || 0) < 2 && D2.guarded(t, c.side) && !D2.guarded(t, -c.side)) { f.intent.down = true; if (g.side === c.side) { g.side = -c.side; g.pickT = g.t; g.flips = (g.flips || 0) + 1; } return; }   // twice at most: then up whatever waits
+      if (c.p >= B.deckClimbHitP && D2.guarded(t, c.side) && this.wait <= 0 && this.rng.chance(.5 + D.pick * .4)) { this.tap('atk'); this.wait = .5; }   // the head guarded: a blow at their legs
+      f.intent.up = true; return;
+    }
     const foes = SP.climbers(f, c.kind).filter(o => f.isFoe(o));
     if (this.wait <= 0) {
       const above = foes.find(o => o.climb.p > c.p + .06 && o.climb.p - c.p <= B.climbReach + .1);
@@ -8770,7 +8800,7 @@ class WaveMatch {
   }
   breakRope() {
     const m = this.m, ar = m.arena, d = this.dir, rx = this.ropeX();
-    this.state = 'broken'; this.brokeAt = m.clock; this.breakT = this.t; ar.open[this.side] = true; ar.flooded = true; ar.warn = null;
+    this.state = 'broken'; this.brokeAt = m.clock; this.breakT = this.t; ar.open[this.side] = true; ar.flooded = true; ar.freeFloor = true; ar.warn = null;
     ar.ropes[this.side].d = 0; ar.ropes[this.side].v = 0;
     m.emit('waveBreak', { side: this.side, x: rx, y: ar.matY });
     // the wave over the side: anybody standing by that rope is knocked flat toward the middle
@@ -8944,6 +8974,258 @@ class WaveMatch {
 
 return { WaveMatch };
 })();
+// ---- combat/CollapseDeck.js
+__m["combat/CollapseDeck.js"] = (function () {
+// 붕괴 갑판전 (the collapsing deck, 9F 심연's second match). The ring stands raised over the ship's lower deck; the
+// riveted plates in the middle of the mat can give way. A strong slam (impact B.deckCrackP or more) whose body actually
+// comes down on a plate cracks it (a jagged crack and a crack of sound); a second one on the same plate breaks it out,
+// and whoever is over the hole goes through: a short fall onto the lower deck and a short down. The hole stays, floor
+// on both sides of it. Down there the two fight on; ladders at both ends of the ring (W at one) lead back up, and the
+// one up top can wait at a ladder's head, or go down through the hole after them (in through it, then J: a dive onto the
+// one under it). Walking, strikes, a slam that is dodged or turned round never touch the plates: only a body that hits them.
+// Only a pinfall in the ring wins. Simulation only: DeckRenderer draws the plates, the cracks, the holes, the ladders.
+const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
+const { clamp, sgn } = __m["core/util.js"];
+const { MOVES } = __m["data/moves.js"];
+const { GRAB_SLOTS, beginEnter } = __m["combat/CharacterController.js"];
+const { J } = __m["anim/skeleton.js"];
+const { landDx } = __m["combat/WeaponWar.js"];
+class CollapseDeck {
+  constructor(m) {
+    this.m = m; const ar = m.arena;
+    ar.freeFloor = true; ar.ladderOnly = true; ar.deck = this;   // the floor runs under the ring; the way up is the ladders
+    const n = B.deckTiles, w = B.deckTileW, gap = B.deckTileGap, x0 = ar.mid - (n * w + (n - 1) * gap) / 2;   // whole floor between the plates: every hole can be jumped
+    this.tiles = Array.from({ length: n }, (_, i) => ({ i, x0: x0 + i * (w + gap), x1: x0 + i * (w + gap) + w, cracks: 0, hole: false, t: 0, seed: (i * 37 + 11) % 97 }));
+    this.t = 0;
+  }
+  ladderX(side) { const ar = this.m.arena; return side < 0 ? ar.ropeL - ar.apron - B.deckLadderOut : ar.ropeR + ar.apron + B.deckLadderOut; }
+  tileAt(x) { return this.tiles.find(T => x >= T.x0 && x < T.x1) || null; }
+  holeAt(x) { const T = this.tileAt(x); return T && T.hole ? T : null; }
+  get holes() { return this.tiles.filter(T => T.hole); }
+  // PhysicsSystem: over a hole there is no mat; at the mat's height one goes through, onto the lower deck
+  groundOf(f, g) {
+    const ar = this.m.arena;
+    if (f.side === 'out') return ar.floorY;   // below the ring is the lower deck (the apron and the ladders hold one in their own states)
+    if (!this.holeAt(f.x)) return g;
+    if (f.y >= ar.matY - 1) { f.side = 'out'; f.ground = false; this.through(f); }
+    return ar.floorY;
+  }
+  through(f) { if (f.deckFall) return; f.deckFall = { at: this.m.time }; this.m.emit('holeFall', { f, x: f.x, y: this.m.arena.matY }); }
+  // a slam's impact (WrestlingMoveSystem): where the body hits the mat, a plate cracks, or (the second time) breaks out
+  impact(L, a, v, move, o) {
+    if (!v || v.side !== 'in' || !(o.p >= B.deckCrackP || L.fin)) return;
+    const T = this.tileAt(v.joints.x(J.pelvis));
+    if (!T || T.hole) return;
+    T.cracks++; T.t = 0;
+    if (T.cracks < 2) { this.m.emit('deckCrack', { T, a, v, x: (T.x0 + T.x1) / 2, y: this.m.arena.matY }); return; }
+    this.collapse(T, L, a, v);
+  }
+  collapse(T, L, a, v) {
+    const m = this.m;
+    T.hole = true; T.t = 0;
+    m.emit('deckCollapse', { T, a, v, x: (T.x0 + T.x1) / 2, y: m.arena.matY });
+    // the move ends where it is: the one slammed goes through at once, the one slamming too if they stand over it
+    if (L && L.v === v && v.link === L) m.wrestle.unlink(L);
+    if (v.alive && v.st !== 'KO') { v.atk = null; v.set('DOWN', { force: true }); v.ragdoll(0, 40, 0); v.downClock = 0; v.downTime = B.deckFallDown; }
+    if (a && a.alive && a.st === 'WRESTLING_MOVE') a.set('IDLE', { force: true });
+  }
+  update(dt) {
+    const m = this.m, ar = m.arena;
+    this.t += dt;
+    for (const T of this.tiles) T.t += dt;
+    for (const f of m.fighters) {
+      // a body (a ragdoll) that went from the ring to below over a hole: one fall, counted once
+      if (f.deckSide === 'in' && f.side === 'out' && this.holeAt(f.x)) this.through(f);
+      f.deckSide = f.side;
+      if (!f.deckFall) continue;
+      if (f.side !== 'out') { f.deckFall = null; continue; }
+      const down = f.rag ? f.rag.ground : f.ground;
+      if (!down) continue;
+      f.deckFall = null;
+      m.combat.damage(f, B.deckFallHp, B.deckFallStun, null, { src: 'fall' });
+      if (!f.alive || f.st === 'KO') continue;
+      if (!f.rag && f.fsm.is('IDLE', 'MOVE', 'JUMP', 'FALL', 'ATTACK', 'AIR_ATTACK', 'HITSTUN', 'STAGGER', 'GUARD')) { f.atk = null; f.set('DOWN', { force: true }); f.downClock = 0; f.downTime = B.deckFallDown; f.vx = 0; }
+      else if (f.st === 'DOWN') { f.downClock = 0; f.downTime = Math.min(f.downTime || B.deckFallDown, B.deckFallDown); }
+      m.emit('deckLand', { f, x: f.x, y: ar.floorY });
+    }
+  }
+  // ---- the ladders: W at the foot of one; W up, S down; at the top over the apron and in (ENTER_RING)
+  climbStart(f, I) {
+    const m = this.m, ar = m.arena;
+    if (f.side !== 'out' || !f.ground || f.y < ar.floorY - 6 || m.phase !== 'fight') return false;
+    const side = Math.abs(f.x - this.ladderX(-1)) < B.deckLadderR ? -1 : Math.abs(f.x - this.ladderX(1)) < B.deckLadderR ? 1 : 0;
+    if (!side || m.fighters.some(o => o !== f && o.st === 'LADDER' && o.climb && o.climb.kind === 'deck' && o.climb.side === side)) return false;
+    f.climb = { kind: 'deck', side, p: 0 };
+    f.set('LADDER', { force: true }); this.place(f);
+    m.emit('deckClimb', { f, side });
+    return true;
+  }
+  place(f) {
+    const c = f.climb, ar = this.m.arena;
+    f.x = this.ladderX(c.side) + c.side * 3; f.y = ar.floorY - c.p * (ar.floorY - ar.matY - 4);
+    f.face = -c.side; f.vx = f.vy = 0; f.ground = true; f.side = 'out';
+  }
+  climbTick(f, I, dt) {
+    const c = f.climb, m = this.m, ar = m.arena;
+    if (c.cd > 0) c.cd -= dt;
+    if (f.consume('atk') && c.p >= B.deckClimbHitP && !(c.cd > 0)) this.climbStrike(f);
+    f.consume('grab'); f.consume('jump');
+    if (I.down && !I.up) {
+      c.p -= dt * 1.8;
+      if (c.p <= 0) { f.climb = null; f.x = this.ladderX(c.side) + c.side * 8; f.y = ar.floorY; f.side = 'out'; f.set('IDLE', { force: true }); return true; }
+    } else if (I.up) c.p = Math.min(1, c.p + dt / B.deckClimb * (.85 + .15 * f.stats.spd));
+    this.place(f);
+    if (c.p >= 1) {   // the head of the ladder: onto the apron and in under the ropes
+      f.climb = null; f.x = c.side < 0 ? ar.ropeL - ar.apron + 4 : ar.ropeR + ar.apron - 4; f.y = ar.matY; f.ground = true;
+      f.set('APRON', { force: true }); beginEnter(f); /* from the apron, the way in under the ropes */ m.emit('deckClimbTop', { f, side: c.side });
+    }
+    return true;
+  }
+
+  // J high on the ladder: a blow at the legs of whoever stands at its head; they stagger, and there is a moment to come in
+  headX(side) { const ar = this.m.arena; return side < 0 ? ar.ropeL + 12 : ar.ropeR - 12; }
+  climbStrike(f) {
+    const m = this.m, c = f.climb, hx = this.headX(c.side);
+    c.cd = .6; f.climbAnim = .3;
+    const o = m.fighters.find(o => f.isFoe(o) && o.alive && o.side === 'in' && !o.link && Math.abs(o.x - hx) < B.deckHeadR && o.ground);
+    if (!o) { m.emit('climbNoTarget', { f }); return; }
+    m.combat.damage(o, 4, 12, f, { src: 'climb' });
+    if (o.alive) { m.combat.stagger(o, B.deckHeadStagger, f); o.vx = -c.side * 120; }
+    m.emit('deckClimbHit', { a: f, v: o, x: o.x, y: o.y - 30 });
+  }
+  // struck on the ladder from above: a step down (a wobble), or off it: low on it, a big blow, or the third in a row
+  slipOrOff(v, a, d) {
+    const c = v.climb, m = this.m;
+    c.hits = m.time - (c.hitT ?? -9) < 1.6 ? (c.hits || 0) + 1 : 1; c.hitT = m.time;
+    if (c.p < .3 || (d && d.lv >= 4) || c.hits >= 3) { this.offs = (this.offs || 0) + 1; return true; }
+    c.p = Math.max(0, c.p - B.deckSlip); v.flash = .1; v.hitShake = .2; this.place(v);
+    m.emit('climbSlip', { v, a, p: c.p, slips: c.hits });
+    return false;
+  }
+
+  // ---- the computer
+  // a step toward x in the ring with a hole on the way: up to its edge, then a jump across (true: it moved them)
+  aiStep(ai, to) {
+    const f = ai.f, ar = this.m.arena;
+    if (f.side !== 'in' || !f.ground || !this.holes.length || (ai.goal && ai.goal.name === 'deckDive')) return false;   // (going down through it on purpose)
+    const dir = sgn(to - f.x);
+    if (!dir) return false;
+    const H = this.holes.filter(T => dir > 0 ? T.x0 >= f.x - 2 && T.x0 < to : T.x1 <= f.x + 2 && T.x1 > to).sort((a, b) => Math.abs(a.x0 - f.x) - Math.abs(b.x0 - f.x))[0];
+    if (!H) return false;
+    // the far side of the gap (holes side by side are one gap)
+    let x0 = H.x0, x1 = H.x1; for (const T of this.holes) { if (T.x0 === x1) x1 = T.x1; if (T.x1 === x0) x0 = T.x0; }
+    const edge = dir > 0 ? x0 : x1, d = Math.abs(edge - f.x);
+    f.intent.mx = dir;
+    if (d < 16 && f.fsm.is('IDLE', 'MOVE')) { f.running = true; ai.tap('jump'); }
+    else if (d < 70) f.running = true;
+    return true;
+  }
+  guardSide(t) {   // the ladder the one below will likely use: the nearer one, or the one they head for
+    if (Math.abs(t.vx || 0) > 30) return sgn(t.vx);
+    return Math.abs(t.x - this.ladderX(-1)) < Math.abs(t.x - this.ladderX(1)) ? -1 : 1;
+  }
+  guarded(t, side) {   // the one up top stands at that ladder's head
+    const ar = this.m.arena, rx = side < 0 ? ar.ropeL : ar.ropeR;
+    return t && t.side === 'in' && t.alive && Math.abs(t.x - rx) < 90 && t.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK', 'TAUNT');
+  }
+  aiChoose(ai, t, add) {
+    const f = ai.f, m = this.m;
+    const set = o => { if (!ai.goal || ai.goal.name !== o.name) { ai.goal = Object.assign({ t: 0 }, o); ai.goalT = 0; } ai.note = o.note; return true; };
+    // below: back up a ladder (the one not guarded) unless the other one is down here too and a fight is on
+    if (f.side === 'out') {
+      if (t.side === 'out' && t.alive && !(t.st === 'DOWN' || t.st === 'GET_UP') && Math.abs(t.x - f.x) < 260) return false;
+      const g = ai.goal;
+      if (g && g.name === 'deckUp' && g.t < 12) return true;
+      return set({ name: 'deckUp', data: t, note: '사다리로' });
+    }
+    if (f.side !== 'in') return false;
+    // the other one below: wait at the head of the ladder they will come up, or go down through a hole after them. Not for
+    // ever: after deckGuardMax s, or two of their climbs knocked back, it leaves the ladders to them for a while
+    if (t.side !== 'out') { ai.deckBelowAt = null; ai.deckOffs0 = this.offs || 0; }
+    if (t.side === 'out' && t.alive && m.time < (ai.deckNoGuard || 0)) return false;
+    if (t.side === 'out' && t.alive) {
+      if (ai.deckBelowAt == null) { ai.deckBelowAt = m.time; ai.deckOffs0 = this.offs || 0; }
+      if (m.time - ai.deckBelowAt > B.deckGuardMax || (this.offs || 0) - (ai.deckOffs0 || 0) >= 2) { ai.deckNoGuard = m.time + B.deckGuardRest; ai.deckBelowAt = null; return false; }
+      const H = this.holes.find(T => Math.abs((T.x0 + T.x1) / 2 - t.x) < 70);
+      if (H && (t.st === 'DOWN' || t.st === 'GET_UP') && ai.rng.chance(.25 + .3 * (ai.tr.air || .3))) return set({ name: 'deckDive', data: { t, H }, note: '구멍으로 다이브' });
+      return set({ name: 'deckGuard', data: t, note: '사다리 지키기' });
+    }
+    return false;
+  }
+  aiExec(ai, g, dt) {
+    const f = ai.f, m = this.m, ar = m.arena;
+    switch (g.name) {
+      case 'deckUp': {
+        if (f.side === 'in' || f.st === 'LADDER') { ai.planT = 0; ai.goal = null; return; }
+        if (!f.fsm.is('IDLE', 'MOVE')) return;
+        const t = f.nearestFoe(9999);
+        if (g.side == null || ((g.flips || 0) < 2 && g.t - (g.pickT || 0) > 2.5 && this.guarded(t, g.side) && !this.guarded(t, -g.side))) {   // the free ladder, else the nearer (switching twice at most)
+          if (g.side != null) g.flips = (g.flips || 0) + 1;
+          const near = Math.abs(f.x - this.ladderX(-1)) < Math.abs(f.x - this.ladderX(1)) ? -1 : 1;
+          g.side = this.guarded(t, near) && !this.guarded(t, -near) ? -near : near; g.pickT = g.t;
+        }
+        const lx = this.ladderX(g.side);
+        if (Math.abs(f.x - lx) > B.deckLadderR - 6) { ai.move(lx, 4, Math.abs(f.x - lx) > 120); return; }
+        if (ai.wait <= 0) { ai.tap('jump'); ai.wait = .4; }
+        return;
+      }
+      case 'deckGuard': {   // at the head of the ladder they will use, facing it; hit them as they come up
+        const t = g.data;
+        if (!t || t.side === 'in' && t.st !== 'ENTER_RING') { ai.planT = 0; ai.goal = null; return; }
+        const side = t.st === 'LADDER' && t.climb ? t.climb.side : this.guardSide(t), rx = side < 0 ? ar.ropeL : ar.ropeR, spot = rx - side * 20;
+        if (Math.abs(f.x - spot) > 8 && !(t.st === 'ENTER_RING' && Math.abs(t.x - f.x) < 60)) { ai.move(spot, 6, Math.abs(f.x - spot) > 140); return; }
+        f.face = side;
+        const up = t.st === 'LADDER' && t.climb && t.climb.p > .55 || t.st === 'ENTER_RING';
+        if (up && ai.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) { ai.tap('atk'); ai.wait = .26; }
+        if (g.t > 10) ai.planT = 0;
+        return;
+      }
+      case 'deckDive': {   // to the hole's edge over them, a jump, J in the air: down through it onto them
+        const { t, H } = g.data;
+        if (!t || t.side !== 'out' || !H.hole || (f.side !== 'in' && !f.fsm.is('JUMP', 'FALL'))) { ai.planT = 0; ai.goal = null; return; }
+        const dir = sgn(t.x - f.x) || 1, edge = dir > 0 ? H.x0 - 6 : H.x1 + 6;
+        if (f.st === 'JUMP' || f.st === 'FALL') { if (f.side === 'in' && dir * (f.x - (H.x0 + H.x1) / 2) < -12) f.intent.mx = dir; if (!f.atk && f.side === 'out') { f.face = sgn(t.x - f.x) || f.face; ai.tap('atk'); } return; }   // carried in over the hole (not across it), the blow once through
+        if (Math.abs(f.x - edge) > 8) { ai.move(edge, 6); return; }
+        if (f.fsm.is('IDLE', 'MOVE')) { f.intent.mx = dir; ai.tap('jump'); }
+        if (g.t > 5) ai.planT = 0;
+        return;
+      }
+    }
+  }
+  // holding the other one in the ring: a slam onto a plate (a cracked one first) to send them through, or, when a pin
+  // is near, onto whole floor so they stay there to be pinned
+  aiHold(ai, L) {
+    const f = ai.f, m = this.m, v = L.v;
+    if (!v || f.side !== 'in') return false;
+    const pinNow = v.hp < v.maxHp * B.deckPinAt || v.dmgTaken > v.maxHp * .8;
+    const plates = this.tiles.filter(T => !T.hole);
+    if (!plates.length) return false;
+    const kA = f.dims.height / 94;
+    let best = null;
+    for (const s of GRAB_SLOTS) {
+      const id = f.moves.front[s], mv = MOVES[id];
+      if (!mv || (mv.tags && (mv.tags.includes('whip') || mv.tags.includes('ringout'))) || mv.need === 'rope' || !m.grapple.check(f, v, mv).ok) continue;
+      const imp = (mv.ev || []).find(e => e[1] === 'impact'), dx = landDx(mv);
+      if (!imp || dx == null || !((imp[2] || {}).p >= B.deckCrackP)) continue;
+      const land = f.x + f.face * dx * kA, on = this.tileAt(land);
+      let score;
+      if (pinNow) score = on && !on.hole ? -1 : 1;   // whole floor: they stay to be pinned
+      else { const T = plates.slice().sort((a, b) => (b.cracks - a.cracks) || Math.abs((a.x0 + a.x1) / 2 - land) - Math.abs((b.x0 + b.x1) / 2 - land))[0]; score = -Math.abs((T.x0 + T.x1) / 2 - land) + T.cracks * 40; if (on && on === T) score += 60; }
+      if (!best || score > best.score) best = { s, id, score, land, on };
+    }
+    if (!best) return false;
+    if (!pinNow && (!best.on || best.on.hole) && L.hold > .45) {   // drag them over a plate first
+      const T = plates.slice().sort((a, b) => (b.cracks - a.cracks) || Math.abs((a.x0 + a.x1) / 2 - f.x) - Math.abs((b.x0 + b.x1) / 2 - f.x))[0], want = (T.x0 + T.x1) / 2 - best.land;
+      if (Math.abs(want) > 8 && Math.abs(want) < 150 && !this.holeAt(f.x + sgn(want) * 20)) { f.intent.mx = sgn(want); ai.note = '판 위로 끌고 가기'; return true; }
+    }
+    if (!ai.holdPlan || ai.holdPlan.id !== best.id) ai.holdPlan = { s: best.s, id: best.id, w: 1, at: L.t, strikes: 0 };
+    ai.note = pinNow ? '온전한 바닥으로 메치기' : (best.on && best.on.cracks ? '금 간 판으로!' : '판 위로 메치기');
+    return false;
+  }
+}
+
+return { CollapseDeck };
+})();
 // ---- combat/SpecialRules.js
 __m["combat/SpecialRules.js"] = (function () {
 // Special matches: the ladder match (a folding A-frame ladder and a case hanging over the ring), the steel cage (climb
@@ -8957,11 +9239,13 @@ const { STATES } = __m["combat/StateMachine.js"];
 const { Unyielding } = __m["combat/Unyielding.js"];
 const { WeaponWar } = __m["combat/WeaponWar.js"];
 const { WaveMatch } = __m["combat/WaveMatch.js"];
+const { CollapseDeck } = __m["combat/CollapseDeck.js"];
 const SPECIAL = {
   ladder: { name: '래더 매치', short: '래더', desc: '링 중앙의 접이식 사다리를 펼쳐 오르고, 꼭대기에서 타이밍을 맞춰 매달린 가방을 떼어 내면 승리.', rules: { ko: false, pin: false, ringOut: 'none', time: 480, ladder: true } },
   cage: { name: '스틸 케이지', short: '케이지', desc: '철창 안의 승부. KO·핀폴, 또는 철창 벽을 올라 꼭대기를 넘으면 승리.', rules: { ko: true, pin: true, ringOut: 'none', leave: false, ringOutThrow: false, time: 480, cage: true } },
   weapons: { name: '무기 소모전', short: '무기전', desc: '링 아래 두 보관칸의 무기를 둘이 함께 쓴다. 장외 카운트 없음. 링 안 3카운트 핀폴만이 승리.', rules: { ko: false, pin: true, ringOut: 'none', time: 480, weapons: true } },
   wave: { name: '파도 매치', short: '파도', desc: '첫 큰 파도가 한쪽 로프를 끊고, 물이 링 주위로 차오른다. 큰 파도마다 갑판이 한쪽으로 기운다. KO만 승리, 장외 카운트 없음.', rules: { ko: true, pin: false, ringOut: 'none', time: 480, wave: true } },
+  deck: { name: '붕괴 갑판전', short: '갑판', desc: '링 가운데 판은 강한 메치기 두 번에 무너진다. 떨어지면 아래층 갑판, 양쪽 사다리로 돌아온다. 링 안 3카운트 핀폴만 승리.', rules: { ko: false, pin: true, ringOut: 'none', time: 600, deck: true } },
   cell: { name: '헬 인 어 셀', short: '셀', desc: '링 밖 바닥까지 덮은 거대한 철창. 장외 카운트가 없다. KO나 핀폴만이 끝.', rules: { ko: true, pin: true, ringOut: 'none', time: 480, cell: true } },
 };
 function specialRules(cfg) {
@@ -8994,6 +9278,7 @@ class SpecialRules {
     }
     if (this.type === 'weapons') this.war = new WeaponWar(m);
     if (this.type === 'wave') this.wave = new WaveMatch(m, cfg);
+    if (this.type === 'deck') this.deck = new CollapseDeck(m);
     if (this.type === 'cell') m.on('wall', e => this.wallHit(e.f, 4, 10, 'cellHit'));
     if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron);   // 고동's 불굴 at 1:30 left
     if (this.boss) m.on('kickout', e => { if (this.boss.by.includes('kickout') && e.v.boss) this.bossUp(e.v, 'kickout'); });
@@ -9008,6 +9293,7 @@ class SpecialRules {
     if (this.unyield) this.unyield.update(dt);
     if (this.war) this.war.update(dt);
     if (this.wave) this.wave.update(dt);
+    if (this.deck) this.deck.update(dt);
     const L = this.ladder;
     if (L) {
       if (this.prize) this.prize.sway += dt;
@@ -9144,6 +9430,7 @@ class SpecialRules {
   }
   // W next to the open ladder: up the free side nearest to you
   ladderClimb(f, I) {
+    if (this.deck) return this.deck.climbStart(f, I);   // the collapsing deck's ladders
     const L = this.ladder;
     if (!L || L.state !== 'open' || f.side !== 'in' || this.m.phase !== 'fight' || Math.abs(f.x - L.x) > B.ladderSpread + 22) return false;
     let side = (I && I.mx) || sgn(f.x - L.x) || -f.face;   // holding A/D: that side of the A-frame
@@ -9172,6 +9459,7 @@ class SpecialRules {
   climbTick(f, I, dt) {
     const c = f.climb, m = this.m;
     if (!c) return false;
+    if (c.kind === 'deck' && this.deck) return this.deck.climbTick(f, I, dt);
     if (c.kind === 'ladder' && (!this.ladder || this.ladder.state !== 'open')) return false;
     if (c.rock > 0) c.rock -= dt;
     if (c.slipT > 0) c.slipT -= dt;
@@ -9259,6 +9547,7 @@ class SpecialRules {
   // a strike from the floor (or a chair) on somebody up the ladder: low down, or a big blow, and they come off;
   // higher up they slip a step. On the cage wall any strike from the floor still pulls you off.
   struck(v, a, d, dir) {
+    if (v.climb && v.climb.kind === 'deck') { if (this.deck.slipOrOff(v, a, d)) this.knockOff(v, a, -v.climb.side); return; }   // the deck's ladder: a step down, or off it
     if (v.st !== 'LADDER' || !v.climb || v.climb.p < .3 || (d && d.lv >= 4)) { this.knockOff(v, a, v.st === 'CAGE_CLIMB' && v.climb ? -v.climb.side : dir); return; }
     this.slip(v, a, B.ladderFloorSlip, dir);
     this.m.emit('climbHit', { a, v, kind: 'floor' });
@@ -10606,6 +10895,7 @@ const { rampHex, mixHex, shade } = __m["render/palette.js"];
 const { drawText } = __m["render/pixelfont.js"];
 const { canvas, rect, bands, dither, line, ellipse, poly, glow, cone, neon, truss, lamp, poster, brick, planks, windowPane, box, tiles, sofa, plant } = __m["render/painter.js"];
 const { SHIP_THEME, drawEmblem, chandelier, drawCage } = __m["render/shipArt.js"];
+const { BALANCE: B } = __m["data/balance.js"];
 const W = 900;
 const SKIN = ['#f2c7a4', '#dca27a', '#b97a52', '#8a5a3e', '#5e3b2c'];
 const HAIR = ['#1b1420', '#3a2630', '#5a3a2a', '#c9b07a', '#d26a3a', '#e8e4ee', '#3a3f6a', '#ff6fb0'];
@@ -10829,6 +11119,8 @@ class ArenaRenderer {
     ellipse(g, 'rgba(0,0,0,.35)', (L + R) / 2, front + 40, (R - L) / 2 + 40, 8);
     // apron face
     const skirt = ship ? shade(ST.wall, -.4) : dome ? '#14143a' : base ? '#140e0c' : '#0e1224';
+    if (this.def.deckHold) this.deckFrame(g, L, R, front, ST);   // 9F's collapsing deck: the ring stands on girders over the lower deck
+    else {
     rect(g, '#06070e', L - a.apron - 1, front, R - L + a.apron * 2 + 2, a.floorY - front + 2);
     bands(g, L - a.apron, front + 1, R - L + a.apron * 2, a.floorY - front - 1, [skirt, shade(skirt, .08), skirt, shade(skirt, -.2)]);
     rect(g, ship ? ST.trim : dome ? '#ffd65a' : '#ff5fa2', L - a.apron, front + 4, R - L + a.apron * 2, 2);
@@ -10836,6 +11128,7 @@ class ArenaRenderer {
     const title = ship ? (this.def.floor === 10 ? '선장 고동 · 왕좌의 링' : `선항 레슬링 · 리바이어던 ${this.def.floor}층`) : dome ? '등대 돔 · 챔피언십' : gym ? '백 관장 체육관' : base ? '야항 레슬링 · 지하 격투장' : '항구 레슬링 연맹';
     drawText(g, title, (L + R) / 2, front + 12, { scale: 2, align: 'c', color: dome ? '#ffe9a8' : '#eef2ff', bold: true, outline: '#06070e' });
     for (const x of [L + 30, R - 30]) { ellipse(g, dome ? '#e0a32e' : '#49d6ff', x, front + 21, 7, 7); ellipse(g, skirt, x, front + 21, 4, 4); }
+    }
     // mat surface (trapezoid)
     const top = [[L + 14, back], [R - 14, back], [R + a.apron, front], [L - a.apron, front]];
     poly(g, M[0], [[top[0][0] - 1, back - 1], [top[1][0] + 1, back - 1], [top[2][0] + 1, front + 1], [top[3][0] - 1, front + 1]]);
@@ -10849,8 +11142,28 @@ class ArenaRenderer {
     rect(g, M[4], L - a.apron, front - 1, R - L + a.apron * 2, 1);
     // back posts
     this.post(g, L + 14, back, dome || (ship && this.def.floor >= 6)); this.post(g, R - 14, back, dome || (ship && this.def.floor >= 6));
-    // steps
+    // steps (the collapsing deck: a ladder at each end, from the lower deck up to the apron)
+    if (this.def.deckHold) { for (const side of [-1, 1]) this.deckLadder(g, side < 0 ? L - a.apron - B.deckLadderOut : R + a.apron + B.deckLadderOut, a.floorY, my + 2); return; }
     for (const sx of [L - 40, R + 26]) { for (let i = 0; i < 3; i++) { rect(g, '#06070e', sx, a.floorY - 10 - i * 10, 14, 11); rect(g, '#2c3456', sx + 1, a.floorY - 9 - i * 10, 12, 9); rect(g, '#4a557e', sx + 1, a.floorY - 9 - i * 10, 12, 1); } }
+  }
+  // under the raised ring: the dark hold behind, I-beams and cross braces, a beam along the top with the floor's name
+  deckFrame(g, L, R, front, ST) {
+    const a = this.ar, x0 = L - a.apron, x1 = R + a.apron, y0 = front, y1 = a.floorY, steel = '#4a5670', dark = '#1a2030', lite = '#7a88a8';
+    rect(g, '#05070d', x0, y0, x1 - x0, y1 - y0); dither(g, x0, y0 + 10, x1 - x0, y1 - y0 - 10, '#0c1220', .35, 9);
+    for (let x = x0 + 30; x < x1 - 20; x += 92) {   // diagonal braces between the posts
+      const xb = Math.min(x + 92, x1 - 8);
+      line(g, dark, x, y0 + 14, xb, y1 - 4, 3); line(g, dark, xb, y0 + 14, x, y1 - 4, 3); line(g, steel, x, y0 + 13, xb, y1 - 5, 1); line(g, steel, xb, y0 + 13, x, y1 - 5, 1);
+    }
+    for (let x = x0 + 4, i = 0; x <= x1 - 6; x += 92, i++) { rect(g, '#06070e', x - 1, y0, 10, y1 - y0); rect(g, steel, x, y0, 8, y1 - y0); rect(g, lite, x + 1, y0, 1, y1 - y0); rect(g, dark, x + 6, y0, 2, y1 - y0); for (let y = y0 + 8; y < y1; y += 18) rect(g, '#9aa6c4', x + 3, y, 2, 2); }
+    rect(g, '#06070e', x0 - 1, y0, x1 - x0 + 2, 14); rect(g, steel, x0, y0 + 1, x1 - x0, 12); rect(g, lite, x0, y0 + 1, x1 - x0, 1); rect(g, ST ? ST.trim : '#ffd65a', x0, y0 + 11, x1 - x0, 1);
+    for (let x = x0 + 6; x < x1; x += 14) rect(g, '#9aa6c4', x, y0 + 6, 2, 2);
+    drawText(g, '부선장의 심연 · 붕괴 갑판', (L + R) / 2, y0 + 30, { size: 11, align: 'c', color: '#9fb0d8', outline: '#05060f' });
+  }
+  deckLadder(g, x, yb, yt) {
+    const c = '#8a96b8', d = '#3a4458';
+    for (const sx of [x - 8, x + 6]) { rect(g, '#06070e', sx - 1, yt - 1, 4, yb - yt + 2); rect(g, c, sx, yt, 2, yb - yt); rect(g, d, sx + 1, yt, 1, yb - yt); }
+    for (let y = yb - 8; y > yt + 2; y -= 11) { rect(g, '#06070e', x - 8, y - 1, 16, 3); rect(g, c, x - 7, y, 14, 1); }
+    rect(g, '#ffd65a', x - 9, yt - 3, 18, 2);   // the top, yellow-marked where it meets the apron
   }
   post(g, x, base, gold) {
     const c = gold ? '#e0a32e' : '#b9c2dc', R = rampHex(c);
@@ -11455,6 +11768,7 @@ class HUD {
     const SP = m.special;
     if (SP && SP.war) this.warPrompts(g, m, f, P, camX, inp);   // the weapon war: stores, tables, rolling somebody back in
     if (SP && SP.wave) this.wavePrompts(m, f, P, inp);   // the wave match: in the water, on the crates
+    if (SP && SP.deck) this.deckPrompts(m, f, P, inp);   // the collapsing deck: the ladders
     if (SP && SP.ladder) {
       const L = SP.ladder, c = f.climb, P0 = SP.prize;
       for (const o of m.fighters) {   // the other one's dial too: you can see when they are about to hit
@@ -11564,6 +11878,11 @@ class HUD {
   // arc (red while you fumble); the pips under it count the hits the case has taken
   // the weapon war's prompts: at a store the list (W/S to choose, E to take), a table or a ladder in the hands, somebody lying outside by the apron
   // the wave match: in the water (up onto the crates in front of the ring; by an apron the way in is the usual one), on them
+  deckPrompts(m, f, P, inp) {
+    const D = m.special.deck, c = f.climb;
+    if (f.st === 'LADDER' && c && c.kind === 'deck') { P.push([[inp.label('up')], '오르기'], [[inp.label('down')], '내려가기']); if (c.p >= B.deckClimbHitP) P.push([[inp.label('atk')], '머리 위 상대 다리 치기']); return; }
+    if (f.side === 'out' && f.ground && f.fsm.is('IDLE', 'MOVE') && [-1, 1].some(s => Math.abs(f.x - D.ladderX(s)) < B.deckLadderR)) P.push([[inp.label('up')], '사다리 오르기']);
+  }
   wavePrompts(m, f, P, inp) {
     const W = m.special.wave, ar = m.arena;
     if (f.side !== 'out' || W.state !== 'broken' || !f.fsm.is('IDLE', 'MOVE')) return;
@@ -11855,6 +12174,57 @@ function drawWaveHud(g, W, m) {
 
 return { drawWaveBack, drawWaveFront, drawWaveHud };
 })();
+// ---- render/DeckRenderer.js
+__m["render/DeckRenderer.js"] = (function () {
+// The collapsing deck drawn (CollapseDeck is the rules): the riveted plates in the middle of the mat with their hazard
+// edge, the cracks a slam has left (a jagged line with branches and a dip in the plate, not just a darker colour), the
+// holes with their torn edges, and what falls through just after one gives way. The girders and the ladders under the
+// raised ring are baked with the ring (ArenaRenderer.deckFrame / deckLadder).
+const { rect, line } = __m["render/painter.js"];
+const { RNG, clamp } = __m["core/util.js"];
+function crack(g, T, x0, w, y0, y1) {
+  const r = new RNG(T.seed + 1), pts = [];
+  let px = x0 + 3, py = y0 + (y1 - y0) * (.3 + r.next() * .4);
+  pts.push([px, py]);
+  while (px < x0 + w - 4) { px += 4 + r.next() * 6; py = clamp(py + (r.next() - .5) * 11, y0 + 2, y1 - 6); pts.push([px, py]); }
+  const fresh = T.t < .35, col = fresh ? '#ffffff' : '#07080e';
+  for (let i = 1; i < pts.length; i++) { line(g, '#07080e', pts[i - 1][0], pts[i - 1][1] + 1, pts[i][0], pts[i][1] + 1, 2); line(g, col, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], 1); }
+  for (let i = 1; i < pts.length - 1; i += 2) {   // branches off the main line
+    const [bx, by] = pts[i], up = r.next() < .5 ? -1 : 1, ex = bx + (r.next() - .5) * 10, ey = clamp(by + up * (5 + r.next() * 7), y0 + 1, y1 - 5);
+    line(g, '#07080e', bx, by, ex, ey, 1);
+  }
+  for (let i = 0; i < 4; i++) rect(g, '#8a96b8', x0 + 4 + r.next() * (w - 8), y0 + 2 + r.next() * (y1 - y0 - 8), 2, 1);   // splinters lifted out of it
+}
+function hole(g, T, x0, w, y0, y1, floorY) {
+  const r = new RNG(T.seed + 7);
+  rect(g, '#020306', x0, y0, w, y1 - y0 + 2);
+  for (let x = x0; x < x0 + w; x += 3) { const h = 1 + Math.floor(r.next() * 4); rect(g, '#3a4458', x, y0, 3, h); rect(g, '#2a3040', x, y1 - h + 1, 3, h); }   // the torn rim
+  for (const ex of [x0, x0 + w - 3]) for (let y = y0; y < y1; y += 3) rect(g, '#3a4458', ex + (r.next() * 2 | 0), y, 2 + (r.next() * 2 | 0), 3);
+  if (T.t < 1.1) for (let i = 0; i < 12; i++) {   // the plate's pieces going down to the lower deck
+    const k = clamp(T.t * 1.5 - i * .04, 0, 1), y = y1 + k * k * (floorY - y1), x = x0 + 4 + (i * 13) % Math.max(4, w - 8) + Math.sin(i * 2 + T.t * 8) * 3;
+    if (k > 0 && k < 1) rect(g, i % 2 ? '#4a5670' : '#8a96b8', x, y, 3 + (i % 3), 2);
+  }
+}
+function drawDeckBack(g, D, m, camX) {
+  const ar = m.arena, back = ar.matY - 22, front = ar.matY + 16;
+  for (const T of D.tiles) {
+    const x0 = Math.round(T.x0 - camX), x1 = Math.round(T.x1 - camX), w = x1 - x0;
+    if (x1 < -10 || x0 > 650) continue;
+    if (T.hole) { hole(g, T, x0, w, back, front, ar.floorY); continue; }
+    // a plate let into the mat: steel a shade off the canvas, a yellow-and-black border painted round it, rivets; a cracked
+    // one sinks a little (darker inside the border)
+    const sag = T.cracks ? 1 : 0;
+    rect(g, T.cracks ? '#2c3448' : '#3a4660', x0, back, w, front - back);
+    if (sag) rect(g, '#222838', x0 + 3, back + 3, w - 6, front - back - 6);
+    for (let x = x0; x < x1; x += 4) { const c = (x - x0) % 8 < 4 ? '#e0b84a' : '#16161c'; rect(g, c, x, back, Math.min(4, x1 - x), 2); rect(g, c, x, front - 2, Math.min(4, x1 - x), 2); }
+    for (let y = back; y < front; y += 4) { const c = (y - back) % 8 < 4 ? '#e0b84a' : '#16161c'; rect(g, c, x0, y, 2, Math.min(4, front - y)); rect(g, c, x1 - 2, y, 2, Math.min(4, front - y)); }
+    for (const [rx, ry] of [[x0 + 5, back + 5], [x1 - 7, back + 5], [x0 + 5, front - 7], [x1 - 7, front - 7]]) rect(g, '#7a88a8', rx, ry, 2, 1);
+    if (T.cracks) crack(g, T, x0, w, back + sag, front);
+  }
+}
+
+return { drawDeckBack };
+})();
 // ---- render/SpecialRenderer.js
 __m["render/SpecialRenderer.js"] = (function () {
 // Special-match structures: the steel cage round the ring, the cell round the whole floor, the ladder and the case
@@ -11865,6 +12235,7 @@ const { BALANCE: B } = __m["data/balance.js"];
 const { J } = __m["anim/skeleton.js"];
 const { pillarX, pillarAt } = __m["combat/Unyielding.js"];
 const { drawWaveBack, drawWaveFront } = __m["render/WaveRenderer.js"];
+const { drawDeckBack } = __m["render/DeckRenderer.js"];
 const mk = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 const cache = new WeakMap();
 // chain link: two diagonal dot lattices
@@ -11946,6 +12317,7 @@ function drawTable(g, T, camX) {
 function drawSpecialBack(g, m, camX) {
   const S = m.special, ar = m.arena;
   if (S && S.wave) drawWaveBack(g, S.wave, m, camX);   // the wave match: the water, the crates, the warning
+  if (S && S.deck) drawDeckBack(g, S.deck, m, camX);   // the collapsing deck: the plates, the cracks, the holes
   if (S && S.war) { for (const st of S.war.stores) drawStore(g, S.war, st, ar, camX); for (const T of S.war.tables) drawTable(g, T, camX); }
   if (!S || !S.type) return;
   if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).bk, -Math.round(camX), 0);
@@ -14629,7 +15001,7 @@ const SHIP_MATCH = {
   simyeonEx: { floor: 8, opp: 'simyeon', title: '부선장 심연 — 시범 경기', mode: 'single', rules: { ringOut: 'none' }, exhibition: { stopAt: .58, max: 95 }, reward: 0, fame: 0, lv: ['expert', 'expert'], rule: '짧은 시범 경기 · 결과는 기록에 남지 않는다' },
   simyeon: { floor: 9, opp: 'simyeon', title: '부선장 심연', reward: 350000, fame: 30, lv: ['expert', 'expert'], watcher: 'box', steps: [
     { special: 'cage', title: '심연 1경기 — 철창 매치', rule: '내려온 철창 안 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
-    { mode: 'single', rules: { ringOut: 'none' }, title: '심연 2경기 — 정식 1대1', rule: 'KO 승리 · 링 밖 카운트 없음 · 심연이 모든 것을 꺼낸다' },
+    { mode: 'pin', special: 'deck', arena: 'deck9', rules: { ko: false, pin: true, ringOut: 'none' }, title: '심연 2경기 — 붕괴 갑판전', rule: '링 가운데 판은 강한 메치기 두 번에 무너진다 (금이 간 판에 한 번 더) · 떨어지면 아래층 갑판, 링 양쪽 끝 사다리로 돌아온다 · 링 안 3카운트 핀폴만 승리' },   // 2026-11-30: the collapsing deck (was a plain 1-on-1)
   ] },
   godong: { floor: 10, opp: 'godong', title: '선장 고동 — 5분 아이언맨 매치', mode: 'single', iron: 300, rules: { ko: false, ringOut: 'none' }, reward: 1000000, fame: 60, lv: ['expert', 'expert'], rule: '정확히 5분 · 핀폴 1번에 1점 · 많이 딴 쪽이 승리 · 동점이면 다음 핀폴이 결승' },
 };
@@ -15893,6 +16265,13 @@ class MatchScene {
     m.on('overEdge', e => { fx.word('풍덩!', e.f.x, e.f.y - 90, '#9fd6ff', 2.4); A.sfx('crowdBoom'); cheer(1.2); });
     m.on('tiltWarn', e => { A.sfx('horn'); hud.push('큰 파도!', { col: '#9fd6ff', scale: 2, y: 96, life: 2, sub: `갑판이 ${e.dir < 0 ? '왼쪽' : '오른쪽'}으로 기운다 — 그쪽으로는 빨라지고 멈추기 어렵다` }); });
     m.on('tiltHit', () => { A.sfx('wave'); S.shake(.7); });
+    // the collapsing deck
+    m.on('deckCrack', e => { A.sfx('crack'); S.shake(.45); fx.dust(e.x, e.y, 1.2, '#8a96b8'); fx.word('쩌적!', e.x, e.y - 34, '#e6e9f2', 2.2); if (!this.crackTip) { this.crackTip = 1; hud.toast('판에 금이 갔다! 같은 판 위로 한 번 더 메치면 무너진다', '#c9d4ff'); } });
+    m.on('deckCollapse', e => { A.sfx('crack', { p: 1.6 }); A.sfx('slam'); A.sfx('crowdBoom'); S.shake(1.2); S.flash(.8, .8, 1, .3); fx.dust(e.x, e.y, 2.6, '#8a96b8'); fx.spark(e.x, e.y, 1.6, '#c9d4ff'); fx.word('바닥이 무너졌다!', e.x, e.y - 110, '#c9d4ff', 3); cheer(2); });
+    m.on('holeFall', e => { fx.word('추락!', e.x, e.y - 60, '#ffb347', 1.8); });
+    m.on('deckLand', e => { A.sfx('thud', { p: .9 }); S.shake(.35); fx.dust(e.x, e.y, 1.4); if (isH(e.f) && !this.deckTip) { this.deckTip = 1; hud.toast('아래층 갑판 — 링 양쪽 끝 사다리 앞에서 W: 올라간다 (S: 내려가기 · 위쪽에서 J: 머리 위 상대 다리 치기)', '#c9d4ff'); } });
+    m.on('deckClimb', () => A.sfx('step'));
+    m.on('deckClimbHit', e => { A.sfx('punch2'); fx.spark(e.x, e.y, 1, '#fff3b0'); fx.word('발목!', e.x, e.y - 20, '#ffd65a', 1.4); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });
     m.on('upgrade', e => { A.sfx('charge'); fx.word(e.o.name, e.a.x, e.a.y - 118, e.o.cost ? '#ff8a2b' : '#ffd65a', 3); cheer(e.o.cost ? 1.2 : .7); if (e.o.cost) this.ar.setScreen(e.o.name.replace('!', ''), e.a.name, '#ff8a2b', true); });
     m.on('followUp', e => { A.sfx('grip'); fx.word('연계! ' + (e.name || ''), e.a.x, e.a.y - 112, '#ffd65a', 2); cheer(.5); });
@@ -20591,7 +20970,7 @@ class WorldScene {
       if (M.opp === 'godong') Object.assign(F, { look: LOOKS.godongMask, unmask: LOOKS.godong, name: '가면을 쓴 사내' });
       if (key === 'simyeon' && (o.step || 0) === 1) F.aiBoost = .2;
       const late = (M.late || []).map((id, i) => Object.assign(foe(id), { team: 1, late: 72 + i * 5, lateHp: .55, waitTurn: 3.6, difficulty: 'normal', stats: scaled(id, .6) }));
-      const cfg = { mode: M.mode || 'single', special: M.special || null, barbed: M.barbed || 0, falls: M.falls || 0, iron: M.iron || 0, rules: Object.assign({}, M.rules || {}, M.downs ? { downs: M.downs } : {}), arena: 'ship' + n, entrants: [me, F, ...late], career: 1, boss: true, title: M.title, ruleText: M.rule, music: 'boss', introTime: 4.2, prize: M.prize || null,
+      const cfg = { mode: M.mode || 'single', special: M.special || null, barbed: M.barbed || 0, falls: M.falls || 0, iron: M.iron || 0, rules: Object.assign({}, M.rules || {}, M.downs ? { downs: M.downs } : {}), arena: M.arena || 'ship' + n, entrants: [me, F, ...late], career: 1, boss: true, title: M.title, ruleText: M.rule, music: 'boss', introTime: 4.2, prize: M.prize || null,
         arenaOver: { watcher: M.watcher && !stateAtLeast(d, 'FLOOR_9_CLEARED') ? M.watcher : null, bossCage: n === 7 && bossMissing(d) ? 1 : 0 }, entrances: c.entranceOpt(kind, o, this.game.settings), talk: (SHIP_TALK[key] || (() => null))(), preTalk: (SHIP_PRE[key] || (() => null))(d, o.step || 0), events: [] };
       if (key === 'haemu') cfg.events.push({ kind: 'coachChair', when: 'foeLosing', below: .45, coachName: '선항 선원' });
       if (M.blackout) cfg.events.push({ kind: 'lightsOut', at: 34 }, { kind: 'lightsOut', at: 82 });

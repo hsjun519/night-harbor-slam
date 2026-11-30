@@ -3,8 +3,12 @@
 import { MatchManager } from '../src/combat/MatchManager.js';
 import { BALANCE as B } from '../src/data/balance.js';
 import { matchStep } from '../src/world/leviathan.js';
+import { MOVES } from '../src/data/moves.js';
+import { ATTACKS } from '../src/data/balance.js';
+import { landDx } from '../src/combat/WeaponWar.js';
 
 let fails = 0;
+const sgn = x => (x > 0 ? 1 : x < 0 ? -1 : 0);
 const check = (ok, what, extra = '') => { if (ok) console.log('ok  ', what); else { fails++; console.log('FAIL', what, extra); } };
 const step = (m, n = 1) => { for (let i = 0; i < n; i++) m.update(1 / 60); };
 const mk = (o = {}, a = 'rookie', b = 'taesan', bCtrl = 'dummy') => { const m = new MatchManager(Object.assign({ mode: 'single', arena: 'hall', seed: 4, skipIntro: true, entrants: [{ char: a, ctrl: 'human' }, Object.assign({ char: b, ctrl: bCtrl, difficulty: 'hard' }, o.foe || {})] }, o)); if (m.fighters[1].ai && bCtrl === 'dummy') m.fighters[1].ai.behavior = 'idle'; step(m, 20); return m; };
@@ -310,6 +314,109 @@ function whip(m, h, v, dir = 1) {
       for (let i = 0; i < 60 * 6 && m.phase !== 'end'; i++) step(m);
       check(m.result && m.result.how === 'ko' && m.result.winner === o && m.result.loser === f, `${human ? 'the player' : 'the computer'} with the health run out in the water: KO`);
     }
+  }
+}
+// ---- 9F 심연, the second match: the collapsing deck
+{
+  const dk = (o = {}, foe = 'simyeon', ctrl = 'dummy', me = 'human') => { const m = new MatchManager(Object.assign({ mode: 'pin', special: 'deck', arena: 'deck9', rules: { ko: false, pin: true, ringOut: 'none' }, seed: 9, skipIntro: true, entrants: [{ char: 'rookie', ctrl: me, difficulty: 'expert' }, { char: foe, ctrl, difficulty: 'expert' }] }, o)); for (const f of m.fighters) if (f.ctrl === 'dummy') f.ai.behavior = 'idle'; step(m, 20); return m; };
+  const put = (m, f, x, side = 'in') => { const ar = m.arena; if (f.rag) f.dropRag(); f.climb = null; f.side = f.deckSide = side; f.x = x; f.y = side === 'in' ? ar.matY : ar.floorY; f.ground = true; f.vx = f.vy = 0; f.set('IDLE', { force: true }); };   // (set down, not fallen)
+  // a slam of `id` whose body comes down at landX (the move's own landing distance in front of the one slamming)
+  const slamAt = (m, a, v, landX, id = 'bodySlam') => { const dx = landDx(MOVES[id]) * a.dims.height / 94; put(m, a, landX - dx); put(m, v, a.x + 30); a.face = 1; v.face = -1; m.combat.stagger(v, 3, a); step(m); m.wrestle.start(a, v, id, { noReverse: true, noCrit: true }); for (let i = 0; i < 150 && (a.link || v.link); i++) step(m); step(m, 30); };
+  { const M = matchStep('simyeon', 1), m = dk();
+    check(M.special === 'deck' && M.arena === 'deck9' && m.rules.pin && !m.rules.ko && m.rules.ringOut === 'none', '심연\'s second match is the collapsing deck: pins only, no count-out');
+    check(m.arena.matY < m.arena.floorY - 100 && m.special.deck.tiles.length === B.deckTiles, `the ring raised over the lower deck (${m.arena.floorY - m.arena.matY} px), ${B.deckTiles} plates in its middle`); }
+  { // a plate breaks on the second strong slam that comes down on it, not before; whole floor and light throws touch nothing
+    const m = dk(), [h, v] = m.fighters, D = m.special.deck, T = D.tiles[1], mid = (T.x0 + T.x1) / 2;
+    let cracks = 0, falls = 0; m.on('deckCrack', () => cracks++); m.on('holeFall', e => { if (e.f === v) falls++; });
+    const g0 = D.tiles[0].x1 + B.deckTileGap / 2;   // whole floor between two plates
+    slamAt(m, h, v, g0); const offPlate = D.tiles.every(t => !t.cracks);
+    slamAt(m, h, v, mid, 'armDrag'); const light = T.cracks === 0;
+    slamAt(m, h, v, mid); const first = T.cracks === 1 && !T.hole;
+    slamAt(m, h, v, mid); step(m, 90);
+    check(offPlate, 'a body slam started over a plate but coming down on whole floor beside it: no crack (where the body lands counts)');
+    check(light, 'a light throw (an arm drag) onto a plate: no crack');
+    check(first && cracks === 1, 'the first body slam onto a plate: it cracks');
+    check(T.hole && falls === 1 && v.side === 'out' && v.y > m.arena.matY + 60, 'the second onto the same plate: it gives way and the one slammed goes through to the lower deck', JSON.stringify({ hole: T.hole, falls, side: v.side, y: v.y }));
+    check(D.tiles[0].cracks === 0 && D.tiles[2].cracks === 0 && !D.tiles[0].hole && !D.tiles[2].hole, 'the plates on either side are untouched, floor to pin on both sides of the hole');
+  }
+  { // walking over the plates and strikes on somebody standing on one never touch them
+    const m = dk(), [h, v] = m.fighters, D = m.special.deck;
+    put(m, h, D.tiles[0].x0 - 20); h.intent.mx = 1; step(m, 150); h.intent.mx = -1; step(m, 150); h.intent.mx = 0;
+    put(m, v, (D.tiles[1].x0 + D.tiles[1].x1) / 2); put(m, h, v.x - 36); h.face = 1; v.face = -1;
+    for (let i = 0; i < 8; i++) { h.intent.atk = true; step(m); h.intent.atk = false; step(m, 14); }
+    check(D.tiles.every(T => !T.cracks), 'walking across the plates and punching somebody standing on one: no crack');
+  }
+  { // a slam turned round before it comes down: no crack
+    const m = dk(), [h, v] = m.fighters, D = m.special.deck, T = D.tiles[1], mid = (T.x0 + T.x1) / 2, dx = landDx(MOVES.bodySlam) * h.dims.height / 94;
+    let cracks = 0, rev = 0; m.on('deckCrack', () => cracks++); m.on('reversal', () => rev++);
+    put(m, h, mid - dx); put(m, v, h.x + 30); h.face = 1; v.face = -1; h.stats.crit = v.stats.crit = 0; m.combat.stagger(v, 3, h); step(m);
+    m.wrestle.start(h, v, 'bodySlam', {});
+    for (let i = 0; i < 150; i++) { const L = h.link; if (L && L.kind === 'move' && L.a === h && L.rev.open && !L.rev.tried) v.buf.dodge = .2; step(m); }
+    check(rev === 1 && cracks === 0 && T.cracks === 0, 'a body slam aimed at a plate, turned round before it lands: no crack');
+  }
+  { // both over the plate when it goes: both fall, and the match goes on to a pin in the ring
+    const m = dk({ seed: 21 }, 'simyeon', 'ai', 'ai'), [h, v] = m.fighters, D = m.special.deck, T = D.tiles[1];
+    h.ai.behavior = v.ai.behavior = 'idle'; T.cracks = 1;
+    slamAt(m, h, v, T.x1 - 6);
+    const both = h.side === 'out' && v.side === 'out' && T.hole;
+    h.ai.behavior = v.ai.behavior = null;
+    let t = 0; while (m.phase !== 'end' && t < 300) { step(m); t += 1 / 60; }
+    check(both && m.result && m.result.how === 'pin' && m.result.loser.side === 'in', `both over the plate as it goes: both through, and the match goes on to a pin in the ring (${Math.round(t)} s)`, JSON.stringify({ both, hs: h.side, vs: v.side, hx: h.x, x0: T.x0, x1: T.x1 }));
+  }
+  { // the ladders: W at the foot of either, W to climb, in at that end
+    const m = dk(), [h, v] = m.fighters, D = m.special.deck, ar = m.arena;
+    for (const side of [-1, 1]) {
+      put(m, h, D.ladderX(side), 'out'); put(m, v, ar.mid - side * 120); step(m, 2);
+      h.intent.jump = true; step(m); h.intent.jump = false; const on = h.st === 'LADDER';
+      h.intent.up = true; for (let i = 0; i < 60 * 4 && h.side !== 'in'; i++) step(m); h.intent.up = false; step(m, 40);
+      check(on && h.side === 'in' && h.st === 'IDLE' && sgn(h.x - ar.mid) === side, `the player climbs the ${side < 0 ? 'left' : 'right'} ladder back into the ring at that end`);
+    }
+    // the climber's foot to the one waiting at the head; the one at the head knocks them a step down, off at the third
+    put(m, h, D.ladderX(-1), 'out'); step(m); h.intent.jump = true; step(m); h.intent.jump = false;
+    h.climb.p = .8; D.place(h); put(m, v, ar.ropeL + 14); v.face = -1;
+    let hit = 0; m.on('deckClimbHit', e => { if (e.v === v) hit++; }); h.intent.atk = true; step(m); h.intent.atk = false; step(m, 4);
+    check(hit === 1 && v.st === 'STAGGER', 'J high on the ladder: the one waiting at its head is hit in the legs and staggers');
+    const p0 = h.climb.p; m.special.struck(h, v, ATTACKS.jab, -1); const p1 = h.climb ? h.climb.p : -1; m.special.struck(h, v, ATTACKS.jab, -1); m.special.struck(h, v, ATTACKS.jab, -1);
+    check(Math.abs(p0 - p1 - B.deckSlip) < 1e-9 && !h.climb && h.st === 'DOWN', 'a blow from the head knocks the climber a step down; the third in a row knocks them off');
+  }
+  { // the computer below takes the ladder that is not guarded (both ways round)
+    for (const guard of [-1, 1]) {
+      const m = dk({ seed: 31 }, 'simyeon', 'ai'), [h, v] = m.fighters, ar = m.arena, hx = guard < 0 ? ar.ropeL + 20 : ar.ropeR - 20;
+      put(m, v, ar.mid, 'out'); put(m, h, hx);
+      let side = 0, t = 0; while (v.side !== 'in' && t < 30) { put(m, h, hx); h.face = guard; step(m); t += 1 / 60; if (v.st === 'LADDER' && v.climb) side = v.climb.side; }
+      check(v.side === 'in' && side === -guard && sgn(v.x - ar.mid) === -guard, `with the ${guard < 0 ? 'left' : 'right'} ladder's head guarded, the computer comes up the other one (${t.toFixed(1)} s)`);
+    }
+  }
+  { // only a pin in the ring wins: none below, health 0 ends nothing
+    const m = dk(), [h, v] = m.fighters, ar = m.arena;
+    put(m, h, ar.mid - 60, 'out'); put(m, v, ar.mid - 30, 'out'); v.set('DOWN', { force: true }); v.downTime = 9; v.downClock = 0; v.hp = 0; v.dmgTaken = v.maxHp;
+    h.buf.downEdge = .1; step(m, 30);
+    check(!m.pin && m.phase === 'fight', 'below, down and out of health: no pin, no KO');
+    put(m, h, ar.ropeL + 60); put(m, v, ar.ropeL + 92); v.set('DOWN', { force: true }); v.downTime = 9; v.downClock = 0; h.face = 1; step(m);
+    h.buf.downEdge = .1; for (let i = 0; i < 60 * 5 && m.phase !== 'end'; i++) step(m);
+    check(m.result && m.result.how === 'pin' && m.result.winner === h, 'the pin in the ring wins');
+  }
+  { // up and down never meet; a dive that goes through the hole does
+    const m = dk(), [h, v] = m.fighters, D = m.special.deck, ar = m.arena, T = D.tiles[1];
+    put(m, v, ar.mid - 150, 'out'); put(m, h, ar.mid - 150); h.face = 1; v.face = -1;
+    let hits = 0; m.on('hit', e => { if (e.v === v) hits++; });
+    for (let i = 0; i < 6; i++) { h.intent.atk = true; step(m); h.intent.atk = false; step(m, 16); }
+    h.intent.grab = true; step(m); h.intent.grab = false; step(m, 10);
+    check(hits === 0 && !h.link, 'in the ring over the one below: no blow and no grab reaches them');
+    T.hole = true; put(m, v, (T.x0 + T.x1) / 2 + 10, 'out'); v.face = -1; put(m, h, T.x0 - 10); h.face = 1; step(m, 2);
+    h.intent.mx = 1; h.intent.jump = true; step(m); h.intent.jump = false;   // a hop off the edge, steered in over the hole (held on, the jump clears it)
+    let dove = false; for (let i = 0; i < 120; i++) { h.intent.mx = i < 10 ? 1 : 0; if (h.side === 'out' && !dove && h.fsm.is('JUMP', 'FALL')) { h.intent.atk = true; dove = true; } step(m); h.intent.atk = false; }   // in through the hole, then J
+    check(hits >= 1 && h.side === 'out', 'a dive through the hole hits the one under it', JSON.stringify({ hits, side: h.side, st: h.st }));
+  }
+  { // the computer against the computer: plates go, both ladders are used, every match ends with a pin in the ring
+    let ended = 0, n = 0, holes = 0; const ups = { '-1': 0, '1': 0 };
+    for (let s = 1; s <= 8; s++) {
+      const m = new MatchManager({ mode: 'pin', special: 'deck', arena: 'deck9', rules: { ko: false, pin: true, ringOut: 'none' }, seed: s * 23, skipIntro: true, entrants: [{ char: 'simyeon', ctrl: 'ai', difficulty: 'expert' }, { char: 'heugik', ctrl: 'ai', difficulty: 'hard' }] });
+      m.on('deckCollapse', () => holes++); m.on('deckClimbTop', e => ups[e.side]++);
+      let t = 0; while (m.phase !== 'end' && t < 600) { m.update(1 / 60); t += 1 / 60; }
+      n++; if (m.result && m.result.how === 'pin' && m.result.loser.side === 'in') ended++;
+    }
+    check(ended === n && holes >= 3 && ups['-1'] > 0 && ups['1'] > 0, `computer against computer: ${ended}/${n} pins in the ring, ${holes} plates gone, ladders up left ${ups['-1']} / right ${ups['1']} times`);
   }
 }
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');

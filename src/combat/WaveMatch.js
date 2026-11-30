@@ -92,7 +92,7 @@ export class WaveMatch {
   }
   breakRope() {
     const m = this.m, ar = m.arena, d = this.dir, rx = this.ropeX();
-    this.state = 'broken'; this.brokeAt = m.clock; this.breakT = this.t; ar.open[this.side] = true; ar.flooded = true; ar.warn = null;
+    this.state = 'broken'; this.brokeAt = m.clock; this.breakT = this.t; ar.open[this.side] = true; ar.flooded = true; ar.freeFloor = true; ar.warn = null;
     ar.ropes[this.side].d = 0; ar.ropes[this.side].v = 0;
     m.emit('waveBreak', { side: this.side, x: rx, y: ar.matY });
     // the wave over the side: anybody standing by that rope is knocked flat toward the middle
