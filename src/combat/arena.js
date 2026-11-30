@@ -12,7 +12,12 @@ export class Arena {
     if (!this.hasRing) { this.matY = this.floorY; this.ropeL = this.x0; this.ropeR = this.x1; }
     this.ropes = { L: { d: 0, v: 0, p: 0 }, R: { d: 0, v: 0, p: 0 } };
     this.shake = 0; this.matWave = [];
+    // the wave match: a side whose rope is gone (its apron edge drops into the water), the floor flooded (no apron in the
+    // way of those wading round the ring), and the crate lane that gives ground to those riding it
+    this.open = { L: false, R: false }; this.flooded = false; this.lane = null;
   }
+  // the edge of the mat on an open side, where one stops unless fast enough to go over
+  ledge(side) { return side === 'L' ? this.ropeL - this.apron + 6 : this.ropeR + this.apron - 6; }
   press(side, amt) { const r = this.ropes[side]; r.p = Math.max(r.p, Math.min(26, amt)); }
   twang(side, v) { this.ropes[side].v += v; }
   update(dt) {

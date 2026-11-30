@@ -152,7 +152,7 @@ export class GrappleSystem {
     const ringOut = mv.tags?.includes('ringout');
     const ropeLeverage = ringOut && this.m.mode === 'rumble';
     if (!ropeLeverage && mv.lift < 9 && this.liftNeed(mv, v) > this.liftPower(f, v, mv)) return { ok: false, why: '너무 무겁다' };
-    if (mv.need === 'rope') { const ar = this.m.arena; if (!ar.hasRing || f.side !== 'in') return { ok: false, why: '링 안에서만' }; if (ringOut && this.m.rules.ringOutThrow === false) return { ok: false, why: '규칙상 불가' }; if (ar.nearRope(f.x).dist > 120) return { ok: false, why: '로프가 멀다' }; }
+    if (mv.need === 'rope') { const ar = this.m.arena; if (!ar.hasRing || f.side !== 'in') return { ok: false, why: '링 안에서만' }; if (ringOut && this.m.rules.ringOutThrow === false) return { ok: false, why: '규칙상 불가' }; if (ar.nearRope(f.x).dist > 120) return { ok: false, why: '로프가 멀다' }; if (ar.open[ar.nearRope(f.x).side] && !ringOut) return { ok: false, why: '로프가 끊겼다' }; }
     if (mv.tags && mv.tags.includes('whip') && !this.m.arena.hasRing) return { ok: false, why: '로프 없음' };
     if (mv.tags && mv.tags.includes('whip') && f.side !== 'in') return { ok: false, why: '링 안에서만' };
     return { ok: true, why: '' };

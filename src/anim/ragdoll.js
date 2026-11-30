@@ -80,7 +80,8 @@ export class Ragdoll {
     this.ground = false;
     const pelvisIn = x[0] > ar.ropeL && x[0] < ar.ropeR;
     if (ar.hasRing) {
-      if (this.side === 'in' && !pelvisIn) { if (!ar.cageH && (y[0] < ar.matY - ar.ropeH + 14 || this.over)) this.side = 'out'; }   // a cage keeps everybody in
+      const openS = ar.open && ar.open[x[0] < ar.mid ? 'L' : 'R'];   // the wave match: that rope is gone, the edge drops into the water
+      if (this.side === 'in' && !pelvisIn) { if (openS) { if (x[0] < ar.ropeL - ar.apron || x[0] > ar.ropeR + ar.apron) this.side = 'out'; } else if (!ar.cageH && (y[0] < ar.matY - ar.ropeH + 14 || this.over)) this.side = 'out'; }   // a cage keeps everybody in
       else if (this.side === 'out' && pelvisIn && y[0] < ar.matY - 2) this.side = 'in';
     } else this.side = 'in';
     for (let i = 0; i < N; i++) {
@@ -95,11 +96,11 @@ export class Ragdoll {
           if (hgt < (ar.cageH || ar.ropeH + 6)) {
             const lo = ar.ropeL + r[i] * .3, hi = ar.ropeR - r[i] * .3;
             // project onto the rope line and reflect only the outward motion, so the rope never adds energy
-            if (x[i] < lo) { const v = x[i] - px[i], p = lo - x[i]; x[i] = lo; px[i] = v < 0 ? lo + v * .3 : lo - v; if (hgt > 4) { ar.press('L', Math.min(18, p * 2 + Math.abs(v) / h * .02)); this.ropeHit = 1; } }
-            else if (x[i] > hi) { const v = x[i] - px[i], p = x[i] - hi; x[i] = hi; px[i] = v > 0 ? hi + v * .3 : hi - v; if (hgt > 4) { ar.press('R', Math.min(18, p * 2 + Math.abs(v) / h * .02)); this.ropeHit = 1; } }
+            if (x[i] < lo && !(ar.open && ar.open.L)) { const v = x[i] - px[i], p = lo - x[i]; x[i] = lo; px[i] = v < 0 ? lo + v * .3 : lo - v; if (hgt > 4) { ar.press('L', Math.min(18, p * 2 + Math.abs(v) / h * .02)); this.ropeHit = 1; } }
+            else if (x[i] > hi && !(ar.open && ar.open.R)) { const v = x[i] - px[i], p = x[i] - hi; x[i] = hi; px[i] = v > 0 ? hi + v * .3 : hi - v; if (hgt > 4) { ar.press('R', Math.min(18, p * 2 + Math.abs(v) / h * .02)); this.ropeHit = 1; } }
           }
         }
-        if (this.side === 'out' && y[i] > ar.matY + 6) { // apron face
+        if (this.side === 'out' && y[i] > ar.matY + 6 && !ar.flooded) { // apron face (flooded: the body goes into the water round the ring)
           const mid = (ar.ropeL + ar.ropeR) / 2, L = ar.ropeL - ar.apron - r[i], R = ar.ropeR + ar.apron + r[i];
           if (x[i] > L && x[i] < mid) { x[i] = L; px[i] = L + (L - px[i]) * .3; } else if (x[i] < R && x[i] >= mid) { x[i] = R; px[i] = R + (R - px[i]) * .3; }
         }

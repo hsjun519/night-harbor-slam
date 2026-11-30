@@ -8,11 +8,13 @@ import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { STATES } from './StateMachine.js';
 import { Unyielding } from './Unyielding.js';
 import { WeaponWar } from './WeaponWar.js';
+import { WaveMatch } from './WaveMatch.js';
 
 export const SPECIAL = {
   ladder: { name: '래더 매치', short: '래더', desc: '링 중앙의 접이식 사다리를 펼쳐 오르고, 꼭대기에서 타이밍을 맞춰 매달린 가방을 떼어 내면 승리.', rules: { ko: false, pin: false, ringOut: 'none', time: 480, ladder: true } },
   cage: { name: '스틸 케이지', short: '케이지', desc: '철창 안의 승부. KO·핀폴, 또는 철창 벽을 올라 꼭대기를 넘으면 승리.', rules: { ko: true, pin: true, ringOut: 'none', leave: false, ringOutThrow: false, time: 480, cage: true } },
   weapons: { name: '무기 소모전', short: '무기전', desc: '링 아래 두 보관칸의 무기를 둘이 함께 쓴다. 장외 카운트 없음. 링 안 3카운트 핀폴만이 승리.', rules: { ko: false, pin: true, ringOut: 'none', time: 480, weapons: true } },
+  wave: { name: '파도 매치', short: '파도', desc: '첫 큰 파도가 한쪽 로프를 끊고, 물이 링 주위로 차오른다. 큰 파도마다 갑판이 한쪽으로 기운다. KO만 승리, 장외 카운트 없음.', rules: { ko: true, pin: false, ringOut: 'none', time: 480, wave: true } },
   cell: { name: '헬 인 어 셀', short: '셀', desc: '링 밖 바닥까지 덮은 거대한 철창. 장외 카운트가 없다. KO나 핀폴만이 끝.', rules: { ko: true, pin: true, ringOut: 'none', time: 480, cell: true } },
 };
 export function specialRules(cfg) {
@@ -44,6 +46,7 @@ export class SpecialRules {
       if (this.barbed) m.on('rope', e => this.barb(e.f, B.barbRopeHp, B.barbRopeStun));   // run or whipped into the wall
     }
     if (this.type === 'weapons') this.war = new WeaponWar(m);
+    if (this.type === 'wave') this.wave = new WaveMatch(m, cfg);
     if (this.type === 'cell') m.on('wall', e => this.wallHit(e.f, 4, 10, 'cellHit'));
     if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron);   // 고동's 불굴 at 1:30 left
     if (this.boss) m.on('kickout', e => { if (this.boss.by.includes('kickout') && e.v.boss) this.bossUp(e.v, 'kickout'); });
@@ -57,6 +60,7 @@ export class SpecialRules {
     if (this.iron && m.phase === 'fight') this.ironTide(dt);
     if (this.unyield) this.unyield.update(dt);
     if (this.war) this.war.update(dt);
+    if (this.wave) this.wave.update(dt);
     const L = this.ladder;
     if (L) {
       if (this.prize) this.prize.sway += dt;

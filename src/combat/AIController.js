@@ -68,6 +68,7 @@ export class AIController {
     if (f.st === 'PIN') { return; }
     if (f.entering) { this.enterRing(); return; }
     // defence reads the delayed picture
+    if (m.special && m.special.wave && m.special.wave.aiReact(this)) return;   // the wave match: rushed at by the open edge, step aside late
     if (this.defend(dt)) return;
     if (m.rules.ringOut === 'elim' && f.side === 'in' && (!this.goal || this.goal.name !== 'knockOff') && this.planT > .05) {
       for (const o of m.fighters) { if (!f.isFoe(o) || o.eliminated) continue; const s = this.seen(o); if ((s.st === 'HANG' || s.st === 'APRON') && Math.abs(o.x - f.x) < 260) { this.planT = 0; break; } }
@@ -208,6 +209,7 @@ export class AIController {
       }
     }
     if (m.special && m.special.war && m.special.war.aiChoose(this, t, add)) return;   // the weapon war: stores, tables, the ladder
+    if (m.special && m.special.wave && m.special.wave.aiChoose(this, t, add)) return;   // the wave match: the water, the warnings, the open edge
     // chairs: swing the one in hand; otherwise fetch a loose one or take it off the foe
     if (f.prop && f.side === t.side) { if (!this.goal || this.goal.name !== 'chairSwing' || this.goal.data !== t) { this.goal = { name: 'chairSwing', data: t, t: 0 }; this.goalT = 0; } this.note = '체어샷'; return; }
     const loose = m.props.any && !f.prop ? m.props.loose(f, 260) : null;
@@ -300,6 +302,7 @@ export class AIController {
     if (!g) return;
     g.t = (g.t || 0) + dt;
     if (g.name.startsWith('war') && m.special && m.special.war) { m.special.war.aiExec(this, g, dt); return; }   // the weapon war's own goals
+    if (g.name.startsWith('wave') && m.special && m.special.wave) { m.special.wave.aiExec(this, g, dt); return; }   // the wave match's
     if (g.name === 'chair') {
       const c = g.data;
       if (!c || c.gone || c.state !== 'floor' || f.prop) { this.planT = 0; this.goal = null; return; }
@@ -534,6 +537,7 @@ export class AIController {
     }
     this.carryPlan = null;
     if (m.special && m.special.war && m.special.war.aiHold(this, L)) return;   // an unfolded table near: drag them over it first
+    if (m.special && m.special.wave && m.special.wave.aiHold(this, L)) return;   // the open edge ahead: whip them into the water
     if (!this.holdPlan) {
       const v = L.v, ar = m.arena;
       const choices = [];

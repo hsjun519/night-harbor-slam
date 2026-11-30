@@ -60,6 +60,20 @@ export const BALANCE = {
   // back in: within rollInR px of them, them within rollInApron px of the apron, at least rollInDown s still to lie there
   storeOff: 74, storeR: 34, tableAhead: 34, tableHalf: 30, tableK: 3, rollInR: 46, rollInApron: 80, rollInDown: .9, trashPush: 300,
   warBackOff: 2.2,   // the computer holding a table or a ladder backs off this long (once per weapon) before swinging it instead
+  // 6F 쇄파's wave match (파도 매치). The first wave: warned waveWarnAt s into the fight for waveWarn s, then it tears that
+  // side's rope off for good (anybody in the ring within waveHitR px of it is knocked flat: waveHitHp, waveHitStun). The
+  // water outside rises over waveRise s to waveDepth px; standing in it takes waveWaterHp of max health a second (not on
+  // the crates, not on the apron). Over the open edge one goes only at waveFall px/s or more; slower stops at the edge.
+  waveWarnAt: 12, waveWarn: 4.5, waveHitR: 84, waveHitHp: 6, waveHitStun: 14, waveRise: 3.5, waveDepth: 18, waveWaterHp: .04, waveFall: 150,
+  // the big waves after that: the first tiltFirst s after the rope goes, then every tiltEvery + up to tiltRand s; tiltWarn s
+  // of warning (toward the open side tiltOpen of the time), tiltIn s to lean in, tiltHold s leaning, tiltOut s back. At full
+  // lean the picture shows tiltDeg degrees; downhill pace +tiltRun (uphill -tiltRun); moving downhill keeps (1 - tiltStop)
+  // of the grip to stop with; standing still drifts tiltCreep px/s downhill; a whip runs tiltWhip faster downhill; a body
+  // lying on the deck slides with tiltRag px/s².
+  tiltFirst: 14, tiltEvery: 20, tiltRand: 6, tiltWarn: 2.6, tiltIn: .5, tiltHold: 4.2, tiltOut: .8, tiltOpen: .6, tiltDeg: 4, tiltRun: .28, tiltStop: .62, tiltCreep: 36, tiltWhip: .3, tiltRag: 240,
+  // the cargo crates afloat in front of the ring (from laneOut px beyond one apron to the other): their tops crateH px over
+  // the water, ridden at crateSpeed of the pace; wading is waterSpeed of the pace
+  laneOut: 70, crateH: 6, crateSpeed: .8, waterSpeed: .72,
   // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
   // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
   // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a

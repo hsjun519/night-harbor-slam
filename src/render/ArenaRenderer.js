@@ -303,8 +303,14 @@ export class ArenaRenderer {
     for (const side of ['L', 'R']) {
       const d = a.ropes[side].d, dir = side === 'L' ? -1 : 1;
       const xb = (side === 'L' ? a.ropeL + 14 : a.ropeR - 14) - camX, xf = (side === 'L' ? a.ropeL - 10 : a.ropeR + 10) - camX;
-      for (let i = 0; i < 3; i++) {
-        const h = [18, 34, 50][i], c = cols[2 - i];
+      if (a.open && a.open[side]) {   // the wave match: the rope torn off, its ends hanging from the posts and swinging
+        for (let i = 0; i < 3; i++) {
+          const h = [18, 34, 50][i], c = cols[2 - i], sw = Math.sin(this.t * 3 + i * 1.3) * 3;
+          if (!front) { const yb = back - h; line(g, shade(c, -.5), xb, yb + 1, xb + dir * 6 + sw, yb + 15, 1); line(g, shade(c, -.2), xb, yb, xb + dir * 6 + sw, yb + 14, 1); }
+          else { const yf = fr - h - 2; line(g, shade(c, -.5), xf, yf + 1, xf - dir * 4 + sw, yf + 19, 2); line(g, c, xf, yf, xf - dir * 4 + sw, yf + 18, 2); rect(g, '#e6e9f2', xf - dir * 4 + sw - 1, yf + 17, 3, 2); }
+        }
+      } else for (let i = 0; i < 3; i++) {
+        const h = [18, 34, 50][i], c = a.warn === side && Math.floor(this.t * 6) % 2 === 0 ? '#ff3b3b' : cols[2 - i];   // the wave match's warning: the rope in danger blinks red
         const yb = back - h, yf = fr - h - 2, mx = (xb + xf) / 2 + dir * d * (1 - i * .12), myy = (yb + yf) / 2 + Math.abs(d) * .15;
         if (!front) { line(g, shade(c, -.5), xb, yb + 1, mx, myy + 1, 1); line(g, c, xb, yb, mx, myy, 1); }
         else { line(g, shade(c, -.5), mx, myy + 1, xf, yf + 1, 2); line(g, c, mx, myy, xf, yf, 2); rect(g, mixHex(c, '#ffffff', .4), (mx + xf) / 2, (myy + yf) / 2 - 1, 2, 1); }

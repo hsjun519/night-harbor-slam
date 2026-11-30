@@ -223,6 +223,7 @@ export class HUD {
     if (f.st === 'SEATED') P.push([[inp.label('atk')], '연타해서 내려오기']);
     const SP = m.special;
     if (SP && SP.war) this.warPrompts(g, m, f, P, camX, inp);   // the weapon war: stores, tables, rolling somebody back in
+    if (SP && SP.wave) this.wavePrompts(m, f, P, inp);   // the wave match: in the water, on the crates
     if (SP && SP.ladder) {
       const L = SP.ladder, c = f.climb, P0 = SP.prize;
       for (const o of m.fighters) {   // the other one's dial too: you can see when they are about to hit
@@ -270,7 +271,7 @@ export class HUD {
     if (f.st === 'HANG') P.push([[inp.label('up')], '연타로 올라가기']);
     if (f.st === 'APRON') P.push([[inp.label('up')], '링 안으로'], [[inp.label('down')], '내려가기']);
     if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4 && f.st !== 'HANG') { const d = Math.min(Math.abs(f.x - (ar.ropeL - ar.apron)), Math.abs(f.x - (ar.ropeR + ar.apron))); if (d < 46) P.push([[inp.label('up')], '링으로 올라가기']); }
-    if (ar.hasRing && f.side === 'in' && f.fsm.is('IDLE', 'MOVE') && ar.nearRope(f.x).dist < 34) P.push([[inp.label('up')], m.rules.cage ? '철창 오르기' : '코너 오르기']);
+    if (ar.hasRing && f.side === 'in' && f.fsm.is('IDLE', 'MOVE') && ar.nearRope(f.x).dist < 34 && !ar.open[ar.nearRope(f.x).side]) P.push([[inp.label('up')], m.rules.cage ? '철창 오르기' : '코너 오르기']);
     if (m.mode === 'tag' && f.legal && f.partner && f.partner.st === 'TAGWAIT' && Math.abs(f.x - (f.team === 0 ? ar.ropeL : ar.ropeR)) < B.tagRange) P.push([[inp.label('down')], '교대']);
     if (!f.strongDown && f.fsm.is('HITSTUN', 'DOWN', 'STAGGER') && f.burstCd <= 0 && f.fin >= B.burstCost) P.push([[inp.label('down') + '+' + inp.label('dodge')], '긴급 탈출']);
     // laid out by their real widths, centred, so long labels never run into each other
@@ -331,6 +332,14 @@ export class HUD {
   // the round timing dial for the case, beside the climber and never off the screen: K while the needle is on the green
   // arc (red while you fumble); the pips under it count the hits the case has taken
   // the weapon war's prompts: at a store the list (W/S to choose, E to take), a table or a ladder in the hands, somebody lying outside by the apron
+  // the wave match: in the water (up onto the crates in front of the ring; by an apron the way in is the usual one), on them
+  wavePrompts(m, f, P, inp) {
+    const W = m.special.wave, ar = m.arena;
+    if (f.side !== 'out' || W.state !== 'broken' || !f.fsm.is('IDLE', 'MOVE')) return;
+    const byApron = Math.min(Math.abs(f.x - (ar.ropeL - ar.apron)), Math.abs(f.x - (ar.ropeR + ar.apron))) < 46;
+    if (!byApron && !f.onLane && W.laneOn && W.within(f.x)) P.push([[inp.label('up')], '나무 상자 위로']);
+    if (f.wet) P.push([[], '물속: 체력 -4%/초']); else if (f.onLane) P.push([[], '상자 위: 젖지 않는다 · 반대편 가장자리에서 ' + inp.label('up') + ': 링으로']);
+  }
   warPrompts(g, m, f, P, camX, inp) {
     const W = m.special.war, K = f.prop ? propKind(f.prop) : null;
     const S = !f.prop && f.fsm.is('IDLE', 'MOVE', 'GUARD') ? W.storeAt(f) : null;

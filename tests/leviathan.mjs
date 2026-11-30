@@ -170,5 +170,147 @@ function whip(m, h, v, dir = 1) {
     check(ended === n, `with every weapon used up the match still ends by a pin in the ring (${ended}/${n})`);
   }
 }
+// ---- 6F 쇄파: the wave match (the right rope goes in these)
+{
+  const wv = (o = {}, foe = 'whiteivory', ctrl = 'dummy') => { const m = new MatchManager(Object.assign({ mode: 'single', special: 'wave', waveSide: 'R', arena: 'ship6', seed: 6, skipIntro: true, entrants: [{ char: 'rookie', ctrl: 'human' }, { char: foe, ctrl, difficulty: 'expert' }] }, o)); if (m.fighters[1].ctrl === 'dummy') m.fighters[1].ai.behavior = 'idle'; step(m, 20); return m; };
+  const script = f => { f.ai = null; f.ctrl = 'human'; };   // a foe moved by the test's own keys
+  const flood = m => { const [h, v] = m.fighters, ar = m.arena, W = m.special.wave; h.x = ar.mid - 80; v.x = ar.mid + 40; W.breakRope(); W.water = 1; W.nextTilt = 1e9; step(m, 3); };
+  const put = (m, f, x, y) => { const ar = m.arena; if (f.rag) f.dropRag(); f.side = y === ar.matY ? 'in' : 'out'; f.x = x; f.y = y ?? ar.floorY; f.ground = true; f.vx = f.vy = 0; f.set('IDLE', { force: true }); };
+  const press = (m, f, k, n = 1, mx = 0) => { f.intent[k] = true; f.intent.mx = mx; step(m, n); f.intent[k] = false; f.intent.mx = 0; };
+  { const M = matchStep('whiteivory', 0), m = wv();
+    check(M.special === 'wave' && m.rules.ko && !m.rules.pin && m.rules.ringOut === 'none', '쇄파\'s match is the wave match: KO only, no count-out'); }
+  { // the warning, then the wave: the rope in danger goes for good, whoever stands by it is knocked flat
+    const m = wv(), [h, v] = m.fighters, ar = m.arena, W = m.special.wave;
+    let warnAt = null, brokeAt = null, hit = new Set(); m.on('waveWarn', e => { warnAt = m.clock; }); m.on('waveBreak', () => { brokeAt = m.clock; }); m.on('waveHit', e => hit.add(e.f));
+    m.clock = B.waveWarnAt - .5; h.x = ar.ropeR - 40; v.x = ar.mid - 80;
+    for (let i = 0; i < 60 * 6 && brokeAt == null; i++) step(m);
+    check(warnAt != null && Math.abs(warnAt - B.waveWarnAt) < .05 && Math.abs(brokeAt - warnAt - B.waveWarn) < .05, `the warning ${B.waveWarnAt} s in, the wave ${B.waveWarn} s later`);
+    check(ar.open.R && !ar.open.L && ar.flooded, 'the warned rope (right) is torn off, the other stays');
+    check(hit.has(h) && !hit.has(v), 'standing by that rope: knocked flat; in the middle: untouched');
+    step(m, Math.ceil(B.waveRise * 60) + 2);
+    check(W.water === 1, `the water rises round the ring over ${B.waveRise} s`);
+  }
+  { // the computer standing by the warned rope gets away from it before the wave
+    let safe = 0, n = 0;
+    for (let s = 1; s <= 4; s++) {
+      const m = wv({ seed: s * 3 }, 'whiteivory', 'ai'), [h, v] = m.fighters, ar = m.arena;
+      m.clock = B.waveWarnAt - .2; h.x = ar.ropeL + 50; v.x = ar.ropeR - 30; v.face = -1;
+      let got = false; m.on('waveHit', e => { if (e.f === v) got = true; });
+      for (let i = 0; i < 60 * 6 && m.special.wave.state !== 'broken'; i++) step(m);
+      n++; if (!got) safe++;
+    }
+    check(safe === n, `the computer leaves the warned rope before the wave (${safe}/${n})`);
+  }
+  // the Irish whip, the player's and the computer's, into the rope that holds and toward the open edge
+  const whipTo = (human, dir) => {
+    const m = wv(), [h, v] = m.fighters; script(v); flood(m);
+    const a = human ? h : v, t = human ? v : h;
+    a.x = m.arena.mid - dir * 20; t.x = a.x + dir * 30; a.face = dir; t.face = -dir; m.combat.stagger(t, 3, a); step(m);
+    const r = { rope: 0, over: 0, wet: 0 }; m.on('rope', e => { if (e.f === t && e.whip) r.rope++; }); m.on('overEdge', e => { if (e.f === t) r.over++; }); m.on('waterIn', e => { if (e.f === t) r.wet++; });
+    m.wrestle.start(a, t, 'irishWhip', { noReverse: true }); step(m, 150);
+    r.side = t.side; return r;
+  };
+  for (const human of [true, false]) {
+    const who = human ? 'the player' : 'the computer', held = whipTo(human, -1), open = whipTo(human, 1);
+    check(held.rope === 1 && held.over === 0 && held.side === 'in', `${who} whips into the rope that holds: off the ropes and back`);
+    check(open.rope === 0 && open.over === 1 && open.wet >= 1 && open.side === 'out', `${who} whips toward the open edge: no rope, over and into the water`);
+  }
+  { // walking up to the open edge one stops at it; running goes over; the other side's rope still holds a run
+    const m = wv(), [h, v] = m.fighters, ar = m.arena; flood(m);
+    put(m, h, ar.ledge('R') - 60, ar.matY); h.intent.mx = 1; step(m, 120); h.intent.mx = 0;
+    const walked = h.side === 'in' && Math.abs(h.x - ar.ledge('R')) < 1;
+    put(m, h, ar.ledge('R') - 200, ar.matY); h.running = true; h.intent.mx = 1; for (let i = 0; i < 90 && h.side === 'in'; i++) { h.running = true; step(m); } h.intent.mx = 0;
+    const ran = h.side === 'out';
+    put(m, h, ar.ropeL + 200, ar.matY); let rope = 0; m.on('rope', e => { if (e.f === h) rope++; });
+    h.intent.mx = -1; for (let i = 0; i < 90 && !rope; i++) { h.running = true; step(m); } h.intent.mx = 0;
+    check(walked && ran, 'the open edge: walking you stop at it, running you go over (the rope is not there to hold you)');
+    check(rope === 1 && h.side === 'in', 'the rope that holds still sends a run back');
+  }
+  { // the water: nothing before the wave; 4% of the most a second standing in it; nothing on the crates or back in the ring
+    const m = wv(), [h, v] = m.fighters, ar = m.arena, W = m.special.wave, k = B.waveWaterHp;
+    put(m, h, ar.ropeR + ar.apron + 40); const d0 = h.hp; step(m, 60); const dry = d0 - h.hp;
+    flood(m);
+    for (const f of [h, v]) {
+      const who = f === h ? 'the player' : 'the computer';
+      put(m, f, ar.ropeR + ar.apron + 40 + (f === v ? 60 : 0)); step(m); const a = f.hp; step(m, 60); const wet = a - f.hp;
+      const x = ar.mid + (f === v ? 90 : -90); put(m, f, x, W.top(x)); f.onLane = true; step(m); const b = f.hp; step(m, 60); const crate = b - f.hp;
+      put(m, f, ar.mid + (f === v ? 60 : -60), ar.matY); step(m); const c = f.hp; step(m, 60); const ring = c - f.hp;
+      check(Math.abs(wet - f.maxHp * k) < .05 && crate === 0 && ring === 0, `${who}: -${wet.toFixed(2)} a second in the water (${k * 100}% of ${f.maxHp}), none on the crates or in the ring`);
+    }
+    check(dry === 0, 'before the wave the floor out there is dry: no damage');
+  }
+  { // back in: by the near apron straight up, or up onto the crates and along them to the other side
+    const m = wv(), [h, v] = m.fighters, ar = m.arena, W = m.special.wave; flood(m);
+    put(m, h, ar.ropeR + ar.apron + 20); step(m, 2); press(m, h, 'jump', 1); step(m, 60);
+    check(h.side === 'in' && h.x > ar.mid, 'the player in the water by the apron: W and back in on that side');
+    put(m, h, ar.mid + 100); step(m, 2); press(m, h, 'jump', 1, -1); step(m, 50);
+    const on = h.onLane, hp0 = h.hp;
+    h.intent.mx = -1; for (let i = 0; i < 60 * 10 && h.x > ar.ropeL - ar.apron + 34; i++) step(m); h.intent.mx = 0;
+    const dryRide = h.hp === hp0 && h.onLane;
+    press(m, h, 'jump', 1); step(m, 60);
+    check(on && dryRide && h.side === 'in' && h.x < ar.mid, 'the player: W up onto the crates, along them dry, W at the far apron: back in on the other side');
+  }
+  { // the computer in the water: the near way in when it is free, the crates to the other side when it is covered
+    const run = guard => {
+      const m = wv({ seed: 8 }, 'whiteivory', 'ai'), [h, v] = m.fighters, ar = m.arena; flood(m);
+      put(m, v, ar.ropeR + ar.apron + 30); put(m, h, guard ? ar.ropeR - 40 : ar.ropeL + 60, ar.matY); h.face = 1;
+      let lane = false, t = 0; while (v.side === 'out' && t < 30) { if (guard) put(m, h, ar.ropeR - 40, ar.matY); step(m); t += 1 / 60; if (v.onLane) lane = true; }
+      return { lane, in: v.side === 'in', x: v.x, t };
+    };
+    const free = run(false), held = run(true), ar = wv().arena;
+    check(free.in && !free.lane && free.x > ar.mid && free.t < 6, `the near way in free: the computer goes straight back in (${free.t.toFixed(1)} s)`, JSON.stringify(free));
+    check(held.in && held.lane && held.x < ar.mid, `the near way in covered: the computer rides the crates to the other side and comes in there (${held.t.toFixed(1)} s)`, JSON.stringify(held));
+  }
+  { // the computer guards the way in of the one in the water
+    const m = wv({ seed: 5 }, 'whiteivory', 'ai'), [h, v] = m.fighters, ar = m.arena; flood(m);
+    put(m, h, ar.ropeR + ar.apron + 30); put(m, v, ar.mid - 40, ar.matY);
+    let at = null; for (let i = 0; i < 60 * 5 && at == null; i++) { put(m, h, ar.ropeR + ar.apron + 30); step(m); if (v.ai.goal && v.ai.goal.name === 'waveGuard' && Math.abs(v.x - (ar.ropeR - 38)) < 14) at = i / 60; }
+    check(at != null, `with the player in the water, the computer waits inside the apron they will come up by (${at != null ? at.toFixed(1) : '-'} s)`);
+  }
+  // a rush at the open edge while the deck leans that way: stepped aside at the last moment, the one rushing goes in
+  { const m = wv(), [h, v] = m.fighters, ar = m.arena, W = m.special.wave; script(v); flood(m);
+    put(m, h, ar.ledge('R') - 6, ar.matY); put(m, v, ar.ledge('R') - 236, ar.matY); h.face = -1; v.face = 1;
+    W.tilt = { dir: 1, t: B.tiltWarn + B.tiltIn, k: 1, hit: true };
+    let over = 0, dodged = false, atk = false; m.on('overEdge', e => { if (e.f === v) over++; });
+    for (let i = 0; i < 150; i++) {
+      W.tilt.t = Math.min(W.tilt.t, B.tiltWarn + B.tiltIn + 1);
+      if (!atk && v.fsm.is('IDLE', 'MOVE')) { v.intent.mx = 1; v.running = true; } else v.intent.mx = 0;
+      v.intent.atk = !atk && h.x - v.x < 70 && v.st === 'MOVE'; if (v.intent.atk) atk = true;
+      h.intent.dodge = !dodged && atk; h.intent.mx = h.intent.dodge ? -1 : 0; if (h.intent.dodge) dodged = true;
+      step(m);
+    }
+    check(over === 1 && v.side === 'out' && h.side === 'in', 'the player steps aside from the computer\'s rush at the open edge on a leaning deck: it runs on into the water'); }
+  { let n = 0, ok = 0;
+    for (let s = 1; s <= 8; s++) {
+      const m = wv({ seed: s * 5 }, 'whiteivory', 'ai'), [h, v] = m.fighters, ar = m.arena, W = m.special.wave; flood(m);
+      put(m, v, ar.ledge('R') - 6, ar.matY); put(m, h, ar.ledge('R') - 236, ar.matY); v.face = -1; h.face = 1; v.ai.planT = 0;
+      W.tilt = { dir: 1, t: B.tiltWarn + B.tiltIn, k: 1, hit: true };
+      let over = 0, dodged = false, atk = false; m.on('overEdge', e => { if (e.f === h) over++; });
+      for (let i = 0; i < 150; i++) {
+        W.tilt.t = Math.min(W.tilt.t, B.tiltWarn + B.tiltIn + 1);
+        if (!atk && h.fsm.is('IDLE', 'MOVE')) { h.intent.mx = 1; h.running = true; } else h.intent.mx = 0;
+        h.intent.atk = !atk && v.x - h.x < 60 && h.st === 'MOVE'; if (h.intent.atk) atk = true;
+        if (v.st === 'DODGE') dodged = true;
+        step(m);
+      }
+      n++; if (dodged && over) ok++;
+    }
+    check(ok >= n / 2, `the computer at the open edge steps aside from the player's rush on a leaning deck, and the player runs on into the water (${ok}/${n})`); }
+  { // the leaning deck: faster downhill, slower uphill (still moving: it can be fought), a slow drift standing still
+    const m = wv(), [h, v] = m.fighters, ar = m.arena, W = m.special.wave; flood(m);
+    const walk = (mx, tilt) => { put(m, h, ar.mid, ar.matY); put(m, v, ar.ropeL + 40, ar.matY); W.tilt = tilt ? { dir: 1, t: B.tiltWarn + B.tiltIn, k: 1, hit: true } : null; h.running = false; step(m, 12); h.running = false; const x0 = h.x; h.intent.mx = mx; for (let i = 0; i < 48; i++) { if (W.tilt) W.tilt.t = Math.min(W.tilt.t, B.tiltWarn + B.tiltIn + 1); step(m); } h.intent.mx = 0; return h.x - x0; };   // .8 s: walking (holding on longer breaks into a run)
+    const flat = walk(1, false), down = walk(1, true), up = walk(-1, true), still = walk(0, true);
+    check(down > flat * 1.15 && up < 0 && -up < flat * .85, `leaning right: a walk of .8 s downhill ${down.toFixed(0)} px, flat ${flat.toFixed(0)}, uphill ${(-up).toFixed(0)} the other way (it can be fought)`);
+    check(still > 4 && still <= B.tiltCreep * .8 + 2, `standing still the deck slides one ${still.toFixed(0)} px downhill in .8 s`);
+  }
+  { // the water takes the last of one's health: KO (the player, then the computer)
+    for (const human of [true, false]) {
+      const m = wv(), [h, v] = m.fighters, ar = m.arena; flood(m);
+      const f = human ? h : v, o = human ? v : h; f.hp = 3; put(m, f, ar.ropeR + ar.apron + 40);
+      for (let i = 0; i < 60 * 6 && m.phase !== 'end'; i++) step(m);
+      check(m.result && m.result.how === 'ko' && m.result.winner === o && m.result.loser === f, `${human ? 'the player' : 'the computer'} with the health run out in the water: KO`);
+    }
+  }
+}
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');
 process.exit(fails ? 1 : 0);

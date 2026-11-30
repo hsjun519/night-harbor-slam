@@ -135,15 +135,20 @@ export class Fighter {
 }
 
 // ---- shared pieces -------------------------------------------------------------------------------------
+// the wave match's leaning deck (f.slope: -1..1, + = the right side low): downhill faster and harder to stop, uphill
+// slower; standing still drifts downhill. f.wade: the pace in the water or on the crates.
+const slip = f => { const s = f.slope || 0; return s && sgn(f.vx) === sgn(s) ? 1 - B.tiltStop * Math.abs(s) : 1; };
 function groundMove(f, I, dt, scale = 1) {
-  const run = f.running && Math.abs(I.mx) > .3;
+  const held = Math.abs(I.mx) > .3, run = f.running && held, s = f.slope || 0;
   const pace = f.boost > 0 ? B.run * B.ropeBoost : run ? (f.dash ? B.dash : B.run) : B.walk;
-  const spd = pace * f.stats.spd * scale * (f.exhausted ? .9 : 1);
-  const want = Math.abs(I.mx) > .3 ? sgn(I.mx) * spd : 0;
-  f.vx = approach(f.vx, want, (want ? B.accel : B.decel) * dt);
-  if (want && scale > 0) f.face = sgn(want);
+  const lean = s && held ? 1 + B.tiltRun * s * sgn(I.mx) : 1;
+  const spd = pace * f.stats.spd * scale * (f.exhausted ? .9 : 1) * (f.wade || 1) * lean;
+  const want = held ? sgn(I.mx) * spd : s * B.tiltCreep * Math.min(1, scale);
+  const brake = held && s && sgn(f.vx) === sgn(s) && sgn(I.mx) !== sgn(s) ? 1 - B.tiltStop * Math.abs(s) * .5 : 1;   // pushing back against the slide
+  f.vx = approach(f.vx, want, (held ? B.accel * brake : B.decel * slip(f)) * dt);
+  if (held && spd > 0) f.face = sgn(I.mx);
 }
-function friction(f, dt, k = 1) { f.vx = approach(f.vx, 0, B.decel * k * dt); }
+function friction(f, dt, k = 1) { f.vx = approach(f.vx, (f.slope || 0) * B.tiltCreep, B.decel * k * slip(f) * dt); }
 function toFall(f) { if (!f.ground && !f.rag && !f.link) { f.set('FALL'); return true; } return false; }
 function recover(f) { f.set(f.ground ? 'IDLE' : 'FALL'); }
 
@@ -187,7 +192,7 @@ function startJump(f, I) {
   // contextual W: climb the corner, enter the ring
   if (ar.hasRing && f.side === 'in') {
     const nr = ar.nearRope(f.x);
-    if (nr.dist < 34 && sgn(I.mx || f.face) === nr.dir && m.rules.climb !== false) { f.climbDir = nr.dir; f.face = nr.dir; if (f.set('CLIMB')) { f.vx = 0; m.emit('climb', { f }); return; } }
+    if (nr.dist < 34 && sgn(I.mx || f.face) === nr.dir && m.rules.climb !== false && !ar.open[nr.side]) { /* no corner where the rope is gone */ f.climbDir = nr.dir; f.face = nr.dir; if (f.set('CLIMB')) { f.vx = 0; m.emit('climb', { f }); return; } }
   }
   if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4) {
     const dl = Math.abs(f.x - (ar.ropeL - ar.apron)), dr = Math.abs(f.x - (ar.ropeR + ar.apron));
@@ -253,7 +258,7 @@ export const CONTROL = {
     if (!a) { recover(f); return; }
     const d = a.def;
     a.t += dt;
-    if (d.run) { const k = d.carry || .8; if (a.t < d.startup + d.active) f.vx = f.face * Math.max(Math.abs(f.vx) * (1 - dt * .9), 120 * k); else friction(f, dt, .55); }
+    if (d.run) { const k = d.carry || .8; if (a.t < d.startup + d.active) f.vx = f.face * Math.max(Math.abs(f.vx) * (1 - dt * .9 * slip(f)), 120 * k); else friction(f, dt, .55); }
     else if (d.step && a.t < d.startup + d.active) f.vx = f.face * d.step * f.stats.spd; // pushing strikes walk the body forward
     else if (a.t > d.startup * .6) friction(f, dt, .6);
     let rec = d.recover;
@@ -347,7 +352,7 @@ export const CONTROL = {
     const w = f.whip;
     if (!w) { recover(f); return; }
     w.t += dt;
-    f.vx = w.dir * w.speed; f.face = w.dir;
+    f.vx = w.dir * w.speed * (1 + B.tiltWhip * (f.slope || 0) * w.dir); f.face = w.dir;   // a leaning deck: faster downhill
     if (w.lean > 0) {
       w.lean -= dt; const k = 1 - w.lean / B.ropeLean;
       f.vx = 0; f.x = w.rx + w.rd * Math.sin(clamp(k, 0, 1) * Math.PI) * 15;

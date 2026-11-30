@@ -12,6 +12,7 @@ import { drawProps, drawChairAt } from '../render/PropRenderer.js';
 import { propKind } from '../combat/Props.js';
 import { WEAPON_NAMES } from '../combat/WeaponWar.js';
 import { caseAt, drawSpecialBack, drawSpecialFront } from '../render/SpecialRenderer.js';
+import { drawWaveHud } from '../render/WaveRenderer.js';
 import { SPECIAL } from '../combat/SpecialRules.js';
 import { Lockstep } from '../net/Lockstep.js';
 import { newIntent } from '../combat/CharacterController.js';
@@ -193,6 +194,15 @@ export class MatchScene {
     m.on('barbHit', e => { A.sfx('clang', { p: .8 }); A.sfx('slash', { p: .6 }); S.shake(.32); fx.spark(e.x, e.y, 1.4, '#ff5b5b'); fx.spark(e.x, e.y, .8, '#e6e9f2'); fx.word('가시!', e.x, e.y - 18, '#ff8a8a', 1.6); cheer(.6); });   // 흑린's barbed cage
     m.on('barbScratch', e => { if (Math.random() < .5) fx.spark(e.f.x, e.f.y - 60, .5, '#ff5b5b'); });
     m.on('cageHit', e => { A.sfx('clang'); S.shake(.3); fx.spark(e.f.x, e.f.y - 50, 1.2, '#c9d4ff'); });
+    // the wave match
+    m.on('waveWarn', e => { A.sfx('warn'); A.sfx('horn', { p: .6 }); S.flash(1, .3, .3, .2); hud.push('파도 경보!', { col: '#ff5b5b', scale: 2, y: 96, life: 2.4, sub: `${e.side === 'L' ? '왼쪽' : '오른쪽'} 로프가 위험하다 — 그쪽에서 떨어져라` }); });
+    m.on('waveAlarm', () => A.sfx('warn', { p: .55 }));
+    m.on('waveBreak', e => { A.sfx('wave', { p: 1.5 }); A.sfx('splash'); A.sfx('crowdBoom'); S.shake(1.1); S.flash(.7, .85, 1, .4); for (let i = 0; i < 6; i++) fx.splash(e.x + (e.side === 'L' ? -1 : 1) * (i * 14 - 20), e.y - 10 - i * 6); fx.word('로프가 끊어졌다!', e.x - (e.side === 'L' ? -1 : 1) * 60, e.y - 120, '#9fd6ff', 3); cheer(1.5); if (this.human) setTimeout(() => hud.toast('끊어진 쪽은 낭떠러지: 달리거나 밀리면 물로 떨어진다 · 물속 체력 -4%/초 · 링 앞 상자 위는 젖지 않는다', '#9fd6ff'), 900); });
+    m.on('waveHit', e => { fx.word('쏴아!', e.x, e.y - 20, '#bfe6ff', 2); fx.splash(e.x, e.y + 30); });
+    m.on('waterIn', e => { fx.splash(e.x, e.y); A.sfx('splash', { p: .7 }); if (isH(e.f) && !this.waterTip) { this.waterTip = 1; hud.toast('물에 빠졌다! 체력 -4%/초 · 링 가장자리에서 W: 링으로 · 링 앞에서 W: 나무 상자 위로 (젖지 않는다)', '#9fd6ff'); } });
+    m.on('overEdge', e => { fx.word('풍덩!', e.f.x, e.f.y - 90, '#9fd6ff', 2.4); A.sfx('crowdBoom'); cheer(1.2); });
+    m.on('tiltWarn', e => { A.sfx('horn'); hud.push('큰 파도!', { col: '#9fd6ff', scale: 2, y: 96, life: 2, sub: `갑판이 ${e.dir < 0 ? '왼쪽' : '오른쪽'}으로 기운다 — 그쪽으로는 빨라지고 멈추기 어렵다` }); });
+    m.on('tiltHit', () => { A.sfx('wave'); S.shake(.7); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });
     m.on('upgrade', e => { A.sfx('charge'); fx.word(e.o.name, e.a.x, e.a.y - 118, e.o.cost ? '#ff8a2b' : '#ffd65a', 3); cheer(e.o.cost ? 1.2 : .7); if (e.o.cost) this.ar.setScreen(e.o.name.replace('!', ''), e.a.name, '#ff8a2b', true); });
     m.on('followUp', e => { A.sfx('grip'); fx.word('연계! ' + (e.name || ''), e.a.x, e.a.y - 112, '#ffd65a', 2); cheer(.5); });
@@ -505,6 +515,9 @@ export class MatchScene {
   // ---- drawing ----
   draw(w, u) {
     const m = this.m, cam = Math.round(this.camX);
+    // the wave match: the deck leans, and the picture with it (the same slope the bodies feel)
+    const WV = m.special && m.special.wave, lean = WV ? WV.slope * B.tiltDeg * Math.PI / 180 : 0;
+    if (lean) { rect(w, '#05060f', 0, 0, VIEW_W, VIEW_H); w.save(); const px = m.arena.mid - cam, py = m.arena.matY; w.translate(px, py); w.rotate(lean); w.scale(1.1, 1.1); w.translate(-px, -py); }
     this.ar.drawBack(w, cam);
     drawSpecialBack(w, m, cam);
     this.drawCameos(w, cam);
@@ -518,12 +531,14 @@ export class MatchScene {
     const h = this.human;
     this.ar.drawLights(w, cam, h ? h.x : null);
     if (this.ent && this.ent.E.light) this.drawEntranceLight(w, cam);
+    if (lean) w.restore();
     if (this.fx.ink > 0) { w.globalAlpha = Math.min(.55, this.fx.ink * .4); rect(w, '#14081e', 0, 0, VIEW_W, VIEW_H); w.globalAlpha = 1; }
     if (this.dark > .02) { w.globalAlpha = this.dark; rect(w, '#020208', 0, 0, VIEW_W, VIEW_H); w.globalAlpha = 1; const L = m.links.find(l => l.fin); if (L) for (const f of [L.a, L.v]) if (f) { rect(w, '#ffffff', Math.round(f.joints.x(J.head) - cam) + f.face * 3, Math.round(f.joints.y(J.head)) - 1, 2, 1); } }
     this.fx.drawLines(w, VIEW_W, VIEW_H);
     if (this.debug) this.drawDebug(w, cam);
     u.clearRect(0, 0, VIEW_W, VIEW_H);
     this.hud.draw(u, m, cam, { hide: m.phase === 'intro' && false });
+    if (WV && m.phase === 'fight') drawWaveHud(u, WV, m);
     this.drawBubbles(u, cam);
     if (this.tut && !this.paused) this.tut.draw(u);
     if (this.lesson && !this.paused) this.drawLesson(u);

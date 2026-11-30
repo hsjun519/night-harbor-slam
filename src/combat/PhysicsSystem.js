@@ -28,29 +28,46 @@ export class PhysicsSystem {
       if (f.side === 'in') {
         const pad = 11, over = hgt > ar.ropeH - 6 && (f.vault || f.st === 'ENTER_RING');
         if (!over) {
-          if (f.x < ar.ropeL + pad) { f.x = ar.ropeL + pad; f.touchRope = 'L'; if (f.vx < 0) { if (Math.abs(f.vx) > 60) ar.press('L', Math.min(14, Math.abs(f.vx) * .05)); f.vx = 0; } }
+          if (f.x < ar.ropeL + pad && ar.open.L) this.edge(f, 'L');   // the wave match: that rope is gone
+          else if (f.x > ar.ropeR - pad && ar.open.R) this.edge(f, 'R');
+          else if (f.x < ar.ropeL + pad) { f.x = ar.ropeL + pad; f.touchRope = 'L'; if (f.vx < 0) { if (Math.abs(f.vx) > 60) ar.press('L', Math.min(14, Math.abs(f.vx) * .05)); f.vx = 0; } }
           else if (f.x > ar.ropeR - pad) { f.x = ar.ropeR - pad; f.touchRope = 'R'; if (f.vx > 0) { if (Math.abs(f.vx) > 60) ar.press('R', Math.min(14, Math.abs(f.vx) * .05)); f.vx = 0; } }
         } else if (f.x < ar.ropeL - 2 || f.x > ar.ropeR + 2) { f.side = 'out'; f.vault = false; this.m.emit('overRope', { f }); }
       } else {
         const inX = f.x > ar.ropeL + 2 && f.x < ar.ropeR - 2;
         if (inX && hgt > ar.ropeH - 10) f.side = 'in';
-        else if (f.y > ar.matY + 3) { // beside the apron
+        else if (f.y > ar.matY + 3 && !ar.flooded) { // beside the apron (a flooded floor: one wades round the front of the ring)
           const L = ar.ropeL - ar.apron - 10, R = ar.ropeR + ar.apron + 10, mid = ar.mid;
           if (f.x > L && f.x < mid) { f.x = Math.min(px > L ? L : f.x, L); if (f.vx > 0) f.vx = 0; }
           else if (f.x < R && f.x >= mid) { f.x = Math.max(px < R ? R : f.x, R); if (f.vx < 0) f.vx = 0; }
-        } else { // above the apron but below the top rope: the ropes block the way in
+        }
+        else if (f.y > ar.matY + 3 || ar.flooded) {} else { // above the apron but below the top rope: the ropes block the way in (flooded: in front of the ring there is only the water and the crates)
           if (f.x > ar.ropeL - 9 && f.x < ar.mid) { f.x = ar.ropeL - 9; if (f.vx > 0) { f.vx = 0; ar.press('L', 6); } }
           else if (f.x < ar.ropeR + 9 && f.x >= ar.mid) { f.x = ar.ropeR + 9; if (f.vx < 0) { f.vx = 0; ar.press('R', 6); } }
         }
       }
     }
     f.x = clamp(f.x, ar.x0 + 14, ar.x1 - 14);
-    const g = ar.ground(f.x, f.y, f.side);
+    let g = ar.ground(f.x, f.y, f.side);
+    if (ar.lane) g = ar.lane.groundOf(f, g);   // riding the crates
     if (f.y >= g) {
       if (!f.ground && f.vy > 0) { f.landV = f.vy; f.y = g; f.vy = 0; f.ground = true; f.vault = false; }
       else { f.y = g; f.vy = 0; f.ground = true; }
     } else if (f.y < g - .5) f.ground = false;
     else { f.y = g; f.ground = true; }
+  }
+  // the wave match's open side: no rope, and the mat ends at the apron's edge. Slower than waveFall one stops there;
+  // faster, or in the air, over it and down into the water (a dodge, a guard, a pin or getting up never take one over)
+  edge(f, side) {
+    const ar = this.m.arena, dir = side === 'L' ? -1 : 1, x = ar.ledge(side);
+    if (dir * (f.x - x) <= 0) return;
+    const fast = dir * (f.lastVx || 0) >= B.waveFall;
+    if ((fast || !f.ground) && !f.fsm.is('DODGE', 'GUARD', 'PIN', 'TAUNT', 'GET_UP')) {
+      f.side = 'out'; f.ground = false; f.x = x + dir * 9; if (dir * f.vx < 90) f.vx = dir * 90;
+      this.m.emit('edgeFall', { f, dir, v: f.lastVx || 0 });
+      return;
+    }
+    f.x = x; if (dir * f.vx > 0) f.vx = 0; f.teeter = .3;
   }
   ragdoll(f, dt, ar) {
     const r = f.rag;

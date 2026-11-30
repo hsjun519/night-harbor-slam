@@ -39,7 +39,7 @@ export const SHIP_MATCH = {
   heungnin: { floor: 4, opp: 'heungnin', title: '갑판장 흑린 — 가시 철창 매치', special: 'cage', barbed: 1, reward: 140000, fame: 12, lv: ['hard', 'expert'], props: 1, watcher: 'mask', rule: '가시 철창 · 철창에 부딪히거나 내던져지면 추가 피해 · 오르는 동안 가시에 긁힌다 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
   jeokgap: { floor: 4, opp: 'jeokgap', title: '갑판장 적갑 — 정식 경기', mode: 'single', reward: 140000, fame: 12, lv: ['hard', 'expert'], watcher: 'mask', rule: '정식 1대1 · KO 승리 · 링 밖 10카운트 있음 · 소품 없음' },
   cheongchang: { floor: 5, opp: 'cheongchang', title: '상급 갑판장 청창 — 무기 소모전', mode: 'pin', special: 'weapons', reward: 170000, fame: 14, lv: ['expert', 'expert'], aiBoost: .12, watcher: 'mask', rule: '링 아래 두 보관칸의 무기를 둘이 함께 쓴다 (왼쪽: 의자 2·테이블 1 / 오른쪽: 쓰레기통·사다리·테이블) · 테이블 위로 메치면 피해 3배 · 장외 카운트 없음 · 링 안 3카운트 핀폴만 승리' },
-  whiteivory: { floor: 6, opp: 'whiteivory', title: '제6갑판장 쇄파', mode: 'single', rules: { ringOut: 'none' }, reward: 190000, fame: 15, lv: ['expert', 'expert'], watcher: 'mask', rule: 'KO 승리 · 링 밖 카운트 없음' },
+  whiteivory: { floor: 6, opp: 'whiteivory', title: '제6갑판장 쇄파 — 파도 매치', mode: 'single', special: 'wave', reward: 190000, fame: 15, lv: ['expert', 'expert'], watcher: 'mask', rule: '경보가 울린 쪽 로프를 첫 큰 파도가 끊는다 (그쪽 가장자리는 끝까지 낭떠러지) · 링 밖은 물에 잠긴다 (물속 체력 -4%/초 · 링 앞 나무 상자 위는 젖지 않는다) · 큰 파도마다 갑판이 한쪽으로 기운다 · KO만 승리 · 장외 카운트 없음' },
   heugik: { floor: 6, opp: 'heugik', title: '최강 갑판장 흑익 — 3판 2선승', mode: 'single', falls: 2, reward: 220000, fame: 18, lv: ['expert', 'expert'], watcher: 'mask', rule: '먼저 두 번 이기는 쪽이 승리 (KO·핀폴)' },
   baegan: { floor: 7, opp: 'baegan', title: '제1항해사 백안', reward: 300000, fame: 25, lv: ['expert', 'expert'], watcher: 'mask', steps: [
     { special: 'ladder', prize: 'key', title: '백안 1경기 — 래더 매치', rule: '사다리를 펼쳐 올라 케이지 열쇠를 먼저 떼어 내면 승리' },

@@ -3076,6 +3076,20 @@ const BALANCE = {
   // back in: within rollInR px of them, them within rollInApron px of the apron, at least rollInDown s still to lie there
   storeOff: 74, storeR: 34, tableAhead: 34, tableHalf: 30, tableK: 3, rollInR: 46, rollInApron: 80, rollInDown: .9, trashPush: 300,
   warBackOff: 2.2,   // the computer holding a table or a ladder backs off this long (once per weapon) before swinging it instead
+  // 6F 쇄파's wave match (파도 매치). The first wave: warned waveWarnAt s into the fight for waveWarn s, then it tears that
+  // side's rope off for good (anybody in the ring within waveHitR px of it is knocked flat: waveHitHp, waveHitStun). The
+  // water outside rises over waveRise s to waveDepth px; standing in it takes waveWaterHp of max health a second (not on
+  // the crates, not on the apron). Over the open edge one goes only at waveFall px/s or more; slower stops at the edge.
+  waveWarnAt: 12, waveWarn: 4.5, waveHitR: 84, waveHitHp: 6, waveHitStun: 14, waveRise: 3.5, waveDepth: 18, waveWaterHp: .04, waveFall: 150,
+  // the big waves after that: the first tiltFirst s after the rope goes, then every tiltEvery + up to tiltRand s; tiltWarn s
+  // of warning (toward the open side tiltOpen of the time), tiltIn s to lean in, tiltHold s leaning, tiltOut s back. At full
+  // lean the picture shows tiltDeg degrees; downhill pace +tiltRun (uphill -tiltRun); moving downhill keeps (1 - tiltStop)
+  // of the grip to stop with; standing still drifts tiltCreep px/s downhill; a whip runs tiltWhip faster downhill; a body
+  // lying on the deck slides with tiltRag px/s².
+  tiltFirst: 14, tiltEvery: 20, tiltRand: 6, tiltWarn: 2.6, tiltIn: .5, tiltHold: 4.2, tiltOut: .8, tiltOpen: .6, tiltDeg: 4, tiltRun: .28, tiltStop: .62, tiltCreep: 36, tiltWhip: .3, tiltRag: 240,
+  // the cargo crates afloat in front of the ring (from laneOut px beyond one apron to the other): their tops crateH px over
+  // the water, ridden at crateSpeed of the pace; wading is waterSpeed of the pace
+  laneOut: 70, crateH: 6, crateSpeed: .8, waterSpeed: .72,
   // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
   // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
   // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a
@@ -3458,7 +3472,12 @@ class Arena {
     if (!this.hasRing) { this.matY = this.floorY; this.ropeL = this.x0; this.ropeR = this.x1; }
     this.ropes = { L: { d: 0, v: 0, p: 0 }, R: { d: 0, v: 0, p: 0 } };
     this.shake = 0; this.matWave = [];
+    // the wave match: a side whose rope is gone (its apron edge drops into the water), the floor flooded (no apron in the
+    // way of those wading round the ring), and the crate lane that gives ground to those riding it
+    this.open = { L: false, R: false }; this.flooded = false; this.lane = null;
   }
+  // the edge of the mat on an open side, where one stops unless fast enough to go over
+  ledge(side) { return side === 'L' ? this.ropeL - this.apron + 6 : this.ropeR + this.apron - 6; }
   press(side, amt) { const r = this.ropes[side]; r.p = Math.max(r.p, Math.min(26, amt)); }
   twang(side, v) { this.ropes[side].v += v; }
   update(dt) {
@@ -4419,7 +4438,8 @@ class Ragdoll {
     this.ground = false;
     const pelvisIn = x[0] > ar.ropeL && x[0] < ar.ropeR;
     if (ar.hasRing) {
-      if (this.side === 'in' && !pelvisIn) { if (!ar.cageH && (y[0] < ar.matY - ar.ropeH + 14 || this.over)) this.side = 'out'; }   // a cage keeps everybody in
+      const openS = ar.open && ar.open[x[0] < ar.mid ? 'L' : 'R'];   // the wave match: that rope is gone, the edge drops into the water
+      if (this.side === 'in' && !pelvisIn) { if (openS) { if (x[0] < ar.ropeL - ar.apron || x[0] > ar.ropeR + ar.apron) this.side = 'out'; } else if (!ar.cageH && (y[0] < ar.matY - ar.ropeH + 14 || this.over)) this.side = 'out'; }   // a cage keeps everybody in
       else if (this.side === 'out' && pelvisIn && y[0] < ar.matY - 2) this.side = 'in';
     } else this.side = 'in';
     for (let i = 0; i < N; i++) {
@@ -4434,11 +4454,11 @@ class Ragdoll {
           if (hgt < (ar.cageH || ar.ropeH + 6)) {
             const lo = ar.ropeL + r[i] * .3, hi = ar.ropeR - r[i] * .3;
             // project onto the rope line and reflect only the outward motion, so the rope never adds energy
-            if (x[i] < lo) { const v = x[i] - px[i], p = lo - x[i]; x[i] = lo; px[i] = v < 0 ? lo + v * .3 : lo - v; if (hgt > 4) { ar.press('L', Math.min(18, p * 2 + Math.abs(v) / h * .02)); this.ropeHit = 1; } }
-            else if (x[i] > hi) { const v = x[i] - px[i], p = x[i] - hi; x[i] = hi; px[i] = v > 0 ? hi + v * .3 : hi - v; if (hgt > 4) { ar.press('R', Math.min(18, p * 2 + Math.abs(v) / h * .02)); this.ropeHit = 1; } }
+            if (x[i] < lo && !(ar.open && ar.open.L)) { const v = x[i] - px[i], p = lo - x[i]; x[i] = lo; px[i] = v < 0 ? lo + v * .3 : lo - v; if (hgt > 4) { ar.press('L', Math.min(18, p * 2 + Math.abs(v) / h * .02)); this.ropeHit = 1; } }
+            else if (x[i] > hi && !(ar.open && ar.open.R)) { const v = x[i] - px[i], p = x[i] - hi; x[i] = hi; px[i] = v > 0 ? hi + v * .3 : hi - v; if (hgt > 4) { ar.press('R', Math.min(18, p * 2 + Math.abs(v) / h * .02)); this.ropeHit = 1; } }
           }
         }
-        if (this.side === 'out' && y[i] > ar.matY + 6) { // apron face
+        if (this.side === 'out' && y[i] > ar.matY + 6 && !ar.flooded) { // apron face (flooded: the body goes into the water round the ring)
           const mid = (ar.ropeL + ar.ropeR) / 2, L = ar.ropeL - ar.apron - r[i], R = ar.ropeR + ar.apron + r[i];
           if (x[i] > L && x[i] < mid) { x[i] = L; px[i] = L + (L - px[i]) * .3; } else if (x[i] < R && x[i] >= mid) { x[i] = R; px[i] = R + (R - px[i]) * .3; }
         }
@@ -5532,15 +5552,20 @@ class Fighter {
 }
 
 // ---- shared pieces -------------------------------------------------------------------------------------
+// the wave match's leaning deck (f.slope: -1..1, + = the right side low): downhill faster and harder to stop, uphill
+// slower; standing still drifts downhill. f.wade: the pace in the water or on the crates.
+const slip = f => { const s = f.slope || 0; return s && sgn(f.vx) === sgn(s) ? 1 - B.tiltStop * Math.abs(s) : 1; };
 function groundMove(f, I, dt, scale = 1) {
-  const run = f.running && Math.abs(I.mx) > .3;
+  const held = Math.abs(I.mx) > .3, run = f.running && held, s = f.slope || 0;
   const pace = f.boost > 0 ? B.run * B.ropeBoost : run ? (f.dash ? B.dash : B.run) : B.walk;
-  const spd = pace * f.stats.spd * scale * (f.exhausted ? .9 : 1);
-  const want = Math.abs(I.mx) > .3 ? sgn(I.mx) * spd : 0;
-  f.vx = approach(f.vx, want, (want ? B.accel : B.decel) * dt);
-  if (want && scale > 0) f.face = sgn(want);
+  const lean = s && held ? 1 + B.tiltRun * s * sgn(I.mx) : 1;
+  const spd = pace * f.stats.spd * scale * (f.exhausted ? .9 : 1) * (f.wade || 1) * lean;
+  const want = held ? sgn(I.mx) * spd : s * B.tiltCreep * Math.min(1, scale);
+  const brake = held && s && sgn(f.vx) === sgn(s) && sgn(I.mx) !== sgn(s) ? 1 - B.tiltStop * Math.abs(s) * .5 : 1;   // pushing back against the slide
+  f.vx = approach(f.vx, want, (held ? B.accel * brake : B.decel * slip(f)) * dt);
+  if (held && spd > 0) f.face = sgn(I.mx);
 }
-function friction(f, dt, k = 1) { f.vx = approach(f.vx, 0, B.decel * k * dt); }
+function friction(f, dt, k = 1) { f.vx = approach(f.vx, (f.slope || 0) * B.tiltCreep, B.decel * k * slip(f) * dt); }
 function toFall(f) { if (!f.ground && !f.rag && !f.link) { f.set('FALL'); return true; } return false; }
 function recover(f) { f.set(f.ground ? 'IDLE' : 'FALL'); }
 
@@ -5584,7 +5609,7 @@ function startJump(f, I) {
   // contextual W: climb the corner, enter the ring
   if (ar.hasRing && f.side === 'in') {
     const nr = ar.nearRope(f.x);
-    if (nr.dist < 34 && sgn(I.mx || f.face) === nr.dir && m.rules.climb !== false) { f.climbDir = nr.dir; f.face = nr.dir; if (f.set('CLIMB')) { f.vx = 0; m.emit('climb', { f }); return; } }
+    if (nr.dist < 34 && sgn(I.mx || f.face) === nr.dir && m.rules.climb !== false && !ar.open[nr.side]) { /* no corner where the rope is gone */ f.climbDir = nr.dir; f.face = nr.dir; if (f.set('CLIMB')) { f.vx = 0; m.emit('climb', { f }); return; } }
   }
   if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4) {
     const dl = Math.abs(f.x - (ar.ropeL - ar.apron)), dr = Math.abs(f.x - (ar.ropeR + ar.apron));
@@ -5650,7 +5675,7 @@ const CONTROL = {
     if (!a) { recover(f); return; }
     const d = a.def;
     a.t += dt;
-    if (d.run) { const k = d.carry || .8; if (a.t < d.startup + d.active) f.vx = f.face * Math.max(Math.abs(f.vx) * (1 - dt * .9), 120 * k); else friction(f, dt, .55); }
+    if (d.run) { const k = d.carry || .8; if (a.t < d.startup + d.active) f.vx = f.face * Math.max(Math.abs(f.vx) * (1 - dt * .9 * slip(f)), 120 * k); else friction(f, dt, .55); }
     else if (d.step && a.t < d.startup + d.active) f.vx = f.face * d.step * f.stats.spd; // pushing strikes walk the body forward
     else if (a.t > d.startup * .6) friction(f, dt, .6);
     let rec = d.recover;
@@ -5744,7 +5769,7 @@ const CONTROL = {
     const w = f.whip;
     if (!w) { recover(f); return; }
     w.t += dt;
-    f.vx = w.dir * w.speed; f.face = w.dir;
+    f.vx = w.dir * w.speed * (1 + B.tiltWhip * (f.slope || 0) * w.dir); f.face = w.dir;   // a leaning deck: faster downhill
     if (w.lean > 0) {
       w.lean -= dt; const k = 1 - w.lean / B.ropeLean;
       f.vx = 0; f.x = w.rx + w.rd * Math.sin(clamp(k, 0, 1) * Math.PI) * 15;
@@ -5972,29 +5997,46 @@ class PhysicsSystem {
       if (f.side === 'in') {
         const pad = 11, over = hgt > ar.ropeH - 6 && (f.vault || f.st === 'ENTER_RING');
         if (!over) {
-          if (f.x < ar.ropeL + pad) { f.x = ar.ropeL + pad; f.touchRope = 'L'; if (f.vx < 0) { if (Math.abs(f.vx) > 60) ar.press('L', Math.min(14, Math.abs(f.vx) * .05)); f.vx = 0; } }
+          if (f.x < ar.ropeL + pad && ar.open.L) this.edge(f, 'L');   // the wave match: that rope is gone
+          else if (f.x > ar.ropeR - pad && ar.open.R) this.edge(f, 'R');
+          else if (f.x < ar.ropeL + pad) { f.x = ar.ropeL + pad; f.touchRope = 'L'; if (f.vx < 0) { if (Math.abs(f.vx) > 60) ar.press('L', Math.min(14, Math.abs(f.vx) * .05)); f.vx = 0; } }
           else if (f.x > ar.ropeR - pad) { f.x = ar.ropeR - pad; f.touchRope = 'R'; if (f.vx > 0) { if (Math.abs(f.vx) > 60) ar.press('R', Math.min(14, Math.abs(f.vx) * .05)); f.vx = 0; } }
         } else if (f.x < ar.ropeL - 2 || f.x > ar.ropeR + 2) { f.side = 'out'; f.vault = false; this.m.emit('overRope', { f }); }
       } else {
         const inX = f.x > ar.ropeL + 2 && f.x < ar.ropeR - 2;
         if (inX && hgt > ar.ropeH - 10) f.side = 'in';
-        else if (f.y > ar.matY + 3) { // beside the apron
+        else if (f.y > ar.matY + 3 && !ar.flooded) { // beside the apron (a flooded floor: one wades round the front of the ring)
           const L = ar.ropeL - ar.apron - 10, R = ar.ropeR + ar.apron + 10, mid = ar.mid;
           if (f.x > L && f.x < mid) { f.x = Math.min(px > L ? L : f.x, L); if (f.vx > 0) f.vx = 0; }
           else if (f.x < R && f.x >= mid) { f.x = Math.max(px < R ? R : f.x, R); if (f.vx < 0) f.vx = 0; }
-        } else { // above the apron but below the top rope: the ropes block the way in
+        }
+        else if (f.y > ar.matY + 3 || ar.flooded) {} else { // above the apron but below the top rope: the ropes block the way in (flooded: in front of the ring there is only the water and the crates)
           if (f.x > ar.ropeL - 9 && f.x < ar.mid) { f.x = ar.ropeL - 9; if (f.vx > 0) { f.vx = 0; ar.press('L', 6); } }
           else if (f.x < ar.ropeR + 9 && f.x >= ar.mid) { f.x = ar.ropeR + 9; if (f.vx < 0) { f.vx = 0; ar.press('R', 6); } }
         }
       }
     }
     f.x = clamp(f.x, ar.x0 + 14, ar.x1 - 14);
-    const g = ar.ground(f.x, f.y, f.side);
+    let g = ar.ground(f.x, f.y, f.side);
+    if (ar.lane) g = ar.lane.groundOf(f, g);   // riding the crates
     if (f.y >= g) {
       if (!f.ground && f.vy > 0) { f.landV = f.vy; f.y = g; f.vy = 0; f.ground = true; f.vault = false; }
       else { f.y = g; f.vy = 0; f.ground = true; }
     } else if (f.y < g - .5) f.ground = false;
     else { f.y = g; f.ground = true; }
+  }
+  // the wave match's open side: no rope, and the mat ends at the apron's edge. Slower than waveFall one stops there;
+  // faster, or in the air, over it and down into the water (a dodge, a guard, a pin or getting up never take one over)
+  edge(f, side) {
+    const ar = this.m.arena, dir = side === 'L' ? -1 : 1, x = ar.ledge(side);
+    if (dir * (f.x - x) <= 0) return;
+    const fast = dir * (f.lastVx || 0) >= B.waveFall;
+    if ((fast || !f.ground) && !f.fsm.is('DODGE', 'GUARD', 'PIN', 'TAUNT', 'GET_UP')) {
+      f.side = 'out'; f.ground = false; f.x = x + dir * 9; if (dir * f.vx < 90) f.vx = dir * 90;
+      this.m.emit('edgeFall', { f, dir, v: f.lastVx || 0 });
+      return;
+    }
+    f.x = x; if (dir * f.vx > 0) f.vx = 0; f.teeter = .3;
   }
   ragdoll(f, dt, ar) {
     const r = f.rag;
@@ -6481,7 +6523,7 @@ class GrappleSystem {
     const ringOut = mv.tags?.includes('ringout');
     const ropeLeverage = ringOut && this.m.mode === 'rumble';
     if (!ropeLeverage && mv.lift < 9 && this.liftNeed(mv, v) > this.liftPower(f, v, mv)) return { ok: false, why: '너무 무겁다' };
-    if (mv.need === 'rope') { const ar = this.m.arena; if (!ar.hasRing || f.side !== 'in') return { ok: false, why: '링 안에서만' }; if (ringOut && this.m.rules.ringOutThrow === false) return { ok: false, why: '규칙상 불가' }; if (ar.nearRope(f.x).dist > 120) return { ok: false, why: '로프가 멀다' }; }
+    if (mv.need === 'rope') { const ar = this.m.arena; if (!ar.hasRing || f.side !== 'in') return { ok: false, why: '링 안에서만' }; if (ringOut && this.m.rules.ringOutThrow === false) return { ok: false, why: '규칙상 불가' }; if (ar.nearRope(f.x).dist > 120) return { ok: false, why: '로프가 멀다' }; if (ar.open[ar.nearRope(f.x).side] && !ringOut) return { ok: false, why: '로프가 끊겼다' }; }
     if (mv.tags && mv.tags.includes('whip') && !this.m.arena.hasRing) return { ok: false, why: '로프 없음' };
     if (mv.tags && mv.tags.includes('whip') && f.side !== 'in') return { ok: false, why: '링 안에서만' };
     return { ok: true, why: '' };
@@ -7622,6 +7664,7 @@ class AIController {
     if (f.st === 'PIN') { return; }
     if (f.entering) { this.enterRing(); return; }
     // defence reads the delayed picture
+    if (m.special && m.special.wave && m.special.wave.aiReact(this)) return;   // the wave match: rushed at by the open edge, step aside late
     if (this.defend(dt)) return;
     if (m.rules.ringOut === 'elim' && f.side === 'in' && (!this.goal || this.goal.name !== 'knockOff') && this.planT > .05) {
       for (const o of m.fighters) { if (!f.isFoe(o) || o.eliminated) continue; const s = this.seen(o); if ((s.st === 'HANG' || s.st === 'APRON') && Math.abs(o.x - f.x) < 260) { this.planT = 0; break; } }
@@ -7762,6 +7805,7 @@ class AIController {
       }
     }
     if (m.special && m.special.war && m.special.war.aiChoose(this, t, add)) return;   // the weapon war: stores, tables, the ladder
+    if (m.special && m.special.wave && m.special.wave.aiChoose(this, t, add)) return;   // the wave match: the water, the warnings, the open edge
     // chairs: swing the one in hand; otherwise fetch a loose one or take it off the foe
     if (f.prop && f.side === t.side) { if (!this.goal || this.goal.name !== 'chairSwing' || this.goal.data !== t) { this.goal = { name: 'chairSwing', data: t, t: 0 }; this.goalT = 0; } this.note = '체어샷'; return; }
     const loose = m.props.any && !f.prop ? m.props.loose(f, 260) : null;
@@ -7854,6 +7898,7 @@ class AIController {
     if (!g) return;
     g.t = (g.t || 0) + dt;
     if (g.name.startsWith('war') && m.special && m.special.war) { m.special.war.aiExec(this, g, dt); return; }   // the weapon war's own goals
+    if (g.name.startsWith('wave') && m.special && m.special.wave) { m.special.wave.aiExec(this, g, dt); return; }   // the wave match's
     if (g.name === 'chair') {
       const c = g.data;
       if (!c || c.gone || c.state !== 'floor' || f.prop) { this.planT = 0; this.goal = null; return; }
@@ -8088,6 +8133,7 @@ class AIController {
     }
     this.carryPlan = null;
     if (m.special && m.special.war && m.special.war.aiHold(this, L)) return;   // an unfolded table near: drag them over it first
+    if (m.special && m.special.wave && m.special.wave.aiHold(this, L)) return;   // the open edge ahead: whip them into the water
     if (!this.holdPlan) {
       const v = L.v, ar = m.arena;
       const choices = [];
@@ -8629,6 +8675,275 @@ class WeaponWar {
 
 return { landDx, WeaponWar, ARMORY, ORDER, WEAPON_NAMES };
 })();
+// ---- combat/WaveMatch.js
+__m["combat/WaveMatch.js"] = (function () {
+// 파도 매치 (the wave match, 6F 쇄파). The LEVIATHAN rides a storm. Before the first big wave a warning light shows which
+// side's rope is in danger; the wave tears that rope off, and that edge of the ring stays open to the sea until the end.
+// Then the water rises round the ring: standing in it costs health every second (B.waveWaterHp of the most a second), the
+// cargo crates afloat in front of the ring are dry and lead to the other side. Every big wave after that is announced
+// and leans the deck one way for a few seconds: downhill one runs faster and stops later, uphill slower, a body slides.
+//   The open edge (PhysicsSystem.edge): slower than B.waveFall one stops at it; a run, a whip, a big blow take one over.
+//   Back in: W by either apron (the existing way in), the near one quick but easy to guard; or up onto the crates (W from
+//   the water) and along them to the other side.
+// KO wins; no count-out. Simulation only: WaveRenderer draws the water, the crates, the warnings; MatchScene leans the
+// picture by the same slope the bodies feel.
+const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
+const { clamp, sgn } = __m["core/util.js"];
+const { MOVES } = __m["data/moves.js"];
+const { GRAB_SLOTS } = __m["combat/CharacterController.js"];
+const DRY = new Set(['ENTER_RING', 'EXIT_RING', 'APRON', 'HANG', 'CLIMB', 'PERCH', 'TAGWAIT', 'INTRO']);
+const ease = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
+
+class WaveMatch {
+  constructor(m, cfg = {}) {
+    this.m = m; const ar = m.arena;
+    this.side = cfg.waveSide === 'L' || cfg.waveSide === 'R' ? cfg.waveSide : (m.rng.next() < .5 ? 'L' : 'R');   // the rope the first wave takes
+    this.state = 'calm'; this.warnT = 0; this.brokeAt = null;   // calm -> warn -> broken
+    this.water = 0; this.t = 0;
+    this.tilt = null; this.nextTilt = null; this.tilts = 0;
+    ar.open = { L: false, R: false }; ar.flooded = false; ar.lane = this;
+    this.x0 = ar.ropeL - ar.apron - B.laneOut; this.x1 = ar.ropeR + ar.apron + B.laneOut;   // the crate lane
+    const n = Math.max(4, Math.round((this.x1 - this.x0) / 34));
+    this.crates = Array.from({ length: n }, (_, i) => ({ x: this.x0 + (i + .5) * (this.x1 - this.x0) / n, w: (this.x1 - this.x0) / n - 2, ph: (i * 1.73) % 6.28, tint: i % 3 }));
+    m.on('edgeFall', e => this.overEdge(e));
+  }
+  get open() { return this.state === 'broken' ? this.side : null; }
+  get dir() { return this.side === 'L' ? -1 : 1; }
+  get slope() { const T = this.tilt; return T && T.k > 0 ? T.dir * T.k : 0; }
+  get laneOn() { return this.water > .6; }
+  // the open edge (the apron's outer edge on that side), and the rope line it hangs from
+  edgeX() { return this.m.arena.ledge(this.side); }
+  ropeX(side = this.side) { const ar = this.m.arena; return side === 'L' ? ar.ropeL : ar.ropeR; }
+  // the crates' top at x (they bob), whether x is along them
+  surface() { return this.m.arena.floorY - B.waveDepth * this.water; }
+  top(x) { return this.surface() - B.crateH + Math.sin(this.t * 2.2 + x * .045) * 1.5; }
+  within(x) { return x >= this.x0 && x <= this.x1; }
+  // ground for PhysicsSystem: on the crates for those riding them, or coming down onto them from a jump out of the water
+  // (a fall from the ring goes past them, into the water: they float in front of the ring, not beside it)
+  groundOf(f, g) {
+    const ar = this.m.arena;
+    if (ar.flooded && f.side === 'out' && f.x > ar.ropeL - ar.apron && f.x < ar.ropeR + ar.apron) g = ar.floorY;   // in front of the ring: no apron to land on
+    if (!this.laneOn || f.side !== 'out' || !this.within(f.x)) return g;
+    const top = this.top(f.x), m = this.m;
+    if (f.onLane) return top;
+    const fromBelow = m.time - Math.max(f.wetAt ?? -9, f.laneAt ?? -9) < 1.4;
+    if (!f.ground && f.vy >= 0 && f.y <= top + 5 && fromBelow) return top;
+    return g;
+  }
+  // standing (or lying) in the water: outside, on the floor, not on the crates, the apron or the way in
+  submerged(f) {
+    const ar = this.m.arena;
+    return this.water > .5 && f.side === 'out' && !f.onLane && f.y >= ar.floorY - 8 && !DRY.has(f.st) && !f.link;
+  }
+
+  // ---- per frame
+  update(dt) {
+    const m = this.m, ar = m.arena;
+    this.t += dt;
+    if (m.phase === 'fight') {
+      if (this.state === 'calm' && m.clock >= B.waveWarnAt) { this.state = 'warn'; this.warnT = 0; ar.warn = this.side; m.emit('waveWarn', { side: this.side, x: this.ropeX(), t: B.waveWarn }); }
+      if (this.state === 'warn') { const a = Math.floor(this.warnT / 1.1); this.warnT += dt; if (Math.floor(this.warnT / 1.1) > a && this.warnT < B.waveWarn - .4) m.emit('waveAlarm', { side: this.side }); if (this.warnT >= B.waveWarn) this.breakRope(); }
+      if (this.state === 'broken') {
+        this.water = Math.min(1, this.water + dt / B.waveRise);
+        this.tiltTick(dt);
+      }
+    }
+    const S = this.slope;
+    for (const f of m.fighters) {
+      if (f.gone) continue;
+      f.slope = S && !f.link ? S : 0;
+      const top = this.laneOn && f.side === 'out' && this.within(f.x) ? this.top(f.x) : null;
+      f.onLane = top != null && f.ground && !f.rag && !f.link && !DRY.has(f.st) && Math.abs(f.y - top) < 3;   // (climbing in passes the crates' height)
+      if (f.onLane) f.laneAt = m.time;
+      const wet = f.alive && this.submerged(f);
+      if (wet) f.wetAt = m.time;
+      f.wade = f.onLane ? B.crateSpeed : wet && !f.rag ? B.waterSpeed : 1;
+      if (wet && !f.wet) m.emit('waterIn', { f, x: f.x, y: ar.floorY - B.waveDepth * this.water });
+      else if (!wet && f.wet) m.emit('waterOut', { f, crate: f.onLane });
+      f.wet = wet;
+      if (wet && m.phase === 'fight' && f.st !== 'KO') { f.waterLost = (f.waterLost || 0) + f.maxHp * B.waveWaterHp * dt; m.combat.damage(f, f.maxHp * B.waveWaterHp * dt, 0, null, { src: 'water', pierce: true }); }
+      // a body lying on the leaning deck slides downhill
+      if (S && f.rag && f.rag.ground) for (let i = 0; i < 11; i++) f.rag.push(i, S * B.tiltRag * dt, 0);
+      // the computer walking to the open edge does not run at it
+      if (f.ai && f.ctrl === 'ai' && this.open && f.side === 'in' && f.running && f.fsm.is('MOVE', 'IDLE') && sgn(f.vx) === this.dir && Math.abs(this.edgeX() - f.x) < 100) f.running = false;
+    }
+  }
+  breakRope() {
+    const m = this.m, ar = m.arena, d = this.dir, rx = this.ropeX();
+    this.state = 'broken'; this.brokeAt = m.clock; this.breakT = this.t; ar.open[this.side] = true; ar.flooded = true; ar.warn = null;
+    ar.ropes[this.side].d = 0; ar.ropes[this.side].v = 0;
+    m.emit('waveBreak', { side: this.side, x: rx, y: ar.matY });
+    // the wave over the side: anybody standing by that rope is knocked flat toward the middle
+    for (const f of m.fighters) {
+      if (!f.alive || f.st === 'KO' || f.link || f.gone) continue;
+      const nearIn = f.side === 'in' && Math.abs(f.x - rx) < B.waveHitR, nearOut = f.side === 'out' && sgn(f.x - ar.mid) === d && Math.abs(f.x - rx) < B.waveHitR + ar.apron + 70;
+      if (!nearIn && !nearOut) continue;
+      m.combat.damage(f, B.waveHitHp, B.waveHitStun, null, { src: 'wave' });
+      if (f.alive && f.st !== 'KO') m.combat.launch(f, -d * (nearIn ? 170 : 90), -150, -d * 2.5, null);
+      m.emit('waveHit', { f, x: f.x, y: f.y - 60 });
+    }
+  }
+  tiltTick(dt) {
+    const m = this.m;
+    if (this.nextTilt == null) this.nextTilt = this.brokeAt + B.tiltFirst;
+    if (!this.tilt && m.clock >= this.nextTilt - B.tiltWarn) {
+      const dir = m.rng.next() < B.tiltOpen ? this.dir : -this.dir;
+      this.tilt = { dir, t: 0, k: 0, hit: false }; this.tilts++;
+      m.emit('tiltWarn', { dir, t: B.tiltWarn });
+    }
+    const T = this.tilt;
+    if (!T) return;
+    T.t += dt;
+    const w = B.tiltWarn, a = w + B.tiltIn, b = a + B.tiltHold, c = b + B.tiltOut;
+    T.k = T.t < w ? 0 : T.t < a ? ease((T.t - w) / B.tiltIn) : T.t < b ? 1 : T.t < c ? 1 - ease((T.t - b) / B.tiltOut) : 0;
+    if (T.t >= w && !T.hit) { T.hit = true; m.emit('tiltHit', { dir: T.dir }); }
+    if (T.t >= c) { this.tilt = null; this.nextTilt = m.clock + B.tiltEvery + m.rng.next() * B.tiltRand; m.emit('tiltEnd', { dir: T.dir }); }
+  }
+  // gone over the open edge (PhysicsSystem): a whip, a blow or a run at that speed tumbles into the water
+  overEdge(e) {
+    const f = e.f, m = this.m;
+    if (!f.alive || f.st === 'KO') return;
+    const by = f.whip && f.whip.by || f.lastHitBy || null;
+    if (f.fsm.is('WHIPPED', 'HITSTUN', 'STAGGER', 'ATTACK', 'MOVE', 'IDLE')) {
+      f.whip = null;
+      m.combat.launch(f, e.dir * Math.max(110, Math.abs(e.v) * .6), -90, e.dir * 2.6, by && by !== f ? by : null);
+    }
+    m.emit('overEdge', { f, dir: e.dir, by });
+  }
+
+  // ---- the computer
+  // where they stand: the open edge's side, how far from it (inside), the near apron for one in the water
+  guardedSide(t) {   // the side whose way in the other one (standing in the ring) covers, if any
+    const ar = this.m.arena;
+    if (!t || t.side !== 'in' || !t.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK', 'TAUNT')) return null;
+    if (t.x - ar.ropeL < 120) return 'L';
+    if (ar.ropeR - t.x < 120) return 'R';
+    return null;
+  }
+  // choices beside the usual ones; true when it has settled on one outright
+  aiChoose(ai, t, add) {
+    const f = ai.f, m = this.m, ar = m.arena;
+    const set = o => { if (!ai.goal || ai.goal.name !== o.name) { ai.goal = Object.assign({ t: 0 }, o); ai.goalT = 0; } ai.note = o.note; return true; };
+    // in the water (or on the crates): back in, by the near apron, or along the crates to the other side if that one is covered
+    if (f.side === 'out' && this.state === 'broken') {
+      const g = ai.goal;
+      if (g && g.name === 'waveBack' && g.t < 14) return true;
+      return set({ name: 'waveBack', data: null, note: '링으로 복귀' });
+    }
+    if (f.side !== 'in') return false;
+    // a wave is coming at the rope: away from it
+    if (this.state === 'warn' && Math.abs(f.x - this.ropeX()) < B.waveHitR + 40) return set({ name: 'waveAvoid', data: { side: this.side }, note: '파도 피하기' });
+    // the deck about to lean (or leaning) toward the open edge: not by it, unless the other one is the one in front of it
+    const T = this.tilt;
+    if (this.open && T && T.dir === this.dir && Math.abs(this.edgeX() - f.x) < 140 && !(t.side === 'in' && Math.abs(this.edgeX() - t.x) < Math.abs(this.edgeX() - f.x))) return set({ name: 'waveAvoid', data: { side: this.side }, note: '기우는 쪽 피하기' });
+    // the other one in the water: wait where they will climb back
+    if (t.side === 'out' && this.state === 'broken' && t.alive && t.st !== 'KO') return set({ name: 'waveGuard', data: t, note: '복귀 막기' });
+    // the other one by the open edge with me further in: in close and hit them over it
+    if (this.open && t.side === 'in' && !t.link && Math.abs(this.edgeX() - t.x) < 130 && Math.abs(this.edgeX() - f.x) > Math.abs(this.edgeX() - t.x) && Math.abs(t.x - f.x) < 220) add('waveShove', 7 * (.6 + ai.D.pick), t);
+    return false;
+  }
+  // every frame, before the usual defence: the one rushing at me at the open edge (a run, a running blow): step aside late
+  aiReact(ai) {
+    const f = ai.f, m = this.m;
+    if (!this.open || f.side !== 'in' || !f.fsm.is('IDLE', 'MOVE', 'GUARD') || f.dodgeCd > 0) return false;
+    const e = this.edgeX(), d = this.dir;
+    if (Math.abs(e - f.x) > 150) return false;   // within a run's slide of the open edge
+    for (const o of m.fighters) {
+      if (!f.isFoe(o) || !o.alive || o.side !== 'in') continue;
+      const s = ai.seen(o), toward = sgn(f.x - s.x) === d, fast = Math.abs(s.vx || 0) > 140 && sgn(s.vx) === d;
+      const rush = s.atk && s.atk.d.run || fast && (s.st === 'MOVE' || s.st === 'ATTACK');
+      if (!rush || !toward) continue;
+      // where they are now, as far as one can tell from the delayed picture, and how soon they arrive
+      const v = Math.max(140, Math.abs(s.vx || 200)), gap = Math.abs(s.x + d * v * ai.D.react - f.x), eta = gap / v;
+      if (eta > .34 || gap < 14) continue;
+      if (m.time < (ai.waveNoDodge || 0)) return false;   // already read this one wrong: no second guess for a moment
+      if (!ai.rng.chance(.35 + ai.D.dodge * 1.3)) { ai.waveNoDodge = m.time + .45; return false; }
+      f.intent.mx = -d; ai.tap('dodge'); ai.note = '피하기 — 물로!';   // roll back toward the middle, through them
+      return true;
+    }
+    return false;
+  }
+  aiExec(ai, g, dt) {
+    const f = ai.f, m = this.m, ar = m.arena, t = g.data;
+    switch (g.name) {
+      case 'waveBack': {
+        if (f.side === 'in') { ai.planT = 0; ai.goal = null; return; }
+        if (!f.fsm.is('IDLE', 'MOVE')) return;
+        const foe = f.nearestFoe(9999), nearL = Math.abs(f.x - (ar.ropeL - ar.apron)) < Math.abs(f.x - (ar.ropeR + ar.apron)), near = nearL ? 'L' : 'R', far = nearL ? 'R' : 'L';
+        // how bad a way in is: covered at the open edge (a blow sends one straight back into the water), covered where
+        // the rope still holds (hit, but one stays in), or free
+        const guard = this.guardedSide(foe), risk = s => s !== guard ? 0 : this.m.arena.open[s] ? 2 : 1;
+        const pick = () => this.laneOn && risk(far) < risk(near) ? far : near;
+        if (!g.way) { g.way = pick(); g.pickT = g.t; }
+        else if (g.t > 10 && g.way !== near && !f.onLane) { g.way = near; g.pickT = g.t; }   // long enough in the water: the near one, whatever waits there
+        else if (risk(g.way) === 2 && g.t - (g.pickT || 0) > 3 && g.t <= 10) { const w = pick(); if (w !== g.way) { g.way = w; g.pickT = g.t; } }
+        const ax = g.way === 'L' ? ar.ropeL - ar.apron : ar.ropeR + ar.apron, d = Math.abs(f.x - ax);
+        if (g.way === near && !f.onLane) {   // straight to the apron and up
+          if (d > 26) { ai.move(ax + (g.way === 'L' ? -1 : 1) * 16, 8); return; }
+          if (ai.wait <= 0) { ai.tap('jump'); ai.wait = .6; }
+          return;
+        }
+        // the crates: onto them away from the apron (a jump by the apron is the way in), along them, and up at the far end
+        if (!f.onLane) {
+          const bx = clamp(f.x, ar.ropeL - ar.apron + 70, ar.ropeR + ar.apron - 70);
+          if (Math.abs(f.x - bx) > 10) { ai.move(bx, 6); return; }
+          if (ai.wait <= 0 && f.ground) { f.intent.mx = sgn(ax - f.x); ai.tap('jump'); ai.wait = .5; }
+          return;
+        }
+        if (d > 26) { ai.move(ax + (g.way === 'L' ? -1 : 1) * 16, 8); return; }
+        if (ai.wait <= 0) { ai.tap('jump'); ai.wait = .6; }
+        return;
+      }
+      case 'waveAvoid': {   // away from the rope (or the low open edge), toward the middle
+        const side = g.data.side, away = side === 'L' ? 1 : -1, spot = this.ropeX(side) + away * (B.waveHitR + 70);
+        // somebody running at me from the way I would walk: stand and let them come (aiReact steps aside at the last moment)
+        const o = f.nearestFoe(320, q => q.side === f.side);
+        if (o && sgn(o.x - f.x) === away && Math.abs(o.vx) > 140 && sgn(o.vx) === -away) return;
+        if (ai.move(clamp(spot, ar.ropeL + 40, ar.ropeR - 40), 12) || g.t > 3) ai.planT = 0;
+        return;
+      }
+      case 'waveGuard': {   // inside the apron they will come up by, facing out; hit them as they come in
+        if (!t || t.side === 'in' && !t.fsm.is('ENTER_RING')) { ai.planT = 0; ai.goal = null; return; }
+        let side = t.x < ar.mid ? 'L' : 'R';
+        if (t.onLane && Math.abs(t.vx) > 20) side = t.vx < 0 ? 'L' : 'R';
+        const out = side === 'L' ? -1 : 1, spot = this.ropeX(side) - out * 38;
+        if (Math.abs(f.x - spot) > 10 && !(t.st === 'ENTER_RING' && Math.abs(t.x - f.x) < 70)) { ai.move(spot, 8); return; }
+        f.face = out;
+        const reach = ATTACKS[f.chain[0]].reach * (f.dims.reach / 35) + 10;
+        if ((t.side === 'in' || t.st === 'APRON') && Math.abs(t.x - f.x) < reach + 14 && ai.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) { f.face = sgn(t.x - f.x) || out; ai.tap('atk'); ai.wait = .22; }
+        if (g.t > 12) ai.planT = 0;
+        return;
+      }
+      case 'waveShove': {   // close in from the middle side and hit them toward the open edge
+        if (!t || t.side !== 'in' || !this.open) { ai.planT = 0; ai.goal = null; return; }
+        const d = this.dir, want = t.x - d * 34;
+        if (Math.abs(f.x - want) > 12 && sgn(t.x - f.x) === d) { ai.move(want, 8); return; }
+        if (sgn(t.x - f.x) !== d) { ai.move(t.x - d * 60, 8); return; }   // get round to the middle side first
+        f.face = d;
+        if (ai.wait <= 0 && f.fsm.is('IDLE', 'MOVE', 'ATTACK')) { ai.tap('atk'); ai.wait = .16 + ai.rng.next() * .2; }
+        if (g.t > 2.4) ai.planT = 0;
+        return;
+      }
+    }
+  }
+  // holding the other one: with the open edge ahead (them between me and it), send them into it with the whip
+  aiHold(ai, L) {
+    const f = ai.f, m = this.m;
+    if (!this.open || f.side !== 'in' || f.face !== this.dir || !L.v) return false;
+    if (Math.abs(this.edgeX() - f.x) > 360) return false;
+    for (const s of GRAB_SLOTS) {
+      const id = f.moves.front[s], mv = MOVES[id];
+      if (!mv || !(mv.tags && mv.tags.includes('whip')) || mv.chooseRope || !m.grapple.check(f, L.v, mv).ok) continue;
+      if (!ai.holdPlan || ai.holdPlan.id !== id) ai.holdPlan = { s, id, w: 1, at: L.t, strikes: 0 };
+      ai.note = '물 쪽으로 휩!';
+      return false;
+    }
+    return false;
+  }
+}
+
+return { WaveMatch };
+})();
 // ---- combat/SpecialRules.js
 __m["combat/SpecialRules.js"] = (function () {
 // Special matches: the ladder match (a folding A-frame ladder and a case hanging over the ring), the steel cage (climb
@@ -8641,10 +8956,12 @@ const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
 const { STATES } = __m["combat/StateMachine.js"];
 const { Unyielding } = __m["combat/Unyielding.js"];
 const { WeaponWar } = __m["combat/WeaponWar.js"];
+const { WaveMatch } = __m["combat/WaveMatch.js"];
 const SPECIAL = {
   ladder: { name: '래더 매치', short: '래더', desc: '링 중앙의 접이식 사다리를 펼쳐 오르고, 꼭대기에서 타이밍을 맞춰 매달린 가방을 떼어 내면 승리.', rules: { ko: false, pin: false, ringOut: 'none', time: 480, ladder: true } },
   cage: { name: '스틸 케이지', short: '케이지', desc: '철창 안의 승부. KO·핀폴, 또는 철창 벽을 올라 꼭대기를 넘으면 승리.', rules: { ko: true, pin: true, ringOut: 'none', leave: false, ringOutThrow: false, time: 480, cage: true } },
   weapons: { name: '무기 소모전', short: '무기전', desc: '링 아래 두 보관칸의 무기를 둘이 함께 쓴다. 장외 카운트 없음. 링 안 3카운트 핀폴만이 승리.', rules: { ko: false, pin: true, ringOut: 'none', time: 480, weapons: true } },
+  wave: { name: '파도 매치', short: '파도', desc: '첫 큰 파도가 한쪽 로프를 끊고, 물이 링 주위로 차오른다. 큰 파도마다 갑판이 한쪽으로 기운다. KO만 승리, 장외 카운트 없음.', rules: { ko: true, pin: false, ringOut: 'none', time: 480, wave: true } },
   cell: { name: '헬 인 어 셀', short: '셀', desc: '링 밖 바닥까지 덮은 거대한 철창. 장외 카운트가 없다. KO나 핀폴만이 끝.', rules: { ko: true, pin: true, ringOut: 'none', time: 480, cell: true } },
 };
 function specialRules(cfg) {
@@ -8676,6 +8993,7 @@ class SpecialRules {
       if (this.barbed) m.on('rope', e => this.barb(e.f, B.barbRopeHp, B.barbRopeStun));   // run or whipped into the wall
     }
     if (this.type === 'weapons') this.war = new WeaponWar(m);
+    if (this.type === 'wave') this.wave = new WaveMatch(m, cfg);
     if (this.type === 'cell') m.on('wall', e => this.wallHit(e.f, 4, 10, 'cellHit'));
     if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron);   // 고동's 불굴 at 1:30 left
     if (this.boss) m.on('kickout', e => { if (this.boss.by.includes('kickout') && e.v.boss) this.bossUp(e.v, 'kickout'); });
@@ -8689,6 +9007,7 @@ class SpecialRules {
     if (this.iron && m.phase === 'fight') this.ironTide(dt);
     if (this.unyield) this.unyield.update(dt);
     if (this.war) this.war.update(dt);
+    if (this.wave) this.wave.update(dt);
     const L = this.ladder;
     if (L) {
       if (this.prize) this.prize.sway += dt;
@@ -10585,8 +10904,14 @@ class ArenaRenderer {
     for (const side of ['L', 'R']) {
       const d = a.ropes[side].d, dir = side === 'L' ? -1 : 1;
       const xb = (side === 'L' ? a.ropeL + 14 : a.ropeR - 14) - camX, xf = (side === 'L' ? a.ropeL - 10 : a.ropeR + 10) - camX;
-      for (let i = 0; i < 3; i++) {
-        const h = [18, 34, 50][i], c = cols[2 - i];
+      if (a.open && a.open[side]) {   // the wave match: the rope torn off, its ends hanging from the posts and swinging
+        for (let i = 0; i < 3; i++) {
+          const h = [18, 34, 50][i], c = cols[2 - i], sw = Math.sin(this.t * 3 + i * 1.3) * 3;
+          if (!front) { const yb = back - h; line(g, shade(c, -.5), xb, yb + 1, xb + dir * 6 + sw, yb + 15, 1); line(g, shade(c, -.2), xb, yb, xb + dir * 6 + sw, yb + 14, 1); }
+          else { const yf = fr - h - 2; line(g, shade(c, -.5), xf, yf + 1, xf - dir * 4 + sw, yf + 19, 2); line(g, c, xf, yf, xf - dir * 4 + sw, yf + 18, 2); rect(g, '#e6e9f2', xf - dir * 4 + sw - 1, yf + 17, 3, 2); }
+        }
+      } else for (let i = 0; i < 3; i++) {
+        const h = [18, 34, 50][i], c = a.warn === side && Math.floor(this.t * 6) % 2 === 0 ? '#ff3b3b' : cols[2 - i];   // the wave match's warning: the rope in danger blinks red
         const yb = back - h, yf = fr - h - 2, mx = (xb + xf) / 2 + dir * d * (1 - i * .12), myy = (yb + yf) / 2 + Math.abs(d) * .15;
         if (!front) { line(g, shade(c, -.5), xb, yb + 1, mx, myy + 1, 1); line(g, c, xb, yb, mx, myy, 1); }
         else { line(g, shade(c, -.5), mx, myy + 1, xf, yf + 1, 2); line(g, c, mx, myy, xf, yf, 2); rect(g, mixHex(c, '#ffffff', .4), (mx + xf) / 2, (myy + yf) / 2 - 1, 2, 1); }
@@ -11129,6 +11454,7 @@ class HUD {
     if (f.st === 'SEATED') P.push([[inp.label('atk')], '연타해서 내려오기']);
     const SP = m.special;
     if (SP && SP.war) this.warPrompts(g, m, f, P, camX, inp);   // the weapon war: stores, tables, rolling somebody back in
+    if (SP && SP.wave) this.wavePrompts(m, f, P, inp);   // the wave match: in the water, on the crates
     if (SP && SP.ladder) {
       const L = SP.ladder, c = f.climb, P0 = SP.prize;
       for (const o of m.fighters) {   // the other one's dial too: you can see when they are about to hit
@@ -11176,7 +11502,7 @@ class HUD {
     if (f.st === 'HANG') P.push([[inp.label('up')], '연타로 올라가기']);
     if (f.st === 'APRON') P.push([[inp.label('up')], '링 안으로'], [[inp.label('down')], '내려가기']);
     if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4 && f.st !== 'HANG') { const d = Math.min(Math.abs(f.x - (ar.ropeL - ar.apron)), Math.abs(f.x - (ar.ropeR + ar.apron))); if (d < 46) P.push([[inp.label('up')], '링으로 올라가기']); }
-    if (ar.hasRing && f.side === 'in' && f.fsm.is('IDLE', 'MOVE') && ar.nearRope(f.x).dist < 34) P.push([[inp.label('up')], m.rules.cage ? '철창 오르기' : '코너 오르기']);
+    if (ar.hasRing && f.side === 'in' && f.fsm.is('IDLE', 'MOVE') && ar.nearRope(f.x).dist < 34 && !ar.open[ar.nearRope(f.x).side]) P.push([[inp.label('up')], m.rules.cage ? '철창 오르기' : '코너 오르기']);
     if (m.mode === 'tag' && f.legal && f.partner && f.partner.st === 'TAGWAIT' && Math.abs(f.x - (f.team === 0 ? ar.ropeL : ar.ropeR)) < B.tagRange) P.push([[inp.label('down')], '교대']);
     if (!f.strongDown && f.fsm.is('HITSTUN', 'DOWN', 'STAGGER') && f.burstCd <= 0 && f.fin >= B.burstCost) P.push([[inp.label('down') + '+' + inp.label('dodge')], '긴급 탈출']);
     // laid out by their real widths, centred, so long labels never run into each other
@@ -11237,6 +11563,14 @@ class HUD {
   // the round timing dial for the case, beside the climber and never off the screen: K while the needle is on the green
   // arc (red while you fumble); the pips under it count the hits the case has taken
   // the weapon war's prompts: at a store the list (W/S to choose, E to take), a table or a ladder in the hands, somebody lying outside by the apron
+  // the wave match: in the water (up onto the crates in front of the ring; by an apron the way in is the usual one), on them
+  wavePrompts(m, f, P, inp) {
+    const W = m.special.wave, ar = m.arena;
+    if (f.side !== 'out' || W.state !== 'broken' || !f.fsm.is('IDLE', 'MOVE')) return;
+    const byApron = Math.min(Math.abs(f.x - (ar.ropeL - ar.apron)), Math.abs(f.x - (ar.ropeR + ar.apron))) < 46;
+    if (!byApron && !f.onLane && W.laneOn && W.within(f.x)) P.push([[inp.label('up')], '나무 상자 위로']);
+    if (f.wet) P.push([[], '물속: 체력 -4%/초']); else if (f.onLane) P.push([[], '상자 위: 젖지 않는다 · 반대편 가장자리에서 ' + inp.label('up') + ': 링으로']);
+  }
   warPrompts(g, m, f, P, camX, inp) {
     const W = m.special.war, K = f.prop ? propKind(f.prop) : null;
     const S = !f.prop && f.fsm.is('IDLE', 'MOVE', 'GUARD') ? W.storeAt(f) : null;
@@ -11429,6 +11763,98 @@ function drawProps(g, m, camX) {
 
 return { drawChairAt, drawProps };
 })();
+// ---- render/WaveRenderer.js
+__m["render/WaveRenderer.js"] = (function () {
+// The wave match drawn (WaveMatch is the rules): the warning lights on the side in danger, the wave that comes over it
+// and tears the rope off, the water round the ring (its dark body behind the wrestlers, its surface over their legs in
+// front), the cargo crates afloat in front of the ring, the foam where somebody stands in it. The broken rope ends hang
+// from the posts (ArenaRenderer). MatchScene leans the whole picture with the deck.
+const { rect, line, glow, poly } = __m["render/painter.js"];
+const { drawText } = __m["render/pixelfont.js"];
+const { BALANCE: B } = __m["data/balance.js"];
+const W640 = 640, H360 = 360;
+// the warning on the side in danger: red lamps on its two posts, a red sweep over the floor out there
+function warning(g, W, ar, camX) {
+  const d = W.dir, k = W.warnT / B.waveWarn, on = Math.floor(W.t * 6) % 2 === 0;
+  // the floor out there washed red, stronger as the wave comes
+  const x0 = d < 0 ? 0 : Math.max(0, ar.ropeR + ar.apron - camX), x1 = d < 0 ? Math.min(W640, ar.ropeL - ar.apron - camX) : W640;
+  if (x1 > x0) { g.globalAlpha = (on ? .16 : .08) + k * .12; rect(g, '#ff3b3b', x0, ar.floorY - 40, x1 - x0, H360 - ar.floorY + 40); g.globalAlpha = 1; }
+  // the swell rising out at sea for the last stretch
+  const r = Math.max(0, (W.warnT - (B.waveWarn - 1.2)) / 1.2);
+  if (r > 0) wave(g, W, ar, camX, r * .85, 0);
+}
+// the wave: a wall of water rising beyond the rope, curling over it (k 0..1 coming in, crash 0..1 falling)
+function wave(g, W, ar, camX, k, crash) {
+  const d = W.dir, rx = (d < 0 ? ar.ropeL : ar.ropeR) - camX, far = rx + d * (260 - 200 * k), h = (40 + 110 * k) * (1 - crash * .9);
+  const base = ar.floorY + 4, lip = rx + d * (30 - 50 * Math.min(1, k * 1.2));
+  if (h < 4) return;
+  const body = [[far + d * 60, base], [far, base - h * .55], [lip + d * 26, base - h], [lip, base - h * .82], [lip - d * 10, base - h * .55 + crash * 40], [rx - d * 6, base]];
+  g.globalAlpha = .88; poly(g, '#1c5a8a', body); g.globalAlpha = .7; poly(g, '#2f86c4', body.map(([x, y]) => [x + d * 6, y + 8])); g.globalAlpha = 1;
+  // the foam along the crest
+  for (let i = 0; i < 14; i++) { const u = i / 13, x = far + (lip - far) * u, y = base - h * (.55 + .45 * Math.sin(u * Math.PI * .5)) - 2; rect(g, i % 3 ? '#e6f6ff' : '#ffffff', x - 2, y + Math.sin(W.t * 20 + i) * 2, 5, 3); }
+  if (crash > 0) for (let i = 0; i < 10; i++) { const x = rx + d * (6 - i * 9), y = base - h * .4 - ((W.t * 160 + i * 23) % 50); rect(g, '#e6f6ff', x, y, 3, 3); }
+}
+function crate(g, x, y, w, tint) {
+  const c = ['#8a5a2e', '#7a4f2a', '#946436'][tint], dark = '#4a2e16', lite = '#b07a44';
+  rect(g, '#06070e', x - w / 2 - 1, y - 1, w + 2, 22); rect(g, c, x - w / 2, y, w, 20);
+  rect(g, lite, x - w / 2, y, w, 2); rect(g, dark, x - w / 2, y + 9, w, 2);
+  for (const sx of [x - w / 2 + 2, x + w / 2 - 4]) rect(g, dark, sx, y + 2, 2, 18);
+  line(g, dark, x - w / 2 + 3, y + 3, x + w / 2 - 4, y + 18, 1);
+}
+function drawWaveBack(g, W, m, camX) {
+  const ar = m.arena;
+  if (W.state === 'warn') warning(g, W, ar, camX);
+  if (W.water > 0) {   // the dark body of the water round the ring, behind everyone
+    const y = Math.round(W.surface());
+    g.globalAlpha = .55 + .25 * W.water; rect(g, '#0a2a4a', 0, y, W640, H360 - y); g.globalAlpha = 1;
+    for (let x = -((W.t * 18) % 24); x < W640; x += 24) rect(g, '#2f6f9f', x, y + 3 + Math.round(Math.sin((x + camX) * .05 + W.t * 2) * 1.5), 10, 1);
+  }
+  if (W.laneOn) for (const c of W.crates) { const x = Math.round(c.x - camX); if (x < -30 || x > W640 + 30) continue; crate(g, x, Math.round(W.top(c.x)), Math.round(c.w), c.tint); }
+}
+// the lamps on the two posts of the side in danger (over the front post, which is drawn over the wrestlers)
+function lamps(g, W, ar, camX) {
+  const d = W.dir, k = W.warnT / B.waveWarn, on = Math.floor(W.t * 6) % 2 === 0;
+  const xf = (d < 0 ? ar.ropeL - 10 : ar.ropeR + 10) - camX, xb = (d < 0 ? ar.ropeL + 14 : ar.ropeR - 14) - camX, fr = ar.matY + 16, back = ar.matY - 22;
+  for (const [x, y] of [[xf, fr - 70], [xb, back - 68]]) {
+    rect(g, '#06070e', x - 5, y - 7, 11, 9); rect(g, on ? '#ff3b3b' : '#8a1a1a', x - 4, y - 6, 9, 7); rect(g, on ? '#ffd0d0' : '#c23a3a', x - 2, y - 5, 3, 2);
+    if (on) { glow(g, x, y - 3, 26 + k * 14, '#ff3b3b', .6); const a = W.t * 7; line(g, 'rgba(255,90,90,.5)', x, y - 3, x + Math.cos(a) * 30, y - 3 + Math.sin(a) * 12, 1); }
+  }
+}
+function drawWaveFront(g, W, m, camX) {
+  const ar = m.arena;
+  if (W.state === 'warn') lamps(g, W, ar, camX);
+  if (W.state === 'broken' && W.breakT != null && W.t - W.breakT < 1.1) wave(g, W, ar, camX, 1, (W.t - W.breakT) / 1.1);
+  if (W.water <= 0) return;
+  // the surface over the legs of those standing in it, and the foam round them
+  const y = Math.round(W.surface());
+  g.globalAlpha = .42 * W.water; rect(g, '#2f86c4', 0, y, W640, H360 - y); g.globalAlpha = .8 * W.water;
+  for (let x = -((W.t * 30) % 16); x < W640; x += 16) rect(g, '#bfe6ff', x, y + Math.round(Math.sin((x + camX) * .08 + W.t * 3)), 7, 1);
+  g.globalAlpha = 1;
+  for (const f of m.fighters) {
+    if (!f.wet) continue;
+    const x = Math.round(f.x - camX), s = Math.sin(W.t * 9 + f.idx);
+    rect(g, '#e6f6ff', x - 12 - s, y - 1, 7, 2); rect(g, '#e6f6ff', x + 5 + s, y - 1, 7, 2); rect(g, '#ffffff', x - 2, y - 2, 4, 1);
+  }
+}
+// the lean coming: a big arrow over the ring (screen space, the HUD layer)
+function drawWaveHud(g, W, m) {
+  const T = W.tilt;
+  if (W.state === 'warn') {
+    const left = B.waveWarn - W.warnT, on = Math.floor(W.t * 4) % 2 === 0;
+    drawText(g, `파도 경보 · ${W.side === 'L' ? '왼쪽' : '오른쪽'} 로프 위험 ${left.toFixed(1)}`, 320, 50, { size: 11, align: 'c', color: on ? '#ff8a8a' : '#ffd0d0', outline: '#05060f' });
+  }
+  if (!T) return;
+  const cx = 320, cy = 66, d = T.dir, warn = T.t < B.tiltWarn, on = Math.floor(W.t * 5) % 2 === 0;
+  if (warn) drawText(g, `큰 파도! 갑판이 ${d < 0 ? '왼쪽' : '오른쪽'}으로 기운다 ${(B.tiltWarn - T.t).toFixed(1)}`, cx, 50, { size: 11, align: 'c', color: on ? '#9fd6ff' : '#e6f6ff', outline: '#05060f' });
+  const len = warn ? 26 : 26 + 16 * T.k, col = warn ? (on ? '#9fd6ff' : '#4a8ab8') : '#49d6ff';
+  rect(g, '#05060f', cx - len - 2, cy - 3, len * 2 + 4, 7); rect(g, col, cx - len, cy - 1, len * 2, 3);
+  const tip = cx + d * (len + 6);
+  poly(g, '#05060f', [[tip + d * 3, cy], [tip - d * 9, cy - 8], [tip - d * 9, cy + 8]]); poly(g, col, [[tip, cy], [tip - d * 7, cy - 6], [tip - d * 7, cy + 6]]);
+  if (!warn) drawText(g, '기울어짐', cx, cy + 7, { size: 11, align: 'c', color: '#9fd6ff', outline: '#05060f' });
+}
+
+return { drawWaveBack, drawWaveFront, drawWaveHud };
+})();
 // ---- render/SpecialRenderer.js
 __m["render/SpecialRenderer.js"] = (function () {
 // Special-match structures: the steel cage round the ring, the cell round the whole floor, the ladder and the case
@@ -11438,6 +11864,7 @@ const { drawText } = __m["render/pixelfont.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { J } = __m["anim/skeleton.js"];
 const { pillarX, pillarAt } = __m["combat/Unyielding.js"];
+const { drawWaveBack, drawWaveFront } = __m["render/WaveRenderer.js"];
 const mk = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 const cache = new WeakMap();
 // chain link: two diagonal dot lattices
@@ -11518,6 +11945,7 @@ function drawTable(g, T, camX) {
 // behind the wrestlers
 function drawSpecialBack(g, m, camX) {
   const S = m.special, ar = m.arena;
+  if (S && S.wave) drawWaveBack(g, S.wave, m, camX);   // the wave match: the water, the crates, the warning
   if (S && S.war) { for (const st of S.war.stores) drawStore(g, S.war, st, ar, camX); for (const T of S.war.tables) drawTable(g, T, camX); }
   if (!S || !S.type) return;
   if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).bk, -Math.round(camX), 0);
@@ -11541,6 +11969,7 @@ function drawFire(g, U, ar, camX) {
 function drawSpecialFront(g, m, camX) {
   const S = m.special, ar = m.arena;
   if (S && S.unyield) drawFire(g, S.unyield, ar, camX);
+  if (S && S.wave) drawWaveFront(g, S.wave, m, camX);
   if (!S || !S.type) return;
   if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).fr, -Math.round(camX), 0);
   // how far up the climbers are
@@ -14190,7 +14619,7 @@ const SHIP_MATCH = {
   heungnin: { floor: 4, opp: 'heungnin', title: '갑판장 흑린 — 가시 철창 매치', special: 'cage', barbed: 1, reward: 140000, fame: 12, lv: ['hard', 'expert'], props: 1, watcher: 'mask', rule: '가시 철창 · 철창에 부딪히거나 내던져지면 추가 피해 · 오르는 동안 가시에 긁힌다 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
   jeokgap: { floor: 4, opp: 'jeokgap', title: '갑판장 적갑 — 정식 경기', mode: 'single', reward: 140000, fame: 12, lv: ['hard', 'expert'], watcher: 'mask', rule: '정식 1대1 · KO 승리 · 링 밖 10카운트 있음 · 소품 없음' },
   cheongchang: { floor: 5, opp: 'cheongchang', title: '상급 갑판장 청창 — 무기 소모전', mode: 'pin', special: 'weapons', reward: 170000, fame: 14, lv: ['expert', 'expert'], aiBoost: .12, watcher: 'mask', rule: '링 아래 두 보관칸의 무기를 둘이 함께 쓴다 (왼쪽: 의자 2·테이블 1 / 오른쪽: 쓰레기통·사다리·테이블) · 테이블 위로 메치면 피해 3배 · 장외 카운트 없음 · 링 안 3카운트 핀폴만 승리' },
-  whiteivory: { floor: 6, opp: 'whiteivory', title: '제6갑판장 쇄파', mode: 'single', rules: { ringOut: 'none' }, reward: 190000, fame: 15, lv: ['expert', 'expert'], watcher: 'mask', rule: 'KO 승리 · 링 밖 카운트 없음' },
+  whiteivory: { floor: 6, opp: 'whiteivory', title: '제6갑판장 쇄파 — 파도 매치', mode: 'single', special: 'wave', reward: 190000, fame: 15, lv: ['expert', 'expert'], watcher: 'mask', rule: '경보가 울린 쪽 로프를 첫 큰 파도가 끊는다 (그쪽 가장자리는 끝까지 낭떠러지) · 링 밖은 물에 잠긴다 (물속 체력 -4%/초 · 링 앞 나무 상자 위는 젖지 않는다) · 큰 파도마다 갑판이 한쪽으로 기운다 · KO만 승리 · 장외 카운트 없음' },
   heugik: { floor: 6, opp: 'heugik', title: '최강 갑판장 흑익 — 3판 2선승', mode: 'single', falls: 2, reward: 220000, fame: 18, lv: ['expert', 'expert'], watcher: 'mask', rule: '먼저 두 번 이기는 쪽이 승리 (KO·핀폴)' },
   baegan: { floor: 7, opp: 'baegan', title: '제1항해사 백안', reward: 300000, fame: 25, lv: ['expert', 'expert'], watcher: 'mask', steps: [
     { special: 'ladder', prize: 'key', title: '백안 1경기 — 래더 매치', rule: '사다리를 펼쳐 올라 케이지 열쇠를 먼저 떼어 내면 승리' },
@@ -15275,6 +15704,7 @@ const { drawProps, drawChairAt } = __m["render/PropRenderer.js"];
 const { propKind } = __m["combat/Props.js"];
 const { WEAPON_NAMES } = __m["combat/WeaponWar.js"];
 const { caseAt, drawSpecialBack, drawSpecialFront } = __m["render/SpecialRenderer.js"];
+const { drawWaveHud } = __m["render/WaveRenderer.js"];
 const { SPECIAL } = __m["combat/SpecialRules.js"];
 const { Lockstep } = __m["net/Lockstep.js"];
 const { newIntent } = __m["combat/CharacterController.js"];
@@ -15454,6 +15884,15 @@ class MatchScene {
     m.on('barbHit', e => { A.sfx('clang', { p: .8 }); A.sfx('slash', { p: .6 }); S.shake(.32); fx.spark(e.x, e.y, 1.4, '#ff5b5b'); fx.spark(e.x, e.y, .8, '#e6e9f2'); fx.word('가시!', e.x, e.y - 18, '#ff8a8a', 1.6); cheer(.6); });   // 흑린's barbed cage
     m.on('barbScratch', e => { if (Math.random() < .5) fx.spark(e.f.x, e.f.y - 60, .5, '#ff5b5b'); });
     m.on('cageHit', e => { A.sfx('clang'); S.shake(.3); fx.spark(e.f.x, e.f.y - 50, 1.2, '#c9d4ff'); });
+    // the wave match
+    m.on('waveWarn', e => { A.sfx('warn'); A.sfx('horn', { p: .6 }); S.flash(1, .3, .3, .2); hud.push('파도 경보!', { col: '#ff5b5b', scale: 2, y: 96, life: 2.4, sub: `${e.side === 'L' ? '왼쪽' : '오른쪽'} 로프가 위험하다 — 그쪽에서 떨어져라` }); });
+    m.on('waveAlarm', () => A.sfx('warn', { p: .55 }));
+    m.on('waveBreak', e => { A.sfx('wave', { p: 1.5 }); A.sfx('splash'); A.sfx('crowdBoom'); S.shake(1.1); S.flash(.7, .85, 1, .4); for (let i = 0; i < 6; i++) fx.splash(e.x + (e.side === 'L' ? -1 : 1) * (i * 14 - 20), e.y - 10 - i * 6); fx.word('로프가 끊어졌다!', e.x - (e.side === 'L' ? -1 : 1) * 60, e.y - 120, '#9fd6ff', 3); cheer(1.5); if (this.human) setTimeout(() => hud.toast('끊어진 쪽은 낭떠러지: 달리거나 밀리면 물로 떨어진다 · 물속 체력 -4%/초 · 링 앞 상자 위는 젖지 않는다', '#9fd6ff'), 900); });
+    m.on('waveHit', e => { fx.word('쏴아!', e.x, e.y - 20, '#bfe6ff', 2); fx.splash(e.x, e.y + 30); });
+    m.on('waterIn', e => { fx.splash(e.x, e.y); A.sfx('splash', { p: .7 }); if (isH(e.f) && !this.waterTip) { this.waterTip = 1; hud.toast('물에 빠졌다! 체력 -4%/초 · 링 가장자리에서 W: 링으로 · 링 앞에서 W: 나무 상자 위로 (젖지 않는다)', '#9fd6ff'); } });
+    m.on('overEdge', e => { fx.word('풍덩!', e.f.x, e.f.y - 90, '#9fd6ff', 2.4); A.sfx('crowdBoom'); cheer(1.2); });
+    m.on('tiltWarn', e => { A.sfx('horn'); hud.push('큰 파도!', { col: '#9fd6ff', scale: 2, y: 96, life: 2, sub: `갑판이 ${e.dir < 0 ? '왼쪽' : '오른쪽'}으로 기운다 — 그쪽으로는 빨라지고 멈추기 어렵다` }); });
+    m.on('tiltHit', () => { A.sfx('wave'); S.shake(.7); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });
     m.on('upgrade', e => { A.sfx('charge'); fx.word(e.o.name, e.a.x, e.a.y - 118, e.o.cost ? '#ff8a2b' : '#ffd65a', 3); cheer(e.o.cost ? 1.2 : .7); if (e.o.cost) this.ar.setScreen(e.o.name.replace('!', ''), e.a.name, '#ff8a2b', true); });
     m.on('followUp', e => { A.sfx('grip'); fx.word('연계! ' + (e.name || ''), e.a.x, e.a.y - 112, '#ffd65a', 2); cheer(.5); });
@@ -15766,6 +16205,9 @@ class MatchScene {
   // ---- drawing ----
   draw(w, u) {
     const m = this.m, cam = Math.round(this.camX);
+    // the wave match: the deck leans, and the picture with it (the same slope the bodies feel)
+    const WV = m.special && m.special.wave, lean = WV ? WV.slope * B.tiltDeg * Math.PI / 180 : 0;
+    if (lean) { rect(w, '#05060f', 0, 0, VIEW_W, VIEW_H); w.save(); const px = m.arena.mid - cam, py = m.arena.matY; w.translate(px, py); w.rotate(lean); w.scale(1.1, 1.1); w.translate(-px, -py); }
     this.ar.drawBack(w, cam);
     drawSpecialBack(w, m, cam);
     this.drawCameos(w, cam);
@@ -15779,12 +16221,14 @@ class MatchScene {
     const h = this.human;
     this.ar.drawLights(w, cam, h ? h.x : null);
     if (this.ent && this.ent.E.light) this.drawEntranceLight(w, cam);
+    if (lean) w.restore();
     if (this.fx.ink > 0) { w.globalAlpha = Math.min(.55, this.fx.ink * .4); rect(w, '#14081e', 0, 0, VIEW_W, VIEW_H); w.globalAlpha = 1; }
     if (this.dark > .02) { w.globalAlpha = this.dark; rect(w, '#020208', 0, 0, VIEW_W, VIEW_H); w.globalAlpha = 1; const L = m.links.find(l => l.fin); if (L) for (const f of [L.a, L.v]) if (f) { rect(w, '#ffffff', Math.round(f.joints.x(J.head) - cam) + f.face * 3, Math.round(f.joints.y(J.head)) - 1, 2, 1); } }
     this.fx.drawLines(w, VIEW_W, VIEW_H);
     if (this.debug) this.drawDebug(w, cam);
     u.clearRect(0, 0, VIEW_W, VIEW_H);
     this.hud.draw(u, m, cam, { hide: m.phase === 'intro' && false });
+    if (WV && m.phase === 'fight') drawWaveHud(u, WV, m);
     this.drawBubbles(u, cam);
     if (this.tut && !this.paused) this.tut.draw(u);
     if (this.lesson && !this.paused) this.drawLesson(u);

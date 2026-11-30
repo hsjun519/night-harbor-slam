@@ -5,6 +5,7 @@ import { drawText } from './pixelfont.js';
 import { BALANCE as B } from '../data/balance.js';
 import { J } from '../anim/skeleton.js';
 import { pillarX, pillarAt } from '../combat/Unyielding.js';
+import { drawWaveBack, drawWaveFront } from './WaveRenderer.js';
 
 const mk = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 const cache = new WeakMap();
@@ -86,6 +87,7 @@ function drawTable(g, T, camX) {
 // behind the wrestlers
 export function drawSpecialBack(g, m, camX) {
   const S = m.special, ar = m.arena;
+  if (S && S.wave) drawWaveBack(g, S.wave, m, camX);   // the wave match: the water, the crates, the warning
   if (S && S.war) { for (const st of S.war.stores) drawStore(g, S.war, st, ar, camX); for (const T of S.war.tables) drawTable(g, T, camX); }
   if (!S || !S.type) return;
   if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).bk, -Math.round(camX), 0);
@@ -109,6 +111,7 @@ function drawFire(g, U, ar, camX) {
 export function drawSpecialFront(g, m, camX) {
   const S = m.special, ar = m.arena;
   if (S && S.unyield) drawFire(g, S.unyield, ar, camX);
+  if (S && S.wave) drawWaveFront(g, S.wave, m, camX);
   if (!S || !S.type) return;
   if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).fr, -Math.round(camX), 0);
   // how far up the climbers are
