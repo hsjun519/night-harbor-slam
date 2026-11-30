@@ -2931,10 +2931,10 @@ const CHARACTERS = {
   },
   mukhae: {
     name: '묵해', nick: '대왕오징어 · 제2항해사', style: 'tech', look: LOOKS.mukhae, stance: 'dance', color: '#ff4a5a', thug: 1, ow: 1, rank: '제2항해사',
-    stats: { hp: 140, stun: 134, atk: 1.16, grp: 1.24, spd: 1.06, jump: 1.04, rec: 1.16, down: 1.12, fin: 1.16, weight: 100, lift: 1.9, kbr: 1.15 },
+    stats: { hp: 156, stun: 148, atk: 1.24, grp: 1.3, spd: 1.08, jump: 1.04, rec: 1.18, down: 1.16, fin: 1.2, weight: 104, lift: 2.1, kbr: 1.3 },   // 2026-11-30: stronger than 백안 below him (was hp 140, atk 1.16, grp 1.24)
     chain: ['slap', 'backhand', 'spinback'], run: 'slideKick', air: 'crossbody', dive: 'diveMoon', ground: 'elbowdrop',
     moves: { front: front('giantSwing', 'irishWhip', 'headDrop', 'ddt', 'slapFest'), rear: front('anchorHold', 'ringOut', 'dragonSuplex', 'atomic', 'bulldog'), catch: 'backBody', counter: 'armDrag' },
-    finisher: 'kraken', taunt: 'tauntDance', win: 'win', ai: { aggr: .6, air: .45, grab: .6, def: .55, rope: .5, taunt: .6, dirty: .4 }, voice: .9,
+    finisher: 'kraken', taunt: 'tauntDance', win: 'win', ai: { aggr: .7, air: .45, grab: .66, def: .68, rope: .5, taunt: .3, dirty: .4 }, voice: .9,
     lines: { intro: '이기기만 하는 경기는 지루하지. 오늘은 재밌게 해 줄까?', win: '박수는 나중에. 막은 아직 안 내렸어.', lose: '하하… 이거야. 이런 경기를 기다렸어.' },
   },
   simyeon: {
@@ -3017,10 +3017,10 @@ __m["data/balance.js"] = (function () {
 const BALANCE = {
   // movement
   gravity: 980, walk: 104, run: 196, runAfter: .85, doubleTap: .24, accel: 1250, decel: 1500, airAccel: 520, jump: 322, maxFall: 620,
-  ropeBoost: 1.55, ropeBoostTime: .75, ropeLean: .22,
+  ropeBoost: 1.1, ropeBoostTime: .75, ropeLean: .22,   // off the ropes: running speed x1.1 (2026-11-30, was 1.55)
   moveRunHit: 1.08, moveDashHit: 1.15, moveRopeHit: 1.28,
   diveHp: .8, diveOutHp: 1.5, diveDownHp: 1.25, diveHpCap: 1.8,
-  finWait: 9,
+  finWait: 9, finWaitReach: 14, finWaitDodge: 1.6,   // a readied finisher: how long it waits, how far past its reach it still catches the foe getting up, the computer's roll away (x its dodge)
   // tap a direction twice and keep holding: dash (faster than running). K while dashing into a standing foe: the dash move
   dash: 272, dashSigCost: 15, dashSigCd: 6,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after
@@ -3070,8 +3070,12 @@ const BALANCE = {
   // the computer at the dial: on each pass of the needle over the arc it hits with caseAiHit + pick * caseAiPick (less as the
   // arc narrows), presses a beat late with err * caseAiErr, or lets it go by
   caseAiHit: .18, caseAiPick: .42, caseAiErr: .4,
-  // cage: height, climb time, time to get over the top
-  cageH: 150, cageClimb: 4.0, cageOver: 2.0,
+  // the iron man's boss (고동): every ironRiseEvery s of the clock the tide rises once (up to ironRiseMax): health back, harder
+  // blows, a sharper head; and when nobody has touched him for ironRegenAfter s he gets his breath back slowly (2026-11-30)
+  ironRiseEvery: 60, ironRiseMax: 4, ironRiseHeal: .12, ironRiseK: 1.05, ironRegen: .0035, ironRegenAfter: 4,
+  // cage: height, climb time, time to get over the top, time to climb down the outside (the escape counts on the floor),
+  // how long a hand grabbed from inside holds them, how long a blow from inside stops them (2026-11-30: was 4 s up, 2 s over, no way down)
+  cageH: 150, cageClimb: 5.0, cageOver: 2.6, cageDown: 3.2, cagePullBackP: .8, cageOutRock: .55, cageGrabFrom: .7, cageGrabDown: .45,
   // fights up there: reach in height, rocked time after a blow, highest a pull from the floor reaches, down time after a fall, get-up boost while the other one escapes, dive damage per 100 px
   climbReach: .45, climbRock: .7, climbPullMax: .55, climbFallDown: 3.4, climbRally: 2.6, climbDiveBoost: .9, climbKickStagger: .55, climbPullSlip: .22,
   // how much the computer prefers stopping a climber (pull, fold) to climbing after them: 0 never, 1 always
@@ -3106,6 +3110,9 @@ const BALANCE = {
   // rumble
   rumbleInterval: 21, rumbleStart: 2, rumbleMaxInRing: 5,
   // injuries (career only). Points out of 100 for losing a full health bar, plus extras.
+  // the more seasoned and the sturdier, the less a match hurts: injury x 1 / (1 + injuryLvK per level above 1 + injuryHpK per
+  // 100 health above 100) (2026-11-30)
+  injuryLvK: .02, injuryHpK: .35,
   injuryPerBar: 10.5, injuryKO: 3, injuryFinisher: 1.6, injuryRingOut: .8, injuryWarn: 55, injuryDanger: 80,
 };
 
@@ -4351,7 +4358,7 @@ class PropSystem {
       v.stun -= v.maxStun * .35; v.regenDelay = B.stunRegenDelay;
       p.vx = -p.vx * .25; p.vy = -170; p.spin = -p.spin; p.by = null; p.aim = null; p.dent = Math.min(3, p.dent + 1);
       m.hitstop(.1); m.emit('chairHit', { a: null, v, p, guarded: true, thrown: true, x: p.x, y: p.y });
-      if (v.stun <= 0) { m.stun.breakStun(v, null, -v.face * 100 / v.stats.kbr, -100, -v.face); m.emit('guardBreak', { a: v, v }); }
+      if (v.stun <= 0) { v.stun = v.maxStun * .25; m.combat.stagger(v, B.guardBreakStagger, null); m.emit('guardBreak', { a: v, v }); }
       return true;
     }
     if (!(v.fsm.is('IDLE', 'MOVE', 'ATTACK', 'TAUNT', 'JUMP', 'FALL', 'AIR_ATTACK', 'STAGGER', 'HITSTUN', 'ROPE', 'WHIPPED', 'GET_UP', 'PERCH', 'CLIMB', 'APRON') || v.st === 'GUARD')) return false;
@@ -5808,7 +5815,7 @@ class CombatSystem {
       v.vx = dir * d.kb * B.guardPush * .6 / v.stats.kbr; a.vx -= dir * 26;
       m.hitstop(d.stop * .6);
       m.emit('block', { a, v, d, x: hx, y: hy });
-      if (v.stun <= 0) { m.stun.breakStun(v, a, dir * 120 / v.stats.kbr, -110, dir); m.emit('guardBreak', { a, v }); }
+      if (v.stun <= 0) { v.stun = v.maxStun * .3; this.stagger(v, B.guardBreakStagger, a); m.emit('guardBreak', { a, v }); }   // a broken guard staggers (2026-11-30: not a strong down)
       else m.anim.kick(v, 'guardHit', .2);
       return 'block';
     }
@@ -5866,7 +5873,7 @@ class CombatSystem {
     if (v.st === 'GUARD' && facing) {
       v.stun -= v.maxStun * .5; v.regenDelay = B.stunRegenDelay; this.damage(v, 2, 0, a, { chip: true });
       m.hitstop(.12); m.emit('chairHit', { a, v, p: P, guarded: true, x: hx, y: hy });
-      if (v.stun <= 0) { m.stun.breakStun(v, a, dir * 120 / v.stats.kbr, -110, dir); m.emit('guardBreak', { a, v }); } else { v.vx = dir * 160; m.anim.kick(v, 'guardHit', .25); }
+      if (v.stun <= 0) { v.stun = v.maxStun * .25; this.stagger(v, B.guardBreakStagger, a); m.emit('guardBreak', { a, v }); } else { v.vx = dir * 160; m.anim.kick(v, 'guardHit', .25); }
       if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else { m.props.release(P, -dir * 90, -180); P.x = hx; P.y = hy - 10; } }
       return 'block';
     }
@@ -6662,7 +6669,11 @@ class WrestlingMoveSystem {
     L.released = true; L.committed = true;
     if (!v) return;
     v.link = null; L.v = null; L.relV = v;
-    const remaining = Math.max(0, L.remainingDown - (L.fin ? 0 : m.time - L.started));
+    // what is left of a strong down carries on after the move, unless the move stands them up and sends them off (the whip to the
+    // ropes, onto the turnbuckle, a stagger): 2026-11-30, a whip from a strong down used to fling them like a doll
+    const standsUp = !!(move.whip || move.toSeat || move.stagger);
+    const remaining = standsUp ? 0 : Math.max(0, L.remainingDown - (L.fin ? 0 : m.time - L.started));
+    if (standsUp) v.strongDown = false;
     if (!remaining && move.toSeat && v.hp > 0) { m.combo.seat(v, a); m.emit('release', { a, v, move, L }); return; }
     // a victim spun half way round (yaw) faces the other way when let go
     const yawFlip = move.yaw && Math.cos(yawAt(move, L.t) * Math.PI / 180) < 0 ? -1 : 1;
@@ -6789,15 +6800,20 @@ class FinisherSystem {
         f.finPhase = null; f.set('IDLE', { force: true }); return;
       }
       f.face = sgn(v.x - f.x) || f.face;
-      if (!v.fsm.is('DOWN', 'GET_UP', 'PINNED') && this.catchable(v, F.type === 'strike')) {
-        P.stage = 'charge'; P.t = 0; P.armor = !!F.armor;
+      const swing = v.protect > 0 && v.alive && !v.link && v.fsm.is('ATTACK', 'GRAB');   // still protected from getting up, but swinging or reaching: the readied finisher reads it
+      if (!v.fsm.is('DOWN', 'GET_UP', 'PINNED') && (swing || this.catchable(v, F.type === 'strike'))) {
+        // readied: the moment they can be caught, a foe still in reach is caught at once (2026-11-30: it used to charge first and was
+        // hit out of it); one who stepped away is run down with a short charge
+        const reach = F.type === 'dive' ? F.reach : Math.max(F.reach, B.grabRange) + B.finWaitReach;
+        if (Math.abs(v.x - f.x) <= reach && Math.abs(v.y - f.y) < 40) { m.emit('finisherStart', { f, F, direct: true }); this.connect(f, v, F, true); return; }
+        P.stage = 'charge'; P.t = 0; P.armor = !!F.armor; P.quick = true;
         m.emit('finisherStart', { f, F, direct: false });
       }
       return;
     }
     if (P.stage === 'charge') {
       f.vx = 0;
-      const T = P.direct ? .34 : F.type === 'quake' ? .55 : F.type === 'stance' ? .2 : .42;
+      const T = P.direct ? .34 : P.quick ? .16 : F.type === 'quake' ? .55 : F.type === 'stance' ? .2 : .42;
       if (P.t < T * .8) { const n = P.locked ? P.target : f.nearestFoe(400); if (n) f.face = sgn(n.x - f.x) || f.face; }
       if (P.t >= T) {
         if (P.direct) { const v = P.target; if (v && v.alive && v.inv <= 0 && !v.link && m.grapple.canReach(f, v) && (v.grabbable || this.catchable(v))) { this.connect(f, v, F, false); return; } this.miss(f, 'gone'); return; }
@@ -7164,6 +7180,9 @@ class AIController {
     if (f.st === 'GRABBED') { this.grabbed(dt); return; }
     if (f.st === 'PINNED' || f.st === 'KO' || f.st === 'OUT' || f.st === 'TAGWAIT') return;
     if (f.st === 'DOWN' && !f.rag && this.stompCounterCheck()) return;
+    // just up, and somebody stands over them with a finisher readied: roll away (better wrestlers more often), once a get-up
+    if (f.protect > 0 && f.fsm.is('IDLE', 'MOVE') && !this.wakeRead) { this.wakeRead = true; const w = m.fighters.find(o => f.isFoe(o) && o.finPhase && o.finPhase.stage === 'wait' && o.finPhase.target === f && Math.abs(o.x - f.x) < 130); if (w && this.rng.chance(this.D.dodge * B.finWaitDodge)) { I.mx = sgn(f.x - w.x) || 1; this.tap('dodge'); this.note = '피니셔 피하기'; return; } }
+    if (f.protect <= 0) this.wakeRead = false;
     if (f.st === 'DOWN' || f.st === 'STAGGER' || f.st === 'HITSTUN') { this.mash(dt, .55); this.burstCheck(); return; }
     if (f.st === 'SEATED') { this.mash(dt, .7); return; }
     if (f.st === 'HANG') { if (this.rng.chance(dt * (2 + this.D.mash * .3))) I.up = true; this.mash(dt, .8); return; }
@@ -7285,8 +7304,14 @@ class AIController {
       if (this.revPlanned > 0 && L.t >= this.revPlanned) { this.tap('dodge'); this.revPlanned = null; }
     } else this.revPlanned = null;
   }
-  onPinned(p) { this.kickAt = this.rng.chance(this.D.pinKick * (1.2 - (p.pressure != null ? p.pressure : .4) * .95)) ? .6 + this.rng.next() * 1.6 : 99; }   // the harder the pin (recent and total damage, a finisher just before), the less they kick out
-  pinMash(p, dt) { if (p.t > (this.kickAt || 99)) return this.rng.chance(dt * this.D.mash * 1.4) ? 1 : 0; return this.rng.chance(dt * this.D.mash * .25) ? 1 : 0; }
+  // the harder the pin (recent and total damage, a finisher just before), the less they kick out; once they mean to, they start
+  // early enough to reach it before three (2026-11-30: a late start used to lose a pin they had chosen to kick out of)
+  onPinned(p) {
+    if (!this.rng.chance(this.D.pinKick * (1.2 - (p.pressure != null ? p.pressure : .4) * .95))) { this.kickAt = 99; return; }
+    const rate = Math.max(1, this.D.mash * 1.4 * B.pinMash * (p.rateK || .8) * .3 - 2), three = (p.next || .55) + B.pinStep * 2;   // .3: what the presses come to once the key moves and the hold grips (measured)
+    this.kickAt = clamp(.4 + this.rng.next() * 1.2, 0, Math.max(0, three - p.need / rate - .15));
+  }
+  pinMash(p, dt) { if (p.t > (this.kickAt != null ? this.kickAt : 99)) return this.rng.chance(dt * this.D.mash * 1.4) ? 1 : 0; return this.rng.chance(dt * this.D.mash * .25) ? 1 : 0; }
   wantsHang() { const f = this.f; return this.rng.chance(this.D.hang * .5 * (.55 + f.hp / f.maxHp * .7)); }
   // ---- goals ----
   plan() {
@@ -7346,7 +7371,7 @@ class AIController {
     }
     if (SP && m.rules.cage && f.side === 'in') {
       const cl = m.fighters.find(o => f.isFoe(o) && o.st === 'CAGE_CLIMB');
-      if (cl) { if (cl.climb.p <= B.climbPullMax) add('pullClimber', 14 * KI, cl); add('chaseClimb', (cl.climb.p > .4 ? 12 : 4) * (1.4 - KI), cl); }
+      if (cl) { if (cl.climb.p <= B.climbPullMax && !cl.climb.out) add('pullClimber', 14 * KI, cl); add('chaseClimb', (cl.climb.p > .4 ? 12 : 4) * (1.4 - KI), cl); }
       else { const worn = 1 - t.hp / t.maxHp; add('cageEscape', (tDown ? 2 + worn * 6 : 0) + (t.st === 'STAGGER' ? 1 + worn * 3 : 0) + (f.hp > t.hp * 1.3 && worn > .35 && this.rng.chance(.3) ? 2 : 0), null); }
     }
     const sf = f.side === 'in' && ar.hasRing ? m.fighters.find(o => f.isFoe(o) && o.st === 'SEATED' && o.seat && Math.abs(o.x - f.x) < 280) : null;
@@ -7682,6 +7707,7 @@ class AIController {
   onClimb() {
     const f = this.f, c = f.climb, m = f.match, D = this.D, SP = m.special;
     if (!c || !SP) return;
+    if (c.out) { f.intent.down = true; return; }   // over the cage: straight down the outside
     const foes = SP.climbers(f, c.kind).filter(o => f.isFoe(o));
     if (this.wait <= 0) {
       const above = foes.find(o => o.climb.p > c.p + .06 && o.climb.p - c.p <= B.climbReach + .1);
@@ -7793,6 +7819,7 @@ class SpecialRules {
   update(dt) {
     const m = this.m;
     for (const f of m.fighters) if (f.cageCd > 0) f.cageCd -= dt;
+    if (this.iron && m.phase === 'fight') this.ironTide(dt);
     const L = this.ladder;
     if (L) {
       this.prize.sway += dt;
@@ -7860,6 +7887,23 @@ class SpecialRules {
     m.phase = 'ready'; m.introT = -1.2;
     m.emit('fallReset', { score: Object.assign({}, this.score) });
   }
+  // ---- the iron man's boss: the long match wears on him less (the tide rises with the clock, his breath comes back)
+  ironTide(dt) {
+    const m = this.m;
+    for (const f of m.fighters) {
+      if (!f.boss || !f.alive || f.eliminated) continue;
+      const due = Math.min(B.ironRiseMax, Math.floor(m.clock / B.ironRiseEvery));
+      if ((f.ironRise || 0) < due) {
+        f.ironRise = (f.ironRise || 0) + 1;
+        const s = f.stats; s.atk *= B.ironRiseK; s.grp *= B.ironRiseK; s.kbr *= 1.04; f.maxStun *= 1.04;
+        f.hp = Math.min(f.maxHp, f.hp + f.maxHp * B.ironRiseHeal); f.stun = Math.max(f.stun, f.maxStun * .6);
+        if (f.ai) { const D = Object.assign({}, f.ai.D); D.react *= .95; D.aggr = Math.min(1.35, D.aggr + .05); D.punish = Math.min(.95, D.punish + .04); f.ai.D = D; }
+        m.emit('bossRise', { f, n: f.ironRise });
+      }
+      const L = f.dmgLog, last = L && L.length ? L[L.length - 2] : -99;
+      if (m.time - last > B.ironRegenAfter && f.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK', 'TAUNT')) f.hp = Math.min(f.maxHp, f.hp + f.maxHp * B.ironRegen * dt);
+    }
+  }
   // ---- the boss
   bossUp(f, why) {
     const k = (f.bossPhase || 1) + 1;
@@ -7893,7 +7937,8 @@ class SpecialRules {
       f.x = L.x + c.side * (B.ladderSpread * (1 - c.p) + 13); f.y = ar.matY - c.p * B.ladderH;
       f.face = top ? (c.aim || -c.side) : -c.side;
     } else {
-      const rx = c.side < 0 ? ar.ropeL : ar.ropeR, over = c.over != null ? Math.min(1, c.over / B.cageOver) : 0;
+      const rx = c.side < 0 ? ar.ropeL : ar.ropeR, over = c.out ? 1 : c.over != null ? Math.min(1, c.over / B.cageOver) : 0;
+      if (c.out) { const top = ar.matY - B.cageH - 8; f.x = rx + c.side * (26 + c.slot * 10); f.y = top + (ar.floorY - top) * c.down; f.face = -c.side; f.vx = f.vy = 0; f.ground = true; f.side = 'in'; return; }   // down the outside, facing the cage
       f.x = rx - c.side * (4 + c.slot * 26) + c.side * over * 26; f.y = ar.matY - c.p * B.cageH - over * 8;
       f.face = c.look || c.side;
     }
@@ -7936,6 +7981,14 @@ class SpecialRules {
     const top = c.kind === 'ladder' ? c.p >= 1 : c.over != null;
     // facing: at the top of the ladder A/D picks the side to come down; on the cage A/D looks in or out
     if (Math.abs(I.mx) > .3) { if (c.kind === 'ladder' && top) c.aim = sgn(I.mx); else if (c.kind === 'cage' && c.over == null) c.look = sgn(I.mx); }
+    if (c.out) {   // over the top: down the outside; the escape counts on the floor
+      f.consume('atk'); f.consume('grab');
+      if (c.rock <= 0) c.down = Math.min(1, c.down + dt / B.cageDown * (I.down ? 1.25 : 1));
+      c.p = 1 - c.down * .9;   // how high the hand is, for the one climbing inside
+      if (c.down >= 1) { const ar = m.arena, rx = c.side < 0 ? ar.ropeL : ar.ropeR; f.climb = null; f.side = 'out'; f.x = rx + c.side * 34; f.y = ar.floorY; f.ground = true; f.set('IDLE', { force: true }); m.emit('cageEscape', { f }); this.win(f, 'escape'); return true; }
+      this.place(f);
+      return true;
+    }
     this.place(f);   // face the new way before an attack this frame
     if (f.consume('atk')) this.climbAttack(f);
     else if (f.consume('grab')) this.climbGrab(f);
@@ -7943,7 +7996,7 @@ class SpecialRules {
     const rate = c.kind === 'ladder' ? B.ladderClimb : B.cageClimb;
     if (c.over != null) {
       c.over += dt;
-      if (c.over >= B.cageOver) { const ar = m.arena, rx = c.side < 0 ? ar.ropeL : ar.ropeR; f.climb = null; f.side = 'out'; f.x = rx + c.side * 34; f.y = ar.floorY; f.ground = true; f.set('IDLE', { force: true }); m.emit('cageEscape', { f }); this.win(f, 'escape'); return true; }
+      if (c.over >= B.cageOver) { c.out = true; c.down = 0; c.over = null; c.rock = 0; m.emit('cageOut', { f }); }
     } else if (I.down && !I.up) {
       if (c.kind === 'ladder' && c.p >= 1 && c.aim && c.aim !== c.side && !this.climbers(f, 'ladder').some(o => o.climb.side === c.aim)) { c.side = c.aim; c.meter = null; m.emit('ladderCross', { f }); }   // over the top to the other side
       c.p -= dt * 1.7;
@@ -7976,7 +8029,9 @@ class SpecialRules {
   climbGrab(f) {
     const c = f.climb, m = this.m;
     const above = this.climbers(f, c.kind).find(o => f.isFoe(o) && o.climb.p > c.p + .06 && o.climb.p - c.p <= B.climbReach + .1);
-    if (above) { f.climbAnim = .35; this.knockOff(above, f, sgn(above.x - f.x) || c.side); c.p = Math.max(0, c.p - B.climbPullSlip); c.rock = .4; if (c.over != null) c.over = null; m.emit('legPull', { a: f, v: above }); return; }
+    const outside = c.kind === 'cage' && c.p >= B.cageGrabFrom && this.climbers(f, 'cage').find(o => f.isFoe(o) && o.climb.out && o.climb.down <= B.cageGrabDown);   // only near the top: high up inside, the hand still on the rim
+    if (outside && !c.out) { f.climbAnim = .35; const o = outside.climb; o.out = false; o.down = 0; o.over = null; o.p = B.cagePullBackP; o.rock = .7; m.combat.damage(outside, 4, 14, f, { src: 'climb' }); m.hitstop(.08); m.emit('cagePullBack', { a: f, v: outside }); return; }   // dragged back over the top by the hand
+    if (above && !above.climb.out) { f.climbAnim = .35; this.knockOff(above, f, sgn(above.x - f.x) || c.side); c.p = Math.max(0, c.p - B.climbPullSlip); c.rock = .4; if (c.over != null) c.over = null; m.emit('legPull', { a: f, v: above }); return; }
     if (c.kind === 'ladder' && c.p >= 1) this.casePress(f);
   }
   // a blow up there slips them a step down and they wobble (no climbing for a moment); near the bottom, or after
@@ -7986,6 +8041,7 @@ class SpecialRules {
     a.climbAnim = .3;
     m.combat.damage(v, kind === 'punch' ? 4 : 5, 12, a, { src: 'climb' });
     if (v.st === 'KO' || !v.climb) return;
+    if (v.climb.out) { v.climb.rock = B.cageOutRock; m.hitstop(.06); m.emit('climbHit', { a, v, kind }); return; }
     this.slip(v, a, kind === 'kick' ? B.ladderKickSlip : B.ladderPunchSlip, sgn(v.x - a.x) || -a.face);
     m.hitstop(.06);
     m.emit('climbHit', { a, v, kind });
@@ -8060,7 +8116,7 @@ class SpecialRules {
   pullDown(f) {
     const m = this.m;
     for (const o of m.fighters) {
-      if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.p > B.climbPullMax || (o.st === 'LADDER' && this.ladder ? Math.abs(this.ladder.x - f.x) > B.ladderSideReach : Math.abs(o.x - f.x) > 46)) continue;
+      if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.out || o.climb.p > B.climbPullMax || (o.st === 'LADDER' && this.ladder ? Math.abs(this.ladder.x - f.x) > B.ladderSideReach : Math.abs(o.x - f.x) > 46)) continue;
       f.face = sgn(o.x - f.x) || f.face; f.landT = .35;
       this.knockOff(o, f, o.st === 'CAGE_CLIMB' ? -o.climb.side : sgn(o.x - f.x) || f.face);
       m.emit('pullDown', { a: f, v: o });
@@ -8615,7 +8671,7 @@ class MatchManager extends Emitter {
     this.pin = { a, v, t: 0, count: 0, next: o.quick ? .4 : .55, kick: 0, need, struggle: 0, bonus: o.bonus || 1, pressure: clamp((need - 30) / 150, 0, 1), big };
     a.pin = v.pin = this.pin;
     this.ref.act = 'count'; this.ref.target = v;
-    if (v.ai) v.ai.onPinned(this.pin);
+    if (v.ai) { const S = holdStrength(a, v, { big: this.pin.bonus >= 1.3 || this.pin.big }); this.pin.rateK = holdGrip(S) * (.7 + .3 * v.stats.down) * (1 - .25 * S); v.ai.onPinned(this.pin); }   // rateK: what a press is worth here, for the computer's timing
     if (o.bonus > 1) this.emit('pinBonus', { a, v, bonus: o.bonus });
     this.emit('pin', { a, v });
   }
@@ -10205,7 +10261,7 @@ class HUD {
         }
       }
     }
-    if (m.rules.cage && f.st === 'CAGE_CLIMB' && f.climb) P.push(f.climb.over != null ? [[inp.label('up')], '넘어가는 중!'] : [[inp.label('up')], '계속 눌러 오르기'], [[inp.label('atk')], '주먹·발차기·다이빙'], [[inp.label('grab')], '위 상대 다리 잡기']);
+    if (m.rules.cage && f.st === 'CAGE_CLIMB' && f.climb) if (f.climb.out) P.push([[inp.label('down')], '바깥으로 내려가는 중! (바닥에 닿으면 탈출)']); else P.push(f.climb.over != null ? [[inp.label('up')], '넘어가는 중!'] : [[inp.label('up')], '계속 눌러 오르기'], [[inp.label('atk')], '주먹·발차기·다이빙'], [[inp.label('grab')], '위 상대 다리 잡기']);
     if (m.rules.cage && f.side === 'in' && !f.climb && m.fighters.some(o => f.isFoe(o) && o.st === 'CAGE_CLIMB' && o.climb && o.climb.p <= B.climbPullMax && Math.abs(o.x - f.x) < 46)) P.push([[inp.label('grab')], '끌어내리기!']);
     if (f.st === 'APRON' && f.nearestFoe(300, o => o.side === 'in' && (o.st === 'DOWN' || o.st === 'GET_UP'))) P.push([[inp.label('atk')], '스프링보드 문설트']);
     const g2 = m.grapple.grabTarget(f), PR = m.props;
@@ -12468,6 +12524,8 @@ class Career {
     return msgs;
   }
   // ---- injuries ----
+  // a higher level and more health: less injury from the same match (B.injuryLvK, B.injuryHpK)
+  get injuryResist() { const lv = Math.max(1, finiteNumber(this.d.level) || 1), hp = finiteNumber(this.stats.hp) || 100; return 1 / (1 + B.injuryLvK * (lv - 1) + B.injuryHpK * Math.max(0, hp - 100) / 100); }
   get injuryLevel() { const i = this.d.injury; return i >= B.injuryDanger ? 'danger' : i >= B.injuryWarn ? 'warn' : 'ok'; }
   healInjury(pts) {
     const before = injuryValue(this.d.injury);
@@ -12612,7 +12670,7 @@ class Career {
     if (kind !== 'practice' && h) {
       const maxHp = Math.max(1, finiteNumber(this.stats.hp));
       let inj = Math.max(0, finiteNumber(h.dmgTaken)) / maxHp * B.injuryPerBar + (h.ko ? B.injuryKO : 0) + Math.max(0, finiteNumber(h.finishersTaken)) * B.injuryFinisher + (h.ringOuts ? B.injuryRingOut : 0);
-      inj *= (1 + injuryValue(d.fatigue) / 250) * (B.injuryRate || 1) * (finiteNumber(d.buffs?.guard) || 1);
+      inj *= (1 + injuryValue(d.fatigue) / 250) * (B.injuryRate || 1) * (finiteNumber(d.buffs?.guard) || 1) * this.injuryResist;
       const before = d.injury;
       d.injury = injuryValue(before + Math.round(inj * 10) / 10);
       out.injury = Math.round((d.injury - before) * 10) / 10;
@@ -13152,9 +13210,9 @@ const SHIP_MATCH = {
   heugik: { floor: 6, opp: 'heugik', title: '최강 갑판장 흑익 — 3판 2선승', mode: 'single', falls: 2, reward: 220000, fame: 18, lv: ['expert', 'expert'], watcher: 'mask', rule: '먼저 두 번 이기는 쪽이 승리 (KO·핀폴)' },
   baegan: { floor: 7, opp: 'baegan', title: '제1항해사 백안', reward: 300000, fame: 25, lv: ['expert', 'expert'], watcher: 'mask', steps: [
     { special: 'ladder', prize: 'key', title: '백안 1경기 — 래더 매치', rule: '사다리를 펼쳐 올라 케이지 열쇠를 먼저 떼어 내면 승리' },
-    { mode: 'single', downs: 2, rules: { ringOut: 'none' }, title: '백안 2경기 — 2다운 매치', rule: '상대를 먼저 두 번 다운시키면 승리 (KO도 승리)' },
+    { mode: 'pin', falls: 2, rules: { ko: false, pin: true, ringOut: 'none' }, title: '백안 2경기 — 2핀폴 매치', rule: '먼저 두 번 핀폴을 따내면 승리 (KO 없음 · 링 밖 카운트 없음)' },   // 2026-11-30: two pins (was two downs)
   ] },
-  mukhae: { floor: 8, opp: 'mukhae', title: '제2항해사 묵해 — 심해 극장', mode: 'single', rules: { ringOut: 'none' }, reward: 260000, fame: 20, lv: ['expert', 'expert'], blackout: 1, rule: 'KO 승리 · 링 밖 카운트 없음 · 극장의 불이 꺼질 때가 있다' },
+  mukhae: { floor: 8, opp: 'mukhae', title: '제2항해사 묵해 — 심해 극장', mode: 'single', rules: { ringOut: 'none' }, reward: 260000, fame: 20, lv: ['expert', 'expert'], aiBoost: .1, blackout: 1, rule: 'KO 승리 · 링 밖 카운트 없음 · 극장의 불이 꺼질 때가 있다' },
   simyeonEx: { floor: 8, opp: 'simyeon', title: '부선장 심연 — 시범 경기', mode: 'single', rules: { ringOut: 'none' }, exhibition: { stopAt: .58, max: 95 }, reward: 0, fame: 0, lv: ['expert', 'expert'], rule: '짧은 시범 경기 · 결과는 기록에 남지 않는다' },
   simyeon: { floor: 9, opp: 'simyeon', title: '부선장 심연', reward: 350000, fame: 30, lv: ['expert', 'expert'], watcher: 'box', steps: [
     { special: 'cage', title: '심연 1경기 — 철창 매치', rule: '내려온 철창 안 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
@@ -14356,6 +14414,7 @@ class MatchScene {
     m.on('fall', e => { { const h = this.human, sc = e.score || {}; if (h && e.winner && e.winner.team === h.team) this.talkOn('firstScore'); for (const L of this.cfg.talk || []) if (L.on === 'trail' && !this.talkDone['trail' + L.text]) { const f = m.fighters.find(o => o.charId === L.who); if (f && (sc[f.team] || 0) < Math.max(0, ...m.fighters.filter(o => o.team !== f.team).map(o => sc[o.team] || 0))) { this.talkDone['trail' + L.text] = 1; this.sayLine(L.who, L.text, 3); } } } A.sfx('bell3'); const sc = e.score, t0 = sc[0] || 0, t1 = sc[1] || 0; hud.push(`${e.name} 폴: ${e.winner.name}`, { col: '#ffd65a', scale: 2, y: 96, life: 2.2, sub: `${t0} : ${t1}` }); cheer(1.2); this.ar.setScreen(`${t0} : ${t1}`, `${e.name} 폴`, '#ffd65a', true); });
     m.on('fallReset', () => { S.flash(0, 0, 0, .5); });
     m.on('suddenDeath', () => { A.sfx('bell3'); hud.push('서든 데스!', { col: '#ff5b5b', scale: 3, y: 100, life: 1.8, sub: '다음 폴을 따는 쪽이 이긴다' }); this.ar.setScreen('서든 데스', '', '#ff5b5b', true); });
+    m.on('bossRise', e => { A.sfx('charge'); S.flash(.6, .75, 1, .2); hud.push(`${e.f.name} — 파도가 거세진다!`, { col: '#49d6ff', sub: `${e.n}분 경과 · 체력 회복 · 공격력 상승`, y: 100, life: 1.8, scale: 2 }); cheer(.8); });   // the iron man's boss, once a minute
     m.on('bossPhase', e => { A.sfx('charge'); S.flash(1, .3, .3, .25); S.shake(.5); const nm = e.names && e.names[e.phase - 1]; hud.push(`${e.f.name} ${e.phase}페이즈!`, { col: '#ff5b5b', scale: 2, y: 96, life: 1.8, sub: nm || (e.phase >= 3 ? '마지막 힘을 끌어낸다' : '더 강해졌다') }); fx.ring(e.f.x, e.f.y - 40, 90, '#ff5b5b', .6); this.ar.setScreen(`${e.phase} PHASE`, e.f.name, '#ff5b5b', true); cheer(1.2); });
     m.on('ladderClimb', e => { A.sfx('step'); if (isH(e.f) && !this.ladderTip) { this.ladderTip = 1; hud.toast('W 오르기 · J 주먹/발차기 · K 위 상대 다리 잡기 · 꼭대기: K 타이밍, A/D 내려갈 쪽', '#ffd65a'); } });
     m.on('ladderRaise', e => { A.sfx('clang', { p: .6 }); fx.word('사다리를 펼친다', e.f.x, e.f.y - 96, '#c9d4ff', 1); });
@@ -14377,6 +14436,8 @@ class MatchScene {
     m.on('pullDown', e => { A.sfx('grip'); fx.word('끌어내렸다!', e.a.x, e.a.y - 90, '#6be38a', 2); });
     m.on('cageTop', e => { A.sfx('clang', { p: .7 }); fx.word('꼭대기!', e.f.x, e.f.y - 100, '#ff8a2b', 2); cheer(1.4); });
     m.on('cageClimb', e => { A.sfx('clang', { p: .5 }); if (isH(e.f)) hud.toast('철창을 오른다! W 계속 · J 주먹/발차기 · K 위 상대 다리 잡기 · A/D 안쪽 보고 J 다이빙', '#ffd65a'); cheer(.8); });
+    m.on('cageOut', e => { if (isH(e.f)) hud.toast('철창을 넘었다! 바깥 철창을 타고 바닥까지 내려가면 탈출 (S로 빨리)', '#ffd65a'); A.sfx('clang', { p: .6 }); fx.word('넘었다!', e.f.x, e.f.y - 100, '#ff8a2b', 2); cheer(1.2); });
+    m.on('cagePullBack', e => { A.sfx('grip'); fx.word('다시 안으로!', e.v.x, e.v.y - 90, '#ff5fa2', 2); cheer(1.3); });
     m.on('cageEscape', e => { A.sfx('crowdBoom'); fx.word('탈출!', e.f.x, e.f.y - 100, '#ffd65a', 3); });
     m.on('cageHit', e => { A.sfx('clang'); S.shake(.3); fx.spark(e.f.x, e.f.y - 50, 1.2, '#c9d4ff'); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });
@@ -15727,7 +15788,7 @@ function heugikStory(W) {
   ];
 }
 // between 백안's two matches: a breath, the bandages if you have them, and the downs match
-const BAEGAN_BREAK = () => [{ who: 'baegan', text: '열쇠는 네 손에 있군. 하지만 아직 절반이다.' }, { who: 'baegan', text: '숨을 골라라. 다음은 다운 매치다. 먼저 두 번 눕히는 쪽이 이긴다.' }];
+const BAEGAN_BREAK = () => [{ who: 'baegan', text: '열쇠는 네 손에 있군. 하지만 아직 절반이다.' }, { who: 'baegan', text: '숨을 골라라. 다음은 핀폴 매치다. 먼저 두 번 어깨를 매트에 붙이는 쪽이 이긴다.' }];
 // 백안 beaten twice: the cage is opened with the key you took; then the ship heaves, alarms, a cartoon blast — on the
 // pier, the boss beside you, the LEVIATHAN limps away: SECOND INVASION CLEARED
 function rescueCine(W) {
@@ -17497,7 +17558,7 @@ class InfoMenu extends Menu {
     drawText(u, `부상 ${Math.round(inj)}%`, 328, 100, { color: ic, bold: true });
     gauge(u, 328, 118, 282, 8, inj / 100, 'inj', { col: ic, colD: '#3a1450' });
     drawText(u, lvl === 'danger' ? '위험! 100%가 되면 링에 설 수 없다' : lvl === 'warn' ? '주의: 치료를 권한다' : '경기에서 받은 피해만큼 조금씩 쌓인다', 328, 130, { size: 11, color: ic });
-    drawText(u, '치료: 항구의원 · 붕대(소지품 탭)', 328, 143, { size: 11, color: UI.dim });
+    { const rs = Math.round((1 - c.injuryResist) * 100); drawText(u, '치료: 항구의원 · 붕대(소지품 탭)' + (rs > 0 ? ` · 부상 저항 -${rs}% (레벨·체력)` : ''), 328, 143, { size: 11, color: UI.dim }); }
     drawText(u, `피로 ${Math.round(d.fatigue)}`, 328, 162, { size: 11, color: d.fatigue > 70 ? '#ff8a8a' : '#c9d4ff' });
     gauge(u, 390, 166, 220, 5, d.fatigue / 100, 'stun', {});
     drawText(u, d.fatigue > 70 ? '지쳤다. 쉬거나 이온 음료를 마시자' : '잠을 자면 풀린다', 328, 178, { size: 11, color: UI.dim });

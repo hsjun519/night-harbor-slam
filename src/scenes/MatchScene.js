@@ -149,6 +149,7 @@ export class MatchScene {
     m.on('fall', e => { { const h = this.human, sc = e.score || {}; if (h && e.winner && e.winner.team === h.team) this.talkOn('firstScore'); for (const L of this.cfg.talk || []) if (L.on === 'trail' && !this.talkDone['trail' + L.text]) { const f = m.fighters.find(o => o.charId === L.who); if (f && (sc[f.team] || 0) < Math.max(0, ...m.fighters.filter(o => o.team !== f.team).map(o => sc[o.team] || 0))) { this.talkDone['trail' + L.text] = 1; this.sayLine(L.who, L.text, 3); } } } A.sfx('bell3'); const sc = e.score, t0 = sc[0] || 0, t1 = sc[1] || 0; hud.push(`${e.name} 폴: ${e.winner.name}`, { col: '#ffd65a', scale: 2, y: 96, life: 2.2, sub: `${t0} : ${t1}` }); cheer(1.2); this.ar.setScreen(`${t0} : ${t1}`, `${e.name} 폴`, '#ffd65a', true); });
     m.on('fallReset', () => { S.flash(0, 0, 0, .5); });
     m.on('suddenDeath', () => { A.sfx('bell3'); hud.push('서든 데스!', { col: '#ff5b5b', scale: 3, y: 100, life: 1.8, sub: '다음 폴을 따는 쪽이 이긴다' }); this.ar.setScreen('서든 데스', '', '#ff5b5b', true); });
+    m.on('bossRise', e => { A.sfx('charge'); S.flash(.6, .75, 1, .2); hud.push(`${e.f.name} — 파도가 거세진다!`, { col: '#49d6ff', sub: `${e.n}분 경과 · 체력 회복 · 공격력 상승`, y: 100, life: 1.8, scale: 2 }); cheer(.8); });   // the iron man's boss, once a minute
     m.on('bossPhase', e => { A.sfx('charge'); S.flash(1, .3, .3, .25); S.shake(.5); const nm = e.names && e.names[e.phase - 1]; hud.push(`${e.f.name} ${e.phase}페이즈!`, { col: '#ff5b5b', scale: 2, y: 96, life: 1.8, sub: nm || (e.phase >= 3 ? '마지막 힘을 끌어낸다' : '더 강해졌다') }); fx.ring(e.f.x, e.f.y - 40, 90, '#ff5b5b', .6); this.ar.setScreen(`${e.phase} PHASE`, e.f.name, '#ff5b5b', true); cheer(1.2); });
     m.on('ladderClimb', e => { A.sfx('step'); if (isH(e.f) && !this.ladderTip) { this.ladderTip = 1; hud.toast('W 오르기 · J 주먹/발차기 · K 위 상대 다리 잡기 · 꼭대기: K 타이밍, A/D 내려갈 쪽', '#ffd65a'); } });
     m.on('ladderRaise', e => { A.sfx('clang', { p: .6 }); fx.word('사다리를 펼친다', e.f.x, e.f.y - 96, '#c9d4ff', 1); });
@@ -170,6 +171,8 @@ export class MatchScene {
     m.on('pullDown', e => { A.sfx('grip'); fx.word('끌어내렸다!', e.a.x, e.a.y - 90, '#6be38a', 2); });
     m.on('cageTop', e => { A.sfx('clang', { p: .7 }); fx.word('꼭대기!', e.f.x, e.f.y - 100, '#ff8a2b', 2); cheer(1.4); });
     m.on('cageClimb', e => { A.sfx('clang', { p: .5 }); if (isH(e.f)) hud.toast('철창을 오른다! W 계속 · J 주먹/발차기 · K 위 상대 다리 잡기 · A/D 안쪽 보고 J 다이빙', '#ffd65a'); cheer(.8); });
+    m.on('cageOut', e => { if (isH(e.f)) hud.toast('철창을 넘었다! 바깥 철창을 타고 바닥까지 내려가면 탈출 (S로 빨리)', '#ffd65a'); A.sfx('clang', { p: .6 }); fx.word('넘었다!', e.f.x, e.f.y - 100, '#ff8a2b', 2); cheer(1.2); });
+    m.on('cagePullBack', e => { A.sfx('grip'); fx.word('다시 안으로!', e.v.x, e.v.y - 90, '#ff5fa2', 2); cheer(1.3); });
     m.on('cageEscape', e => { A.sfx('crowdBoom'); fx.word('탈출!', e.f.x, e.f.y - 100, '#ffd65a', 3); });
     m.on('cageHit', e => { A.sfx('clang'); S.shake(.3); fx.spark(e.f.x, e.f.y - 50, 1.2, '#c9d4ff'); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });

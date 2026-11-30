@@ -450,6 +450,8 @@ export class Career {
     return msgs;
   }
   // ---- injuries ----
+  // a higher level and more health: less injury from the same match (B.injuryLvK, B.injuryHpK)
+  get injuryResist() { const lv = Math.max(1, finiteNumber(this.d.level) || 1), hp = finiteNumber(this.stats.hp) || 100; return 1 / (1 + B.injuryLvK * (lv - 1) + B.injuryHpK * Math.max(0, hp - 100) / 100); }
   get injuryLevel() { const i = this.d.injury; return i >= B.injuryDanger ? 'danger' : i >= B.injuryWarn ? 'warn' : 'ok'; }
   healInjury(pts) {
     const before = injuryValue(this.d.injury);
@@ -594,7 +596,7 @@ export class Career {
     if (kind !== 'practice' && h) {
       const maxHp = Math.max(1, finiteNumber(this.stats.hp));
       let inj = Math.max(0, finiteNumber(h.dmgTaken)) / maxHp * B.injuryPerBar + (h.ko ? B.injuryKO : 0) + Math.max(0, finiteNumber(h.finishersTaken)) * B.injuryFinisher + (h.ringOuts ? B.injuryRingOut : 0);
-      inj *= (1 + injuryValue(d.fatigue) / 250) * (B.injuryRate || 1) * (finiteNumber(d.buffs?.guard) || 1);
+      inj *= (1 + injuryValue(d.fatigue) / 250) * (B.injuryRate || 1) * (finiteNumber(d.buffs?.guard) || 1) * this.injuryResist;
       const before = d.injury;
       d.injury = injuryValue(before + Math.round(inj * 10) / 10);
       out.injury = Math.round((d.injury - before) * 10) / 10;

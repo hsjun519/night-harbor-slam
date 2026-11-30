@@ -48,6 +48,9 @@ export class AIController {
     if (f.st === 'GRABBED') { this.grabbed(dt); return; }
     if (f.st === 'PINNED' || f.st === 'KO' || f.st === 'OUT' || f.st === 'TAGWAIT') return;
     if (f.st === 'DOWN' && !f.rag && this.stompCounterCheck()) return;
+    // just up, and somebody stands over them with a finisher readied: roll away (better wrestlers more often), once a get-up
+    if (f.protect > 0 && f.fsm.is('IDLE', 'MOVE') && !this.wakeRead) { this.wakeRead = true; const w = m.fighters.find(o => f.isFoe(o) && o.finPhase && o.finPhase.stage === 'wait' && o.finPhase.target === f && Math.abs(o.x - f.x) < 130); if (w && this.rng.chance(this.D.dodge * B.finWaitDodge)) { I.mx = sgn(f.x - w.x) || 1; this.tap('dodge'); this.note = '피니셔 피하기'; return; } }
+    if (f.protect <= 0) this.wakeRead = false;
     if (f.st === 'DOWN' || f.st === 'STAGGER' || f.st === 'HITSTUN') { this.mash(dt, .55); this.burstCheck(); return; }
     if (f.st === 'SEATED') { this.mash(dt, .7); return; }
     if (f.st === 'HANG') { if (this.rng.chance(dt * (2 + this.D.mash * .3))) I.up = true; this.mash(dt, .8); return; }
@@ -169,8 +172,14 @@ export class AIController {
       if (this.revPlanned > 0 && L.t >= this.revPlanned) { this.tap('dodge'); this.revPlanned = null; }
     } else this.revPlanned = null;
   }
-  onPinned(p) { this.kickAt = this.rng.chance(this.D.pinKick * (1.2 - (p.pressure != null ? p.pressure : .4) * .95)) ? .6 + this.rng.next() * 1.6 : 99; }   // the harder the pin (recent and total damage, a finisher just before), the less they kick out
-  pinMash(p, dt) { if (p.t > (this.kickAt || 99)) return this.rng.chance(dt * this.D.mash * 1.4) ? 1 : 0; return this.rng.chance(dt * this.D.mash * .25) ? 1 : 0; }
+  // the harder the pin (recent and total damage, a finisher just before), the less they kick out; once they mean to, they start
+  // early enough to reach it before three (2026-11-30: a late start used to lose a pin they had chosen to kick out of)
+  onPinned(p) {
+    if (!this.rng.chance(this.D.pinKick * (1.2 - (p.pressure != null ? p.pressure : .4) * .95))) { this.kickAt = 99; return; }
+    const rate = Math.max(1, this.D.mash * 1.4 * B.pinMash * (p.rateK || .8) * .3 - 2), three = (p.next || .55) + B.pinStep * 2;   // .3: what the presses come to once the key moves and the hold grips (measured)
+    this.kickAt = clamp(.4 + this.rng.next() * 1.2, 0, Math.max(0, three - p.need / rate - .15));
+  }
+  pinMash(p, dt) { if (p.t > (this.kickAt != null ? this.kickAt : 99)) return this.rng.chance(dt * this.D.mash * 1.4) ? 1 : 0; return this.rng.chance(dt * this.D.mash * .25) ? 1 : 0; }
   wantsHang() { const f = this.f; return this.rng.chance(this.D.hang * .5 * (.55 + f.hp / f.maxHp * .7)); }
   // ---- goals ----
   plan() {
@@ -230,7 +239,7 @@ export class AIController {
     }
     if (SP && m.rules.cage && f.side === 'in') {
       const cl = m.fighters.find(o => f.isFoe(o) && o.st === 'CAGE_CLIMB');
-      if (cl) { if (cl.climb.p <= B.climbPullMax) add('pullClimber', 14 * KI, cl); add('chaseClimb', (cl.climb.p > .4 ? 12 : 4) * (1.4 - KI), cl); }
+      if (cl) { if (cl.climb.p <= B.climbPullMax && !cl.climb.out) add('pullClimber', 14 * KI, cl); add('chaseClimb', (cl.climb.p > .4 ? 12 : 4) * (1.4 - KI), cl); }
       else { const worn = 1 - t.hp / t.maxHp; add('cageEscape', (tDown ? 2 + worn * 6 : 0) + (t.st === 'STAGGER' ? 1 + worn * 3 : 0) + (f.hp > t.hp * 1.3 && worn > .35 && this.rng.chance(.3) ? 2 : 0), null); }
     }
     const sf = f.side === 'in' && ar.hasRing ? m.fighters.find(o => f.isFoe(o) && o.st === 'SEATED' && o.seat && Math.abs(o.x - f.x) < 280) : null;
@@ -566,6 +575,7 @@ export class AIController {
   onClimb() {
     const f = this.f, c = f.climb, m = f.match, D = this.D, SP = m.special;
     if (!c || !SP) return;
+    if (c.out) { f.intent.down = true; return; }   // over the cage: straight down the outside
     const foes = SP.climbers(f, c.kind).filter(o => f.isFoe(o));
     if (this.wait <= 0) {
       const above = foes.find(o => o.climb.p > c.p + .06 && o.climb.p - c.p <= B.climbReach + .1);

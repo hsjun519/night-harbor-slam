@@ -60,15 +60,20 @@ export class FinisherSystem {
         f.finPhase = null; f.set('IDLE', { force: true }); return;
       }
       f.face = sgn(v.x - f.x) || f.face;
-      if (!v.fsm.is('DOWN', 'GET_UP', 'PINNED') && this.catchable(v, F.type === 'strike')) {
-        P.stage = 'charge'; P.t = 0; P.armor = !!F.armor;
+      const swing = v.protect > 0 && v.alive && !v.link && v.fsm.is('ATTACK', 'GRAB');   // still protected from getting up, but swinging or reaching: the readied finisher reads it
+      if (!v.fsm.is('DOWN', 'GET_UP', 'PINNED') && (swing || this.catchable(v, F.type === 'strike'))) {
+        // readied: the moment they can be caught, a foe still in reach is caught at once (2026-11-30: it used to charge first and was
+        // hit out of it); one who stepped away is run down with a short charge
+        const reach = F.type === 'dive' ? F.reach : Math.max(F.reach, B.grabRange) + B.finWaitReach;
+        if (Math.abs(v.x - f.x) <= reach && Math.abs(v.y - f.y) < 40) { m.emit('finisherStart', { f, F, direct: true }); this.connect(f, v, F, true); return; }
+        P.stage = 'charge'; P.t = 0; P.armor = !!F.armor; P.quick = true;
         m.emit('finisherStart', { f, F, direct: false });
       }
       return;
     }
     if (P.stage === 'charge') {
       f.vx = 0;
-      const T = P.direct ? .34 : F.type === 'quake' ? .55 : F.type === 'stance' ? .2 : .42;
+      const T = P.direct ? .34 : P.quick ? .16 : F.type === 'quake' ? .55 : F.type === 'stance' ? .2 : .42;
       if (P.t < T * .8) { const n = P.locked ? P.target : f.nearestFoe(400); if (n) f.face = sgn(n.x - f.x) || f.face; }
       if (P.t >= T) {
         if (P.direct) { const v = P.target; if (v && v.alive && v.inv <= 0 && !v.link && m.grapple.canReach(f, v) && (v.grabbable || this.catchable(v))) { this.connect(f, v, F, false); return; } this.miss(f, 'gone'); return; }

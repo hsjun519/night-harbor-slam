@@ -89,7 +89,7 @@ export class CombatSystem {
       v.vx = dir * d.kb * B.guardPush * .6 / v.stats.kbr; a.vx -= dir * 26;
       m.hitstop(d.stop * .6);
       m.emit('block', { a, v, d, x: hx, y: hy });
-      if (v.stun <= 0) { m.stun.breakStun(v, a, dir * 120 / v.stats.kbr, -110, dir); m.emit('guardBreak', { a, v }); }
+      if (v.stun <= 0) { v.stun = v.maxStun * .3; this.stagger(v, B.guardBreakStagger, a); m.emit('guardBreak', { a, v }); }   // a broken guard staggers (2026-11-30: not a strong down)
       else m.anim.kick(v, 'guardHit', .2);
       return 'block';
     }
@@ -147,7 +147,7 @@ export class CombatSystem {
     if (v.st === 'GUARD' && facing) {
       v.stun -= v.maxStun * .5; v.regenDelay = B.stunRegenDelay; this.damage(v, 2, 0, a, { chip: true });
       m.hitstop(.12); m.emit('chairHit', { a, v, p: P, guarded: true, x: hx, y: hy });
-      if (v.stun <= 0) { m.stun.breakStun(v, a, dir * 120 / v.stats.kbr, -110, dir); m.emit('guardBreak', { a, v }); } else { v.vx = dir * 160; m.anim.kick(v, 'guardHit', .25); }
+      if (v.stun <= 0) { v.stun = v.maxStun * .25; this.stagger(v, B.guardBreakStagger, a); m.emit('guardBreak', { a, v }); } else { v.vx = dir * 160; m.anim.kick(v, 'guardHit', .25); }
       if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else { m.props.release(P, -dir * 90, -180); P.x = hx; P.y = hy - 10; } }
       return 'block';
     }

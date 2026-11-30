@@ -46,7 +46,7 @@ function strike(id, { crit = 0, boost = 1, outDive = false, down = false } = {})
   close(attackMomentum(h), B.moveDashHit);
   h.vx = B.run * B.ropeBoost; h.boost = 1;
   close(attackMomentum(h), B.moveRopeHit);
-  assert(B.walk < B.dash && B.dash < h.vx);
+  assert(B.walk < B.run && B.run < h.vx && B.moveDashHit < B.moveRopeHit);   // off the ropes a little faster than a run (x1.1), and the hardest hit
   const stand = strike('diveElbow'), out = strike('diveElbow', { outDive: true });
   const down = strike('diveElbow', { down: true }), outDown = strike('diveElbow', { down: true, outDive: true });
   close(stand.hp, strike('dropkick').hp * .8);

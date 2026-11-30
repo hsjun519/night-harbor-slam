@@ -43,9 +43,9 @@ export const SHIP_MATCH = {
   heugik: { floor: 6, opp: 'heugik', title: '최강 갑판장 흑익 — 3판 2선승', mode: 'single', falls: 2, reward: 220000, fame: 18, lv: ['expert', 'expert'], watcher: 'mask', rule: '먼저 두 번 이기는 쪽이 승리 (KO·핀폴)' },
   baegan: { floor: 7, opp: 'baegan', title: '제1항해사 백안', reward: 300000, fame: 25, lv: ['expert', 'expert'], watcher: 'mask', steps: [
     { special: 'ladder', prize: 'key', title: '백안 1경기 — 래더 매치', rule: '사다리를 펼쳐 올라 케이지 열쇠를 먼저 떼어 내면 승리' },
-    { mode: 'single', downs: 2, rules: { ringOut: 'none' }, title: '백안 2경기 — 2다운 매치', rule: '상대를 먼저 두 번 다운시키면 승리 (KO도 승리)' },
+    { mode: 'pin', falls: 2, rules: { ko: false, pin: true, ringOut: 'none' }, title: '백안 2경기 — 2핀폴 매치', rule: '먼저 두 번 핀폴을 따내면 승리 (KO 없음 · 링 밖 카운트 없음)' },   // 2026-11-30: two pins (was two downs)
   ] },
-  mukhae: { floor: 8, opp: 'mukhae', title: '제2항해사 묵해 — 심해 극장', mode: 'single', rules: { ringOut: 'none' }, reward: 260000, fame: 20, lv: ['expert', 'expert'], blackout: 1, rule: 'KO 승리 · 링 밖 카운트 없음 · 극장의 불이 꺼질 때가 있다' },
+  mukhae: { floor: 8, opp: 'mukhae', title: '제2항해사 묵해 — 심해 극장', mode: 'single', rules: { ringOut: 'none' }, reward: 260000, fame: 20, lv: ['expert', 'expert'], aiBoost: .1, blackout: 1, rule: 'KO 승리 · 링 밖 카운트 없음 · 극장의 불이 꺼질 때가 있다' },
   simyeonEx: { floor: 8, opp: 'simyeon', title: '부선장 심연 — 시범 경기', mode: 'single', rules: { ringOut: 'none' }, exhibition: { stopAt: .58, max: 95 }, reward: 0, fame: 0, lv: ['expert', 'expert'], rule: '짧은 시범 경기 · 결과는 기록에 남지 않는다' },
   simyeon: { floor: 9, opp: 'simyeon', title: '부선장 심연', reward: 350000, fame: 30, lv: ['expert', 'expert'], watcher: 'box', steps: [
     { special: 'cage', title: '심연 1경기 — 철창 매치', rule: '내려온 철창 안 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },

@@ -44,6 +44,7 @@ export class SpecialRules {
   update(dt) {
     const m = this.m;
     for (const f of m.fighters) if (f.cageCd > 0) f.cageCd -= dt;
+    if (this.iron && m.phase === 'fight') this.ironTide(dt);
     const L = this.ladder;
     if (L) {
       this.prize.sway += dt;
@@ -111,6 +112,23 @@ export class SpecialRules {
     m.phase = 'ready'; m.introT = -1.2;
     m.emit('fallReset', { score: Object.assign({}, this.score) });
   }
+  // ---- the iron man's boss: the long match wears on him less (the tide rises with the clock, his breath comes back)
+  ironTide(dt) {
+    const m = this.m;
+    for (const f of m.fighters) {
+      if (!f.boss || !f.alive || f.eliminated) continue;
+      const due = Math.min(B.ironRiseMax, Math.floor(m.clock / B.ironRiseEvery));
+      if ((f.ironRise || 0) < due) {
+        f.ironRise = (f.ironRise || 0) + 1;
+        const s = f.stats; s.atk *= B.ironRiseK; s.grp *= B.ironRiseK; s.kbr *= 1.04; f.maxStun *= 1.04;
+        f.hp = Math.min(f.maxHp, f.hp + f.maxHp * B.ironRiseHeal); f.stun = Math.max(f.stun, f.maxStun * .6);
+        if (f.ai) { const D = Object.assign({}, f.ai.D); D.react *= .95; D.aggr = Math.min(1.35, D.aggr + .05); D.punish = Math.min(.95, D.punish + .04); f.ai.D = D; }
+        m.emit('bossRise', { f, n: f.ironRise });
+      }
+      const L = f.dmgLog, last = L && L.length ? L[L.length - 2] : -99;
+      if (m.time - last > B.ironRegenAfter && f.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK', 'TAUNT')) f.hp = Math.min(f.maxHp, f.hp + f.maxHp * B.ironRegen * dt);
+    }
+  }
   // ---- the boss
   bossUp(f, why) {
     const k = (f.bossPhase || 1) + 1;
@@ -144,7 +162,8 @@ export class SpecialRules {
       f.x = L.x + c.side * (B.ladderSpread * (1 - c.p) + 13); f.y = ar.matY - c.p * B.ladderH;
       f.face = top ? (c.aim || -c.side) : -c.side;
     } else {
-      const rx = c.side < 0 ? ar.ropeL : ar.ropeR, over = c.over != null ? Math.min(1, c.over / B.cageOver) : 0;
+      const rx = c.side < 0 ? ar.ropeL : ar.ropeR, over = c.out ? 1 : c.over != null ? Math.min(1, c.over / B.cageOver) : 0;
+      if (c.out) { const top = ar.matY - B.cageH - 8; f.x = rx + c.side * (26 + c.slot * 10); f.y = top + (ar.floorY - top) * c.down; f.face = -c.side; f.vx = f.vy = 0; f.ground = true; f.side = 'in'; return; }   // down the outside, facing the cage
       f.x = rx - c.side * (4 + c.slot * 26) + c.side * over * 26; f.y = ar.matY - c.p * B.cageH - over * 8;
       f.face = c.look || c.side;
     }
@@ -187,6 +206,14 @@ export class SpecialRules {
     const top = c.kind === 'ladder' ? c.p >= 1 : c.over != null;
     // facing: at the top of the ladder A/D picks the side to come down; on the cage A/D looks in or out
     if (Math.abs(I.mx) > .3) { if (c.kind === 'ladder' && top) c.aim = sgn(I.mx); else if (c.kind === 'cage' && c.over == null) c.look = sgn(I.mx); }
+    if (c.out) {   // over the top: down the outside; the escape counts on the floor
+      f.consume('atk'); f.consume('grab');
+      if (c.rock <= 0) c.down = Math.min(1, c.down + dt / B.cageDown * (I.down ? 1.25 : 1));
+      c.p = 1 - c.down * .9;   // how high the hand is, for the one climbing inside
+      if (c.down >= 1) { const ar = m.arena, rx = c.side < 0 ? ar.ropeL : ar.ropeR; f.climb = null; f.side = 'out'; f.x = rx + c.side * 34; f.y = ar.floorY; f.ground = true; f.set('IDLE', { force: true }); m.emit('cageEscape', { f }); this.win(f, 'escape'); return true; }
+      this.place(f);
+      return true;
+    }
     this.place(f);   // face the new way before an attack this frame
     if (f.consume('atk')) this.climbAttack(f);
     else if (f.consume('grab')) this.climbGrab(f);
@@ -194,7 +221,7 @@ export class SpecialRules {
     const rate = c.kind === 'ladder' ? B.ladderClimb : B.cageClimb;
     if (c.over != null) {
       c.over += dt;
-      if (c.over >= B.cageOver) { const ar = m.arena, rx = c.side < 0 ? ar.ropeL : ar.ropeR; f.climb = null; f.side = 'out'; f.x = rx + c.side * 34; f.y = ar.floorY; f.ground = true; f.set('IDLE', { force: true }); m.emit('cageEscape', { f }); this.win(f, 'escape'); return true; }
+      if (c.over >= B.cageOver) { c.out = true; c.down = 0; c.over = null; c.rock = 0; m.emit('cageOut', { f }); }
     } else if (I.down && !I.up) {
       if (c.kind === 'ladder' && c.p >= 1 && c.aim && c.aim !== c.side && !this.climbers(f, 'ladder').some(o => o.climb.side === c.aim)) { c.side = c.aim; c.meter = null; m.emit('ladderCross', { f }); }   // over the top to the other side
       c.p -= dt * 1.7;
@@ -227,7 +254,9 @@ export class SpecialRules {
   climbGrab(f) {
     const c = f.climb, m = this.m;
     const above = this.climbers(f, c.kind).find(o => f.isFoe(o) && o.climb.p > c.p + .06 && o.climb.p - c.p <= B.climbReach + .1);
-    if (above) { f.climbAnim = .35; this.knockOff(above, f, sgn(above.x - f.x) || c.side); c.p = Math.max(0, c.p - B.climbPullSlip); c.rock = .4; if (c.over != null) c.over = null; m.emit('legPull', { a: f, v: above }); return; }
+    const outside = c.kind === 'cage' && c.p >= B.cageGrabFrom && this.climbers(f, 'cage').find(o => f.isFoe(o) && o.climb.out && o.climb.down <= B.cageGrabDown);   // only near the top: high up inside, the hand still on the rim
+    if (outside && !c.out) { f.climbAnim = .35; const o = outside.climb; o.out = false; o.down = 0; o.over = null; o.p = B.cagePullBackP; o.rock = .7; m.combat.damage(outside, 4, 14, f, { src: 'climb' }); m.hitstop(.08); m.emit('cagePullBack', { a: f, v: outside }); return; }   // dragged back over the top by the hand
+    if (above && !above.climb.out) { f.climbAnim = .35; this.knockOff(above, f, sgn(above.x - f.x) || c.side); c.p = Math.max(0, c.p - B.climbPullSlip); c.rock = .4; if (c.over != null) c.over = null; m.emit('legPull', { a: f, v: above }); return; }
     if (c.kind === 'ladder' && c.p >= 1) this.casePress(f);
   }
   // a blow up there slips them a step down and they wobble (no climbing for a moment); near the bottom, or after
@@ -237,6 +266,7 @@ export class SpecialRules {
     a.climbAnim = .3;
     m.combat.damage(v, kind === 'punch' ? 4 : 5, 12, a, { src: 'climb' });
     if (v.st === 'KO' || !v.climb) return;
+    if (v.climb.out) { v.climb.rock = B.cageOutRock; m.hitstop(.06); m.emit('climbHit', { a, v, kind }); return; }
     this.slip(v, a, kind === 'kick' ? B.ladderKickSlip : B.ladderPunchSlip, sgn(v.x - a.x) || -a.face);
     m.hitstop(.06);
     m.emit('climbHit', { a, v, kind });
@@ -311,7 +341,7 @@ export class SpecialRules {
   pullDown(f) {
     const m = this.m;
     for (const o of m.fighters) {
-      if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.p > B.climbPullMax || (o.st === 'LADDER' && this.ladder ? Math.abs(this.ladder.x - f.x) > B.ladderSideReach : Math.abs(o.x - f.x) > 46)) continue;
+      if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.out || o.climb.p > B.climbPullMax || (o.st === 'LADDER' && this.ladder ? Math.abs(this.ladder.x - f.x) > B.ladderSideReach : Math.abs(o.x - f.x) > 46)) continue;
       f.face = sgn(o.x - f.x) || f.face; f.landT = .35;
       this.knockOff(o, f, o.st === 'CAGE_CLIMB' ? -o.climb.side : sgn(o.x - f.x) || f.face);
       m.emit('pullDown', { a: f, v: o });

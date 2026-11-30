@@ -263,7 +263,7 @@ export class MatchManager extends Emitter {
     this.pin = { a, v, t: 0, count: 0, next: o.quick ? .4 : .55, kick: 0, need, struggle: 0, bonus: o.bonus || 1, pressure: clamp((need - 30) / 150, 0, 1), big };
     a.pin = v.pin = this.pin;
     this.ref.act = 'count'; this.ref.target = v;
-    if (v.ai) v.ai.onPinned(this.pin);
+    if (v.ai) { const S = holdStrength(a, v, { big: this.pin.bonus >= 1.3 || this.pin.big }); this.pin.rateK = holdGrip(S) * (.7 + .3 * v.stats.down) * (1 - .25 * S); v.ai.onPinned(this.pin); }   // rateK: what a press is worth here, for the computer's timing
     if (o.bonus > 1) this.emit('pinBonus', { a, v, bonus: o.bonus });
     this.emit('pin', { a, v });
   }

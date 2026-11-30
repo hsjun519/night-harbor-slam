@@ -726,7 +726,7 @@ export class InfoMenu extends Menu {
     drawText(u, `부상 ${Math.round(inj)}%`, 328, 100, { color: ic, bold: true });
     gauge(u, 328, 118, 282, 8, inj / 100, 'inj', { col: ic, colD: '#3a1450' });
     drawText(u, lvl === 'danger' ? '위험! 100%가 되면 링에 설 수 없다' : lvl === 'warn' ? '주의: 치료를 권한다' : '경기에서 받은 피해만큼 조금씩 쌓인다', 328, 130, { size: 11, color: ic });
-    drawText(u, '치료: 항구의원 · 붕대(소지품 탭)', 328, 143, { size: 11, color: UI.dim });
+    { const rs = Math.round((1 - c.injuryResist) * 100); drawText(u, '치료: 항구의원 · 붕대(소지품 탭)' + (rs > 0 ? ` · 부상 저항 -${rs}% (레벨·체력)` : ''), 328, 143, { size: 11, color: UI.dim }); }
     drawText(u, `피로 ${Math.round(d.fatigue)}`, 328, 162, { size: 11, color: d.fatigue > 70 ? '#ff8a8a' : '#c9d4ff' });
     gauge(u, 390, 166, 220, 5, d.fatigue / 100, 'stun', {});
     drawText(u, d.fatigue > 70 ? '지쳤다. 쉬거나 이온 음료를 마시자' : '잠을 자면 풀린다', 328, 178, { size: 11, color: UI.dim });

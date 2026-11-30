@@ -49,7 +49,7 @@ const mk = (o = {}) => { const m = new MatchManager(Object.assign({ mode: 'pin',
 }
 {
   check(!domeWrecked({ ow: { state: 'FIRST_INVASION_PENDING' } }) && domeWrecked({ ow: { state: 'FIRST_INVASION' } }) && domeWrecked({ ow: { state: 'GODONG_CHALLENGE' } }) && !domeWrecked({ ow: { state: 'SHIP_SUNK' } }), 'the dome falls when the LEVIATHAN comes in and stands again once she sinks');
-  check(matchStep('baegan', 1).downs === 2, '백안\'s second match: two downs');
+  check(matchStep('baegan', 1).falls === 2 && matchStep('baegan', 1).mode === 'pin', '백안\'s second match: two pinfalls (2026-11-30, was two downs)');
   let ev = 0, n = 0; for (const x of STRIP) for (const y of STRIP) for (const z of STRIP) { ev += slotPay([x, y, z], 1000); n++; }
   check(ev / n < 1000 && ev / n > 600 && hiloMult(1, false) === 0 && hiloMult(7, true) > 1, `the tables: the slot pays back ${Math.round(ev / n / 10)}%, high-low pays by the odds`);
 }

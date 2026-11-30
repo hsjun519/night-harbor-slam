@@ -2,10 +2,10 @@
 export const BALANCE = {
   // movement
   gravity: 980, walk: 104, run: 196, runAfter: .85, doubleTap: .24, accel: 1250, decel: 1500, airAccel: 520, jump: 322, maxFall: 620,
-  ropeBoost: 1.55, ropeBoostTime: .75, ropeLean: .22,
+  ropeBoost: 1.1, ropeBoostTime: .75, ropeLean: .22,   // off the ropes: running speed x1.1 (2026-11-30, was 1.55)
   moveRunHit: 1.08, moveDashHit: 1.15, moveRopeHit: 1.28,
   diveHp: .8, diveOutHp: 1.5, diveDownHp: 1.25, diveHpCap: 1.8,
-  finWait: 9,
+  finWait: 9, finWaitReach: 14, finWaitDodge: 1.6,   // a readied finisher: how long it waits, how far past its reach it still catches the foe getting up, the computer's roll away (x its dodge)
   // tap a direction twice and keep holding: dash (faster than running). K while dashing into a standing foe: the dash move
   dash: 272, dashSigCost: 15, dashSigCd: 6,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after
@@ -55,8 +55,12 @@ export const BALANCE = {
   // the computer at the dial: on each pass of the needle over the arc it hits with caseAiHit + pick * caseAiPick (less as the
   // arc narrows), presses a beat late with err * caseAiErr, or lets it go by
   caseAiHit: .18, caseAiPick: .42, caseAiErr: .4,
-  // cage: height, climb time, time to get over the top
-  cageH: 150, cageClimb: 4.0, cageOver: 2.0,
+  // the iron man's boss (고동): every ironRiseEvery s of the clock the tide rises once (up to ironRiseMax): health back, harder
+  // blows, a sharper head; and when nobody has touched him for ironRegenAfter s he gets his breath back slowly (2026-11-30)
+  ironRiseEvery: 60, ironRiseMax: 4, ironRiseHeal: .12, ironRiseK: 1.05, ironRegen: .0035, ironRegenAfter: 4,
+  // cage: height, climb time, time to get over the top, time to climb down the outside (the escape counts on the floor),
+  // how long a hand grabbed from inside holds them, how long a blow from inside stops them (2026-11-30: was 4 s up, 2 s over, no way down)
+  cageH: 150, cageClimb: 5.0, cageOver: 2.6, cageDown: 3.2, cagePullBackP: .8, cageOutRock: .55, cageGrabFrom: .7, cageGrabDown: .45,
   // fights up there: reach in height, rocked time after a blow, highest a pull from the floor reaches, down time after a fall, get-up boost while the other one escapes, dive damage per 100 px
   climbReach: .45, climbRock: .7, climbPullMax: .55, climbFallDown: 3.4, climbRally: 2.6, climbDiveBoost: .9, climbKickStagger: .55, climbPullSlip: .22,
   // how much the computer prefers stopping a climber (pull, fold) to climbing after them: 0 never, 1 always
@@ -91,6 +95,9 @@ export const BALANCE = {
   // rumble
   rumbleInterval: 21, rumbleStart: 2, rumbleMaxInRing: 5,
   // injuries (career only). Points out of 100 for losing a full health bar, plus extras.
+  // the more seasoned and the sturdier, the less a match hurts: injury x 1 / (1 + injuryLvK per level above 1 + injuryHpK per
+  // 100 health above 100) (2026-11-30)
+  injuryLvK: .02, injuryHpK: .35,
   injuryPerBar: 10.5, injuryKO: 3, injuryFinisher: 1.6, injuryRingOut: .8, injuryWarn: 55, injuryDanger: 80,
 };
 

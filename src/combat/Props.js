@@ -99,7 +99,7 @@ export class PropSystem {
       v.stun -= v.maxStun * .35; v.regenDelay = B.stunRegenDelay;
       p.vx = -p.vx * .25; p.vy = -170; p.spin = -p.spin; p.by = null; p.aim = null; p.dent = Math.min(3, p.dent + 1);
       m.hitstop(.1); m.emit('chairHit', { a: null, v, p, guarded: true, thrown: true, x: p.x, y: p.y });
-      if (v.stun <= 0) { m.stun.breakStun(v, null, -v.face * 100 / v.stats.kbr, -100, -v.face); m.emit('guardBreak', { a: v, v }); }
+      if (v.stun <= 0) { v.stun = v.maxStun * .25; m.combat.stagger(v, B.guardBreakStagger, null); m.emit('guardBreak', { a: v, v }); }
       return true;
     }
     if (!(v.fsm.is('IDLE', 'MOVE', 'ATTACK', 'TAUNT', 'JUMP', 'FALL', 'AIR_ATTACK', 'STAGGER', 'HITSTUN', 'ROPE', 'WHIPPED', 'GET_UP', 'PERCH', 'CLIMB', 'APRON') || v.st === 'GUARD')) return false;

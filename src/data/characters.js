@@ -267,10 +267,10 @@ export const CHARACTERS = {
   },
   mukhae: {
     name: '묵해', nick: '대왕오징어 · 제2항해사', style: 'tech', look: LOOKS.mukhae, stance: 'dance', color: '#ff4a5a', thug: 1, ow: 1, rank: '제2항해사',
-    stats: { hp: 140, stun: 134, atk: 1.16, grp: 1.24, spd: 1.06, jump: 1.04, rec: 1.16, down: 1.12, fin: 1.16, weight: 100, lift: 1.9, kbr: 1.15 },
+    stats: { hp: 156, stun: 148, atk: 1.24, grp: 1.3, spd: 1.08, jump: 1.04, rec: 1.18, down: 1.16, fin: 1.2, weight: 104, lift: 2.1, kbr: 1.3 },   // 2026-11-30: stronger than 백안 below him (was hp 140, atk 1.16, grp 1.24)
     chain: ['slap', 'backhand', 'spinback'], run: 'slideKick', air: 'crossbody', dive: 'diveMoon', ground: 'elbowdrop',
     moves: { front: front('giantSwing', 'irishWhip', 'headDrop', 'ddt', 'slapFest'), rear: front('anchorHold', 'ringOut', 'dragonSuplex', 'atomic', 'bulldog'), catch: 'backBody', counter: 'armDrag' },
-    finisher: 'kraken', taunt: 'tauntDance', win: 'win', ai: { aggr: .6, air: .45, grab: .6, def: .55, rope: .5, taunt: .6, dirty: .4 }, voice: .9,
+    finisher: 'kraken', taunt: 'tauntDance', win: 'win', ai: { aggr: .7, air: .45, grab: .66, def: .68, rope: .5, taunt: .3, dirty: .4 }, voice: .9,
     lines: { intro: '이기기만 하는 경기는 지루하지. 오늘은 재밌게 해 줄까?', win: '박수는 나중에. 막은 아직 안 내렸어.', lose: '하하… 이거야. 이런 경기를 기다렸어.' },
   },
   simyeon: {

@@ -295,7 +295,11 @@ export class WrestlingMoveSystem {
     L.released = true; L.committed = true;
     if (!v) return;
     v.link = null; L.v = null; L.relV = v;
-    const remaining = Math.max(0, L.remainingDown - (L.fin ? 0 : m.time - L.started));
+    // what is left of a strong down carries on after the move, unless the move stands them up and sends them off (the whip to the
+    // ropes, onto the turnbuckle, a stagger): 2026-11-30, a whip from a strong down used to fling them like a doll
+    const standsUp = !!(move.whip || move.toSeat || move.stagger);
+    const remaining = standsUp ? 0 : Math.max(0, L.remainingDown - (L.fin ? 0 : m.time - L.started));
+    if (standsUp) v.strongDown = false;
     if (!remaining && move.toSeat && v.hp > 0) { m.combo.seat(v, a); m.emit('release', { a, v, move, L }); return; }
     // a victim spun half way round (yaw) faces the other way when let go
     const yawFlip = move.yaw && Math.cos(yawAt(move, L.t) * Math.PI / 180) < 0 ? -1 : 1;

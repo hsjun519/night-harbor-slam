@@ -19,7 +19,7 @@ function run(name, cfg, setup, steps, expect, o = {}) {
   const h = m.fighters[0], v = m.fighters[1];
   if (v.ai && (o.foeCtrl || 'dummy') === 'dummy') v.ai.behavior = 'idle';
   const ev = {};
-  for (const k of ['fall', 'fallReset', 'suddenDeath', 'bossPhase', 'ladderClimb', 'ladderRaise', 'ladderUp', 'ladderFold', 'ladderCross', 'caseHit', 'caseMiss', 'caseHang', 'climbHit', 'legPull', 'climbKick', 'climbDive', 'climbFall', 'pullDown', 'cageClimb', 'cageTop', 'cageEscape', 'cageHit', 'end', 'count']) m.on(k, e => { (ev[k] = ev[k] || []).push(e); });
+  for (const k of ['cageOut', 'cagePullBack', 'fall', 'fallReset', 'suddenDeath', 'bossPhase', 'ladderClimb', 'ladderRaise', 'ladderUp', 'ladderFold', 'ladderCross', 'caseHit', 'caseMiss', 'caseHang', 'climbHit', 'legPull', 'climbKick', 'climbDive', 'climbFall', 'pullDown', 'cageClimb', 'cageTop', 'cageEscape', 'cageHit', 'end', 'count']) m.on(k, e => { (ev[k] = ev[k] || []).push(e); });
   let t = 0;
   try {
     for (let i = 0; i < 20; i++) m.update(1 / 60);
@@ -109,8 +109,8 @@ for (const lv of ['normal', 'hard']) {
 }
 // ---- cage: climb the wall from the mat; punch, kick and pull on the wall; over the top takes a moment; the floored one rallies
 run('cage: W at the ropes climbs the wall, over the top after a moment: win by escape', { special: 'cage' }, (m, h, v) => { h.x = AR.ropeR - 24; h.face = 1; v.x = AR.ropeL + 60; },
-  [{ t: .05, press: ['jump'], mx: 1 }, { t: 10, hold: ['up'], until: m => m.phase === 'end' }],
-  (m, h, v, ev) => (m.phase === 'end' && m.result.how === 'escape' && m.result.winner === h && (ev.cageClimb || []).length === 1 && (ev.cageTop || []).length === 1 && m.time > B0.cageClimb) || `phase=${m.phase} how=${m.result && m.result.how} st=${h.st}`);
+  [{ t: .05, press: ['jump'], mx: 1 }, { t: 14, hold: ['up'], until: m => m.phase === 'end' }],   // up, over, and down the outside (2026-11-30)
+  (m, h, v, ev) => (m.phase === 'end' && m.result.how === 'escape' && m.result.winner === h && (ev.cageClimb || []).length === 1 && (ev.cageTop || []).length === 1 && (ev.cageOut || []).length === 1 && m.time > B0.cageClimb + B0.cageOver + B0.cageDown * .8) || `phase=${m.phase} how=${m.result && m.result.how} st=${h.st}`);
 run('cage: K under a low climber pulls them down; they stay down a long while', { special: 'cage' }, (m, h, v) => { v.ai = null; v.ctrl = 'human'; v.x = AR.ropeR - 20; v.face = 1; m.special.cageClimbStart(v, { mx: 1 }); v.climb.p = .3; h.x = AR.ropeR - 50; h.face = 1; },
   [{ t: .1, fn: (m, h, v) => { v.intent.up = true; } }, { t: .05, press: ['grab'] }, { t: 1 }],
   (m, h, v, ev) => ((ev.pullDown || []).length === 1 && v.st === 'DOWN' && v.downTime > 2) || `pull=${(ev.pullDown || []).length} v=${v.st} down=${v.downTime}`);
