@@ -76,8 +76,9 @@ function whip(syn, keys = ['grab']) {
     step(155, ['grab']);
     const mat = 1 + B.slamBonus + .2 * B.slamBonusStrong;
     const damage = [(v.maxHp - health[0]) / mat, (health[0] - health[1]) / mat];
-    check(damage.every((d, i) => Math.abs(d - [23, 20][i]) < .0001) && ev.synergy.some(e => e.id === 'dragon2'),
-      `Dragon Suplex with ${learned}: 23 + 20 base damage, using its own follow-up`, JSON.stringify(damage));
+    const felt = (v.maxHp - health[1]);
+    check(damage.every((d, i) => Math.abs(d - [23, 14.4][i]) < .0001) && Math.abs(felt - 43) < .05 && ev.synergy.some(e => e.id === 'dragon2'),
+      `Dragon Suplex with ${learned}: 23 + 14.4 base damage, ${felt.toFixed(2)} off a foe the same size in the ring, using its own follow-up`, JSON.stringify(damage));
   }
 }
 // ---- the same move twice at most (the old endless suplex)

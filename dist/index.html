@@ -5147,8 +5147,9 @@ const SYNERGY = {
   suplex2: { kind: 'chain', a: 'suplex', b: 'suplex', run: 'follow', lift: 1, power: 1.1, cost: 160000, name: '2연속 수플렉스', how: '수플렉스가 끝나면 K: 끌어올려 한 번 더' },
   bomb2: { kind: 'chain', a: 'powerbomb', b: 'powerbomb', run: 'follow', lift: 1, power: 1.15, cost: 260000, name: '2연속 파워밤', how: '파워밤이 끝나면 K: 다시 들어 올려 한 번 더' },
   slam2: { kind: 'chain', a: 'bodySlam', b: 'bodySlam', run: 'follow', lift: 1, power: 1.1, cost: 140000, name: '2연속 바디 슬램', how: '바디 슬램이 끝나면 K: 일으켜 한 번 더' },
-  // Match the Dragon chain before its German alias. Base damage is 23 on the opener and 20 on the follow-up.
-  dragon2: { kind: 'chain', a: 'dragonSuplex', b: 'dragonSuplex', run: 'follow', power: 20 / MOVES.dragonSuplex.hp, inherited: 'german2', cost: 240000, name: '저먼에서 드래곤으로', how: '첫 드래곤 수플렉스 적중 뒤 연계 게이지가 표시되면 K' },
+  // Match the Dragon chain before its German alias. Base damage is 23 on the opener and 14.4 on the follow-up: in the ring
+  // against somebody the same size (the mat's +15%) the whole chain takes 43 (2026-11-30: the user asked for 43 as felt)
+  dragon2: { kind: 'chain', a: 'dragonSuplex', b: 'dragonSuplex', run: 'follow', power: 14.4 / MOVES.dragonSuplex.hp, inherited: 'german2', cost: 240000, name: '저먼에서 드래곤으로', how: '첫 드래곤 수플렉스 적중 뒤 연계 게이지가 표시되면 K' },
   german2: { kind: 'chain', a: 'german', b: 'german', run: 'follow', power: 1.5, cost: 200000, name: '연속 저먼', how: '첫 저먼 수플렉스가 적중한 뒤 연계 게이지가 표시되면 K' },
   // ---- 파식대 학원: special
   superBomb: { kind: 'special', a: 'powerbomb', b: 'powerbomb', run: 'follow', power: 1, cost: 320000, name: '슈퍼 파워밤 · 북해 삼연타', how: '첫 파워밤 적중 뒤 연계 게이지가 표시되면 Space (에너지 50)' },
