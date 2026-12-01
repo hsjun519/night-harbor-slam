@@ -2038,6 +2038,11 @@ const PAINT = {
   orca(p, h) { p.blob(h.paintCol || '#f4f6fa', [[-3.8, -3.2], [-1.6, -6.6], [3, -7], [5, -5.6], [2.6, -4.2], [-.6, -2.6]]); },   // 백안: an orca's white patch behind and above the eye
   gills(p, h) { for (let i = 0; i < 3; i++) p.line(h.paintCol || '#4a5868', .9, [[-2.4 + i * 1.7, 3.4], [-1.2 + i * 1.7, 8.4]]); },   // 쇄파: three gill slits
   spots(p, h) { for (const [x, y] of [[0, 3], [2.4, 6], [-2, 7], [5, 8.6], [1, 9.8], [-3, 3.6]]) p.ell(h.paintCol || '#c9c24a', x, y, .8, .8); },   // 흑린: a moray's speckles
+  fluke(p, h) {   // 고동: a blue whale's tail inked on the side of the bald head, above the ear
+    const c = h.paintCol || '#2f5f92', x = -4.4, y = -6.8;   // (inside the skull: the ear starts below y -3.5)
+    p.blob(c, [[x, y + .6], [x - 2.8, y - 1], [x - 3.4, y - 2.1], [x - 1.5, y - 1.5], [x, y - .4]]); p.blob(c, [[x, y + .6], [x + 2.8, y - 1], [x + 3.4, y - 2.1], [x + 1.5, y - 1.5], [x, y - .4]]);
+    p.line(c, .8, [[x, y + .4], [x, y + 2.8]]);
+  },
   sucker(p, h) { p.g.strokeStyle = h.paintCol || '#e8c8a8'; p.g.lineWidth = .7; for (const [x, y, r] of [[-1, 4, 1.6], [2.4, 7.4, 1.2], [-3.4, 8, 1]]) { p.g.beginPath(); p.g.ellipse(x, y, r, r, 0, 0, 7); p.g.stroke(); } },   // 심연: round scars of a squid's suckers
 };
 const GLASS = {
@@ -2647,7 +2652,8 @@ const LOOKS = {
   // 고동 (흰긴수염고래): an old captain who never stopped lifting. White-grey hair swept back, a trimmed white beard,
   // an old scar, a white captain's coat worn open over a huge chest with the blue whale inked on it, gold epaulettes,
   // navy tights, and the captain's own belt.
-  godong: { build: 'titan', scale: 1.1, skin: 'light', head: { face: 'square', hair: 'slick', hairCol: '#dde2ea', beard: 'full', wrinkle: 1, scar: 1, browTilt: .5, browW: 2.1, browCol: '#eef1f6', eye: '#2f5f92' }, top: { kind: 'opencoat', c1: '#e9ecf2', c2: '#c9a22e', emblem: 'whale', ce: '#3f78c0' }, emblemSkin: 1, bottom: { kind: 'tights', c1: '#16213e', c2: '#c9a22e', pat: 'side' }, boots: { c1: '#16213e', c2: '#c9a22e', h: .85 }, wrist: { c: '#e9ecf2', len: .3 }, coat: { c1: '#e2e6ee', len: .95, open: 1 }, epaulet: { c: '#e0b23c', fr: '#fff0a8' }, wearBelt: 'captain' },
+  // 고동: a bald head like a whale's (a blue whale's tail inked above the ear) and a long white beard, 흰긴수염고래 (2026-12-01: was slick white hair and a full beard, too like 백파)
+  godong: { build: 'titan', scale: 1.1, skin: 'light', head: { face: 'jaw', hair: 'bald', hairCol: '#eef2f8', beard: 'long', wrinkle: 1, scar: 1, browTilt: .55, browW: 2.6, browCol: '#eef1f6', eye: '#3a8ad8', paint: 'fluke', paintCol: '#2f5f92' }, top: { kind: 'opencoat', c1: '#e9ecf2', c2: '#c9a22e', emblem: 'whale', ce: '#3f78c0' }, emblemSkin: 1, bottom: { kind: 'tights', c1: '#16213e', c2: '#c9a22e', pat: 'side' }, boots: { c1: '#16213e', c2: '#c9a22e', h: .85 }, wrist: { c: '#e9ecf2', len: .3 }, coat: { c1: '#e2e6ee', len: .95, open: 1 }, epaulet: { c: '#e0b23c', fr: '#fff0a8' }, wearBelt: 'captain' },
   // before the tenth floor: the same giant in a whale mask, a navy coat and a long cloak
   godongMask: { build: 'titan', scale: 1.1, skin: 'light', head: { face: 'square', hair: 'slick', hairCol: '#dde2ea', mask: { full: 1, kind: 'whale', c1: '#eef0f4', c2: '#1a2c52', c3: '#c9a22e', noMouth: 1, rim: '#0e1628', glow: '#9fd6ff' } }, top: { kind: 'opencoat', c1: '#16213e', c2: '#c9a22e' }, bottom: { kind: 'tights', c1: '#0e1628', c2: '#c9a22e', pat: 'side' }, boots: { c1: '#0e1628', c2: '#c9a22e', h: .85 }, wrist: { c: '#16213e', len: .5 }, coat: { c1: '#121c34', len: 1.05, open: 1 }, epaulet: { c: '#c9a22e', fr: '#e0c46a' }, cape: { c1: '#0c1426', len: 1.4 }, capeAlways: 1 },
   // 심연 (향유고래): a towering vice captain, square-topped dark hair, the round scars squid leave, a long charcoal coat

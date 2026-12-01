@@ -208,6 +208,11 @@ const PAINT = {
   orca(p, h) { p.blob(h.paintCol || '#f4f6fa', [[-3.8, -3.2], [-1.6, -6.6], [3, -7], [5, -5.6], [2.6, -4.2], [-.6, -2.6]]); },   // 백안: an orca's white patch behind and above the eye
   gills(p, h) { for (let i = 0; i < 3; i++) p.line(h.paintCol || '#4a5868', .9, [[-2.4 + i * 1.7, 3.4], [-1.2 + i * 1.7, 8.4]]); },   // 쇄파: three gill slits
   spots(p, h) { for (const [x, y] of [[0, 3], [2.4, 6], [-2, 7], [5, 8.6], [1, 9.8], [-3, 3.6]]) p.ell(h.paintCol || '#c9c24a', x, y, .8, .8); },   // 흑린: a moray's speckles
+  fluke(p, h) {   // 고동: a blue whale's tail inked on the side of the bald head, above the ear
+    const c = h.paintCol || '#2f5f92', x = -4.4, y = -6.8;   // (inside the skull: the ear starts below y -3.5)
+    p.blob(c, [[x, y + .6], [x - 2.8, y - 1], [x - 3.4, y - 2.1], [x - 1.5, y - 1.5], [x, y - .4]]); p.blob(c, [[x, y + .6], [x + 2.8, y - 1], [x + 3.4, y - 2.1], [x + 1.5, y - 1.5], [x, y - .4]]);
+    p.line(c, .8, [[x, y + .4], [x, y + 2.8]]);
+  },
   sucker(p, h) { p.g.strokeStyle = h.paintCol || '#e8c8a8'; p.g.lineWidth = .7; for (const [x, y, r] of [[-1, 4, 1.6], [2.4, 7.4, 1.2], [-3.4, 8, 1]]) { p.g.beginPath(); p.g.ellipse(x, y, r, r, 0, 0, 7); p.g.stroke(); } },   // 심연: round scars of a squid's suckers
 };
 const GLASS = {
