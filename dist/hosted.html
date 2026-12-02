@@ -10496,7 +10496,7 @@ class MatchManager extends Emitter {
   quakeTick(dt) {
     const q = this.quake; q.t += dt;
     this.arena.shake = Math.max(this.arena.shake, 1.2);
-    for (const f of this.fighters) if (f.alive && f.ground && f.fsm.is('IDLE', 'MOVE', 'GUARD') && Math.random() < dt * 1.5) { f.expr = 'hurt'; f.exprT = 1; this.combat.stagger(f, .6, null); }
+    for (const f of this.fighters) if (f.alive && f.ground && f.fsm.is('IDLE', 'MOVE', 'GUARD') && this.rng.next() < dt * 1.5) { f.expr = 'hurt'; f.exprT = 1; this.combat.stagger(f, .6, null); }
     if (q.t > 3.2 && this.phase === 'fight') this.end({ draw: true, how: 'interrupted', interrupted: true, team: null });
   }
   // a short exhibition (심연 on the 8th): once the guest is worn down enough (or time runs out, or you are), the
@@ -14087,25 +14087,33 @@ return { drawSpecialBack, drawSpecialFront, caseAt };
 __m["net/Lockstep.js"] = (function () {
 // Lockstep for two players. Both browsers run the same match from the same seed and feed it the same inputs: every
 // frame each side sends its input for a frame `delay` ticks ahead, and a frame runs only when both inputs for it are in.
-// One input is one number: eight buttons and the stick (-1, 0, 1). A checksum every two seconds spots a split.
+// One input is one number: the buttons and the stick (-1, 0, 1). A checksum every two seconds spots a split.
+// The host decides `delay` and sends it with the start, so both sides use the same number. Every message carries the
+// match id `m` (the start seed): nothing from an earlier match between the same two counts in this one. A side that has
+// waited a moment asks again (`need`) and the other sends its inputs from that frame, so one lost message never stops
+// the match for good.
 const KEYS = ['up', 'down', 'downEdge', 'jump', 'atk', 'grab', 'dodge', 'fin'];
-const EDGES = ['downEdge', 'jump', 'atk', 'grab', 'dodge', 'fin'];
+const EDGES = ['downEdge', 'jump', 'atk', 'grab', 'dodge', 'fin', 'use'];
 const SLOTS = [null, 'q', 'e', 'r', 'fk'];   // Q/E/R/F held with K
-function pack(I) { let b = 0; KEYS.forEach((k, i) => { if (I[k]) b |= 1 << i; }); const mx = I.mx > .3 ? 2 : I.mx < -.3 ? 0 : 1; return b | (mx << 8) | (Math.max(0, SLOTS.indexOf(I.slot || null)) << 10); }
-function unpack(b, I) { KEYS.forEach((k, i) => { I[k] = !!(b & (1 << i)); }); I.mx = ((b >> 8) & 3) - 1; I.slot = SLOTS[(b >> 10) & 7] || null; return I; }
-const IDLE = 1 << 8;
+function pack(I) { let b = 0; KEYS.forEach((k, i) => { if (I[k]) b |= 1 << i; }); const mx = I.mx > .3 ? 2 : I.mx < -.3 ? 0 : 1; return b | (mx << 8) | (Math.max(0, SLOTS.indexOf(I.slot || null)) << 10) | (I.use ? 1 << 13 : 0); }
+function unpack(b, I) { KEYS.forEach((k, i) => { I[k] = !!(b & (1 << i)); }); I.mx = ((b >> 8) & 3) - 1; I.slot = SLOTS[(b >> 10) & 7] || null; I.use = !!(b & (1 << 13)); return I; }
+const IDLE = 1 << 8, KEEP = 150;   // frames of inputs kept for a resend
 
 class Lockstep {
-  constructor(net, localIdx, delay = 4) {
-    this.net = net; this.local = localIdx; this.delay = delay; this.frame = 0;
-    this.mine = new Map(); this.theirs = new Map(); this.sums = new Map(); this.desync = false;
-    this.pend = { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false };
+  // o.batch: frames per input message (the relay takes three at a time, twenty messages a second)
+  constructor(net, localIdx, delay = 4, id = 0, o = {}) {
+    this.net = net; this.local = localIdx; this.delay = delay; this.id = id; this.frame = 0; this.batch = o.batch || 1; this.outAge = 0;
+    this.mine = new Map(); this.theirs = new Map(); this.sums = new Map(); this.desync = false; this.out = null; this.needT = 0; this.resends = 0;
+    this.pend = { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, use: false, slot: null };
     for (let f = 0; f < delay; f++) { this.mine.set(f, IDLE); this.theirs.set(f, IDLE); }   // the first frames: nobody presses anything
     this.onData = d => {
-      if (d.t === 'in') for (let i = 0; i < d.b.length; i++) this.theirs.set(d.f + i, d.b[i]);
+      if (!d || d.m !== this.id) return;
+      if (d.t === 'in') { for (let i = 0; i < d.b.length; i++) if (d.f + i >= this.frame) this.theirs.set(d.f + i, d.b[i]); }
       else if (d.t === 'sum') this.check(d.f, d.s, false);
+      else if (d.t === 'need') this.resend(d.f);
     };
     net.on('data', this.onData);
+    for (const d of (net.recent || []).slice()) this.onData(d);   // what came in before this match was set up
   }
   // This real frame's input. Presses are kept until they go out, so a press during a stall is never lost.
   input(I) {
@@ -14113,14 +14121,22 @@ class Lockstep {
     P.mx = I.mx; P.up = I.up; P.down = I.down; P.slot = I.slot || null;
     for (const k of EDGES) if (I[k]) P[k] = true;
   }
-  // Send the input for the frame `delay` ahead of the one about to run (once per frame).
+  // The input for the frame `delay` ahead of the one about to run (once per frame). It goes out with flush().
   push() {
     const f = this.frame + this.delay;
     if (this.mine.has(f)) return;
     const b = pack(this.pend);
     this.mine.set(f, b);
     for (const k of EDGES) this.pend[k] = false;
-    this.net.send({ t: 'in', f, b: [b] });
+    if (this.out && this.out.f + this.out.b.length === f) this.out.b.push(b);
+    else { this.flush(); this.out = { t: 'in', m: this.id, f, b: [b] }; }
+  }
+  // Once per real frame: out go the inputs gathered (with batch > 1, once `batch` frames are in or have waited that many
+  // calls; `now` sends at once, as when this side is stalled and the other may be waiting for them too).
+  flush(now) {
+    if (!this.out) return;
+    if (!now && this.batch > 1 && this.out.b.length < this.batch && ++this.outAge < this.batch) return;
+    this.net.send(this.out); this.out = null; this.outAge = 0;
   }
   ready() { return this.mine.has(this.frame) && this.theirs.has(this.frame); }
   // Write both inputs of this frame into the fighters (index 0 is the host's, 1 the guest's) and move on.
@@ -14128,14 +14144,26 @@ class Lockstep {
     const a = this.mine.get(this.frame), b = this.theirs.get(this.frame);
     const by = this.local === 0 ? [a, b] : [b, a];
     for (let i = 0; i < 2; i++) if (fighters[i]) unpack(by[i], fighters[i].intent);
-    this.mine.delete(this.frame - 60); this.theirs.delete(this.frame - 60);
+    this.mine.delete(this.frame - KEEP); this.theirs.delete(this.frame - KEEP);
     this.frame++;
+  }
+  // Stuck on a frame for a moment: ask for the other side's inputs from it again (at most twice a second).
+  need(dt) {
+    this.needT -= dt;
+    if (this.needT > 0) return;
+    this.needT = .5;
+    this.net.send({ t: 'need', m: this.id, f: this.frame });
+  }
+  resend(f) {
+    const b = [];
+    for (let k = Math.max(f, this.frame - KEEP + 1); this.mine.has(k); k++) b.push(this.mine.get(k));
+    if (b.length) { this.resends++; this.net.send({ t: 'in', m: this.id, f: Math.max(f, this.frame - KEEP + 1), b }); }
   }
   sum(m) {
     if (this.frame % 120 !== 0) return;
     let s = 7;
     for (const f of m.fighters) s = (s * 31 + Math.round(f.x * 4) * 7 + Math.round(f.y * 4) * 3 + Math.round(f.hp * 10) + (f.st.length * 13)) % 1000000007;
-    this.net.send({ t: 'sum', f: this.frame, s });
+    this.net.send({ t: 'sum', m: this.id, f: this.frame, s });
     this.check(this.frame, s, true);
   }
   check(f, s, mine) {
@@ -14144,7 +14172,7 @@ class Lockstep {
     if (o.mine !== mine && o.s !== s) this.desync = true;
     this.sums.delete(f);
   }
-  dispose() { const H = this.net.handlers.data; if (H) { const i = H.indexOf(this.onData); if (i >= 0) H.splice(i, 1); } }
+  dispose() { this.flush(true); const H = this.net.handlers && this.net.handlers.data; if (H) { const i = H.indexOf(this.onData); if (i >= 0) H.splice(i, 1); } }
 }
 
 return { pack, unpack, Lockstep };
@@ -16396,7 +16424,7 @@ class MatchScene {
     game.screen.resetFx(); game.screen.goal.tint = tint.slice(); game.screen.fx.tint = tint.slice();
     game.audio.music(cfg.music || (cfg.mode === 'rumble' || cfg.mode === 'royal' ? 'rumble' : cfg.boss ? 'boss' : 'match'));
     this.online = cfg.online || null;
-    if (this.online) { this.lock = new Lockstep(this.online.net, this.online.localIdx, this.online.delay || 4); this.online.net.on('close', () => { this.netLost = true; }); this.online.net.on('data', d => { if (d && d.t === 'bye') this.netLost = true; }); }
+    if (this.online) { this.lock = this.online.lock || new Lockstep(this.online.net, this.online.localIdx, this.online.delay || 4, this.online.id || 0); this.online.net.on('close', () => { this.netLost = true; }); this.online.net.on('data', d => { if (d && d.t === 'bye') this.netLost = true; }); }
     { const SP0 = this.m.special; this.ar.setScreen(this.titleText(), (SP0 && SP0.type ? SPECIAL[SP0.type].name : MODES[this.m.mode].name) + (SP0 && SP0.falls ? ' · 3판 2선승' : SP0 && SP0.iron ? ' · 아이언맨' : ''), '#ffd65a'); }
     if (cfg.ruleText) setTimeout(() => this.hud.toast('규칙: ' + cfg.ruleText, '#ffd65a'), 600);
     { const hm = this.m.human, bf = this.m.fighters.find(f => f.char.br && (!hm || f.team !== hm.team)); if (bf) { this.ar.setScreen('BLACK ROPE', `${bf.name} — ${bf.char.nick}`, '#b066d8', true); this.game.screen.flash(.7, .3, 1, .3); } }   // their entrance: the crew's name on the board, purple light
@@ -16772,7 +16800,8 @@ class MatchScene {
   // Online: this frame's input goes out for a frame a few ticks ahead; the match steps only when both inputs are in.
   onlineTick(dt) {
     const L = this.lock, m = this.m, inp = this.game.input, I = this.netI || (this.netI = newIntent());
-    I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false;
+    if (m.phase === 'end') { L.flush(true); m.update(dt); this.stallT = 0; return; }   // the result is the same on both screens: the bows play on each one by itself
+    I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.use = false; I.slot = null;
     if (!this.paused && m.phase === 'fight') inp.fillIntent(I);
     L.input(I);
     this.netAcc = Math.min((this.netAcc || 0) + dt, 6 / 60);
@@ -16786,6 +16815,8 @@ class MatchScene {
       L.sum(m);
       this.netAcc -= 1 / 60; n++;
     }
+    L.flush(n === 0);
+    if (this.stallT > (L.batch > 1 ? 1.2 : .35)) L.need(dt);   // waited a moment (longer on the slow relay): ask for the missing inputs again
     this.pingT = (this.pingT || 0) + dt;
     if (this.pingT > 2) { this.pingT = 0; this.online.net.pingNow(); }
   }
@@ -16893,7 +16924,7 @@ class MatchScene {
     if (m.phase === 'intro') { drawText(u, `${this.game.input.label('confirm')} 건너뛰기`, 632, 346, { size: 11, align: 'r', color: UI.dim, outline: '#05060f' }); }
     if (this.online) {
       const net = this.online.net;
-      drawText(u, `온라인 · 핑 ${net.ping || '-'}ms`, 632, 330, { size: 11, align: 'r', color: UI.dim, outline: '#05060f' });
+      drawText(u, `온라인 · ${net.via === 'relay' ? '중계' : '직접'} · 핑 ${net.ping || '-'}ms`, 632, 330, { size: 11, align: 'r', color: UI.dim, outline: '#05060f' });
       if (this.stallT > .3 && !this.netLost) drawText(u, this.stallT > 6 ? '상대 응답 없음… (Esc 메뉴에서 나갈 수 있다)' : '상대 입력을 기다리는 중…', 320, 70, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' });
       if (this.lock && this.lock.desync) drawText(u, '동기화 오류: 두 화면의 경기가 어긋났다 (결과는 참고용)', 320, 84, { size: 11, align: 'c', color: '#ff8a8a', outline: '#05060f' });
       if (this.netLost) { fade(u, .6); drawText(u, '상대와 연결이 끊겼다', 320, 160, { scale: 2, align: 'c', color: '#ff8a8a', bold: true, outline: '#05060f' }); drawText(u, 'Enter 로비로', 320, 190, { size: 11, align: 'c', color: UI.dim }); }
@@ -21701,63 +21732,289 @@ class CreateScene {
 
 return { CreateScene };
 })();
+// ---- net/Relay.js
+__m["net/Relay.js"] = (function () {
+// The relay route for online 1:1. When two browsers cannot reach each other directly (some home routers and most phone
+// networks; PeerJS's own TURN relay is gone, its host names no longer resolve), the room's messages go through a public
+// MQTT broker over a secure WebSocket instead. It is slower (about 0.1 to 0.3 s each way) but it gets through. The broker
+// only carries this room's messages: the room and pick messages, button presses and checksums.
+// MQTT 3.1.1, the five packets needed: CONNECT, SUBSCRIBE, PUBLISH (QoS 0), PINGREQ, DISCONNECT.
+// Measured from Korea (2026-12-02), one way through the broker at 20 messages a second: HiveMQ about 0.28 s (99% under
+// 0.34 s), Mosquitto about 0.33 s, no message lost. broker.emqx.io is left out: past about 10 messages a second it drops
+// them without a word.
+const BROKERS = ['wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081'];
+const TOPIC = 'nhs-slam/v5/';
+const enc = new TextEncoder(), dec = new TextDecoder();
+function cat(...parts) { let n = 0; for (const p of parts) n += p.length; const o = new Uint8Array(n); let i = 0; for (const p of parts) { o.set(p, i); i += p.length; } return o; }
+function str(s) { const b = enc.encode(s); return cat(Uint8Array.of(b.length >> 8, b.length & 255), b); }
+function varLen(n) { const o = []; do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; o.push(d); } while (n > 0); return Uint8Array.from(o); }
+function packet(head, body) { return cat(Uint8Array.of(head), varLen(body.length), body); }
+const MQTT = {
+  connect: (id, keep = 120) => packet(0x10, cat(str('MQTT'), Uint8Array.of(4, 2, keep >> 8, keep & 255), str(id))),
+  subscribe: (pid, topic) => packet(0x82, cat(Uint8Array.of(pid >> 8, pid & 255), str(topic), Uint8Array.of(0))),
+  publish: (topic, text) => packet(0x30, cat(str(topic), enc.encode(text))),
+  ping: () => Uint8Array.of(0xc0, 0),
+  disconnect: () => Uint8Array.of(0xe0, 0),
+};
+// Cuts the received bytes into packets: one WebSocket message can hold several packets, or part of one.
+class MqttReader {
+  constructor() { this.buf = new Uint8Array(0); }
+  feed(chunk) {
+    this.buf = this.buf.length ? cat(this.buf, chunk) : chunk;
+    const out = [];
+    let i = 0;
+    for (;;) {
+      if (i + 2 > this.buf.length) break;
+      let m = 1, n = 0, j = i + 1, d = 128, ok = true;
+      while (d & 128) { if (j >= this.buf.length) { ok = false; break; } d = this.buf[j++]; n += (d & 127) * m; m *= 128; }
+      if (!ok || j + n > this.buf.length) break;
+      out.push({ type: this.buf[i] >> 4, flags: this.buf[i] & 15, body: this.buf.slice(j, j + n) });
+      i = j + n;
+    }
+    this.buf = this.buf.slice(i);
+    return out;
+  }
+}
+function readPublish(p) {
+  const tl = (p.body[0] << 8) | p.body[1], topic = dec.decode(p.body.subarray(2, 2 + tl));
+  const k = 2 + tl + (((p.flags >> 1) & 3) > 0 ? 2 : 0);
+  return { topic, text: dec.decode(p.body.subarray(k)) };
+}
+function clientId() { let s = 'nhs'; for (let i = 0; i < 12; i++) s += 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]; return s; }
+
+// One broker connection. ev.up(b) once subscribed, ev.msg(b, topic, obj) per message, ev.down(b) when it closes or fails.
+class Broker {
+  constructor(url, topic, ev, WS = typeof WebSocket !== 'undefined' ? WebSocket : null) {
+    this.url = url; this.topic = topic; this.ev = ev; this.up = false; this.dead = false; this.reader = new MqttReader(); this.pingT = null;
+    let ws = null;
+    try { ws = this.ws = new WS(url, ['mqtt']); } catch (e) { void e; }
+    if (!ws) { this.dead = true; setTimeout(() => ev.down(this), 0); return; }
+    ws.binaryType = 'arraybuffer';
+    this.openT = setTimeout(() => this.close(true), 9000);   // a broker that does not answer in time is skipped
+    ws.onopen = () => this.raw(MQTT.connect(clientId()));
+    ws.onmessage = e => {
+      for (const p of this.reader.feed(new Uint8Array(e.data))) {
+        if (p.type === 2) { if (p.body[1] !== 0) { this.close(true); return; } this.raw(MQTT.subscribe(1, topic)); }
+        else if (p.type === 9) { if (!this.up) { this.up = true; clearTimeout(this.openT); this.pingT = setInterval(() => this.raw(MQTT.ping()), 30000); ev.up(this); } }
+        else if (p.type === 3) { const { topic: t, text } = readPublish(p); let o = null; try { o = JSON.parse(text); } catch (err) { void err; } if (o) ev.msg(this, t, o); }
+      }
+    };
+    ws.onclose = () => this.close(true);
+    ws.onerror = () => this.close(true);
+  }
+  raw(b) { const ws = this.ws; if (ws && ws.readyState === 1) { try { ws.send(b); } catch (e) { void e; } } }
+  pub(topic, o) { this.raw(MQTT.publish(topic, JSON.stringify(o))); }
+  close(lost) {
+    if (this.dead) return;
+    this.dead = true; this.up = false; clearTimeout(this.openT); clearInterval(this.pingT);
+    const ws = this.ws;
+    if (ws) { ws.onclose = ws.onerror = ws.onmessage = null; try { if (ws.readyState === 1) ws.send(MQTT.disconnect()); ws.close(); } catch (e) { void e; } }
+    if (lost) this.ev.down(this);
+  }
+}
+
+// The relay as a connection, with the same on/send/close and `open` as a PeerJS DataConnection.
+class RelayLink {
+  constructor(broker, out) { this.broker = broker; this.out = out; this.open = true; this.h = {}; this.peer = 'relay'; }
+  on(ev, fn) { (this.h[ev] = this.h[ev] || []).push(fn); return this; }
+  emit(ev, d) { for (const fn of (this.h[ev] || []).slice()) fn(d); }
+  send(o) { if (this.open) this.broker.pub(this.out, o); }
+  lost() { if (!this.open) return; this.open = false; this.emit('close'); }
+  close() { if (!this.open) return; this.open = false; this.broker.close(false); }
+}
+
+return { MqttReader, readPublish, clientId, Broker, RelayLink, BROKERS, TOPIC, MQTT };
+})();
 // ---- net/Net.js
 __m["net/Net.js"] = (function () {
-// Peer-to-peer link for online 1:1, over WebRTC with PeerJS (MIT, inlined by the build as window.Peer). The PeerJS
-// cloud server only introduces the two browsers; the match data goes directly between them. A room code is five
-// characters; the host's peer id is PREFIX + code.
+// Online 1:1 link, by a five-character room code. Two routes:
+//  - direct: WebRTC with PeerJS (MIT, inlined by the build as window.Peer). The PeerJS cloud server only introduces the
+//    two browsers; the match data goes straight between them. The host's peer id is PREFIX + code.
+//  - relay (net/Relay.js): a public MQTT broker carries the messages. The host listens there from the moment the room
+//    opens; a guest turns to it when the direct link has not opened in P2P_WAIT, or fails. Some routers and phone
+//    networks never let a direct link through, and PeerJS's TURN relay is gone, so without this they never get in.
+// The guest picks the route that opens first and says `hi` on it; the host takes the route the `hi` came by. So both
+// always use the same one. `via` is 'p2p' or 'relay', `stage` tells the lobby what the guest is trying.
+const { BROKERS, TOPIC, Broker, RelayLink, clientId } = __m["net/Relay.js"];
 const PREFIX = 'nhs-slam-v1-', ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const NET_V = 4;
+const NET_V = 5;
+const PAGES_URL = 'hsjun519.github.io/night-harbor-slam';
+const NET_WAIT = { p2p: 6000, server: 10000, relay: 14000, noRoom: 6000, silent: 70000 };
 function newCode() { let s = ''; for (let i = 0; i < 5; i++) s += ALPHA[Math.floor(Math.random() * ALPHA.length)]; return s; }
 function cleanCode(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5); }
+function relayOnly() { try { return /[?&]relay\b/.test(location.search) || localStorage.getItem('nhsNet') === 'relay'; } catch (e) { return false; } }
+function framed() { try { return window.top !== window.self; } catch (e) { return true; } }
+function closeQuiet(c) { try { if (c) c.close(); } catch (e) { void e; } }
 
 class Net {
-  constructor() { this.peer = null; this.conn = null; this.handlers = {}; this.status = 'idle'; this.error = ''; this.role = null; this.code = ''; this.ping = 0; }
+  constructor() {
+    this.peer = null; this.conn = null; this.handlers = {}; this.status = 'idle'; this.error = ''; this.role = null; this.code = '';
+    this.ping = 0; this.pings = []; this.via = null; this.stage = ''; this.recent = [];
+    this.brokers = []; this.timers = []; this.pending = []; this.watch = null;
+    this.gid = ''; this.relayOn = false; this.p2pDown = false; this.reached = false; this.noRoom = false; this.lastIn = 0;
+  }
   on(ev, fn) { (this.handlers[ev] = this.handlers[ev] || []).push(fn); return this; }
   off(ev) { delete this.handlers[ev]; }
   emit(ev, d) { for (const fn of (this.handlers[ev] || []).slice()) fn(d); }
   get available() { return typeof window !== 'undefined' && typeof window.Peer === 'function'; }
   get connected() { return !!(this.conn && this.conn.open); }
+  get pingHi() { return this.pings.length ? Math.max(...this.pings) : 0; }
+  get pingMid() { const a = this.pings.slice().sort((x, y) => x - y); return a.length ? a[a.length >> 1] : 0; }
+  later(fn, ms) { const t = setTimeout(fn, ms); this.timers.push(t); return t; }
+  waiting() { return !this.conn && this.status !== 'error' && this.status !== 'idle'; }
+
+  // ---- host: a PeerJS room and a relay inbox at the same time
   host(code) {
-    if (!this.available) return this.fail('온라인 모듈을 불러오지 못했다');
-    this.close(); this.role = 'host'; this.code = code; this.setStatus('opening');
-    const p = this.peer = new window.Peer(PREFIX + code, { debug: 0 });
-    p.on('open', () => this.setStatus('waiting'));
-    p.on('connection', c => { if (this.conn && this.conn.open) { try { c.close(); } catch (e) { void e; } return; } this.attach(c); });
-    p.on('error', e => this.fail(e && e.type === 'unavailable-id' ? '이미 쓰이는 코드다. 방을 다시 만들자' : e && e.type === 'network' ? '네트워크 오류: 인터넷 연결을 확인하자' : '연결 서버 오류 (' + (e && e.type || e) + ')'));
-    p.on('disconnected', () => { if (!this.connected && this.status !== 'error') this.fail('연결 서버와 끊어졌다'); });
+    this.close(); this.role = 'host'; this.code = code; this.setStatus('opening'); this.stage = 'server';
+    if (this.available && !relayOnly()) {
+      const p = this.peer = new window.Peer(PREFIX + code, { debug: 0 });
+      p.on('open', () => { this.reached = true; this.roomUp(); });
+      p.on('connection', c => { if (this.conn) { closeQuiet(c); return; } this.direct(c); });
+      p.on('error', e => {
+        if (e && e.type === 'unavailable-id') { this.fail('이미 쓰이는 코드다. 방을 다시 만들자'); return; }
+        this.p2pDown = true; this.roomCheck();
+      });
+      // the link to the connection server dropped while waiting: get the same room id back
+      p.on('disconnected', () => { if (this.peer === p && this.waiting()) this.later(() => { try { if (this.peer === p && !p.destroyed && this.waiting()) p.reconnect(); } catch (e) { void e; } }, 2000); });
+    } else this.p2pDown = true;
+    this.relayHost();
   }
+  roomUp() { if (this.status === 'opening') this.setStatus('waiting'); }
+  roomCheck() { if (this.status === 'opening' && this.p2pDown && !this.brokers.some(b => !b.dead)) this.fail(this.reachMsg()); }
+  relayHost() {
+    const code = this.code, inbox = TOPIC + code + '/h';
+    this.relayOn = true;
+    const ev = {
+      up: () => { this.reached = true; this.roomUp(); },
+      msg: (b, t, o) => {
+        if (t === inbox + '/hello') { if (o.t === 'hello' && o.g && (!this.conn || this.conn.g === o.g)) b.pub(TOPIC + code + '/g/' + o.g, { t: 'welcome' }); return; }
+        const g = t.slice(inbox.length + 1);
+        if (!this.conn && o.t === 'hi' && g) { const L = new RelayLink(b, TOPIC + code + '/g/' + g); L.g = g; this.adopt(L, 'relay'); return; }
+        const c = this.conn;
+        if (c && c.broker === b && c.g === g) c.emit('data', o);
+      },
+      down: () => this.roomCheck(),
+    };
+    for (const url of BROKERS) this.openBroker(url, inbox + '/#', ev, true);
+  }
+
+  // ---- guest: the direct link first, the relay when it does not open in time
   join(code) {
-    if (!this.available) return this.fail('온라인 모듈을 불러오지 못했다');
-    this.close(); this.role = 'guest'; this.code = code; this.setStatus('opening');
-    const p = this.peer = new window.Peer(undefined, { debug: 0 });
-    p.on('open', () => { this.setStatus('joining'); this.attach(p.connect(PREFIX + code, { reliable: true, serialization: 'json' })); });
-    p.on('error', e => this.fail(e && e.type === 'peer-unavailable' ? '그런 방이 없다. 코드를 확인하자' : e && e.type === 'network' ? '네트워크 오류: 인터넷 연결을 확인하자' : '연결 오류 (' + (e && e.type || e) + ')'));
+    this.close(); this.role = 'guest'; this.code = code; this.setStatus('opening'); this.stage = 'server'; this.gid = clientId();
+    if (this.available && !relayOnly()) {
+      const p = this.peer = new window.Peer(undefined, { debug: 0 });
+      p.on('open', () => {
+        if (this.conn || this.status === 'error') return;
+        this.reached = true; this.setStage('p2p');
+        this.direct(p.connect(PREFIX + code, { reliable: true, serialization: 'json' }));
+        this.later(() => this.relayJoin(), NET_WAIT.p2p);
+      });
+      p.on('error', e => { if (this.conn) return; if (e && e.type === 'peer-unavailable') this.noRoom = true; this.p2pDown = true; this.relayJoin(); });
+      this.later(() => this.relayJoin(), NET_WAIT.server);   // the connection server itself is slow or out of reach
+    } else this.relayJoin();
   }
-  attach(c) {
-    this.conn = c;
-    c.on('open', () => { this.setStatus('connected'); this.emit('open'); });
-    c.on('data', d => {
-      if (d && d.t === 'png') { this.send({ t: 'pog', s: d.s }); return; }
-      if (d && d.t === 'pog') { this.ping = Math.round(performance.now() - d.s); return; }
-      this.emit('data', d);
+  relayJoin() {
+    if (this.conn || this.relayOn || this.role !== 'guest' || !this.waiting()) return;
+    this.relayOn = true; this.setStage('relay');
+    const code = this.code, mine = TOPIC + code + '/g/' + this.gid, toHost = TOPIC + code + '/h/';
+    const ev = {
+      up: b => { this.reached = true; const hello = () => { if (!this.conn && !b.dead && this.waiting()) { b.pub(toHost + 'hello', { t: 'hello', g: this.gid, v: NET_V }); this.later(hello, 1200); } }; hello(); },
+      msg: (b, t, o) => {
+        if (t !== mine) return;
+        if (o.t === 'welcome') { if (!this.conn) { const L = new RelayLink(b, toHost + this.gid); if (this.adopt(L, 'relay')) L.send({ t: 'hi', g: this.gid }); } return; }
+        const c = this.conn;
+        if (c && c.broker === b) c.emit('data', o);
+      },
+      down: () => {},
+    };
+    for (const url of BROKERS) this.openBroker(url, mine, ev, false);
+    // PeerJS found no such room and the relay has had time to hear from the host: the code is wrong
+    this.later(() => { if (this.waiting() && this.noRoom && this.brokers.some(b => b.up)) this.fail('그런 방이 없다. 코드를 확인하자'); }, NET_WAIT.noRoom);
+    this.later(() => { if (this.waiting()) this.fail(!this.reached ? this.reachMsg() : this.noRoom ? '그런 방이 없다. 코드를 확인하자' : '방에 연결하지 못했다.\n코드를 확인하고, 둘 다 같은 주소에서 새로 고침한 뒤 다시 해 보자.'); }, NET_WAIT.relay);
+  }
+
+  // ---- both
+  // A direct link on its way. The guest takes it when it opens and says hi; the host takes it when that hi comes.
+  direct(c) {
+    this.pending.push(c);
+    if (this.role === 'guest') c.on('open', () => { if (this.adopt(c, 'p2p')) c.send({ t: 'hi', g: this.gid }); else closeQuiet(c); });
+    else {
+      c.on('open', () => { if (!this.conn) c.send({ t: 'room', v: NET_V, early: true }); });   // a guest on an older page never says hi: this tells it to reload
+      c.on('data', d => { if (!this.conn && d && d.t === 'hi') this.adopt(c, 'p2p'); });
+    }
+    const gone = () => { if (this.conn !== c && this.role === 'guest') { this.p2pDown = true; this.relayJoin(); } };   // failed before it opened: try the relay now
+    c.on('error', gone); c.on('close', gone);
+  }
+  openBroker(url, topic, ev, retry, tries = 0) {
+    const b = new Broker(url, topic, {
+      up: x => ev.up(x),
+      msg: (x, t, o) => ev.msg(x, t, o),
+      down: x => {
+        this.brokers = this.brokers.filter(y => y !== x);
+        if (this.conn && this.conn.broker === x) { this.conn.lost(); return; }
+        if (retry && this.relayOn && this.waiting() && tries < 30) this.later(() => { if (this.relayOn && this.waiting()) this.openBroker(url, topic, ev, retry, tries + 1); }, Math.min(15000, 2000 + tries * 1000));
+        ev.down(x);
+      },
     });
-    c.on('close', () => { if (this.status !== 'idle') { this.setStatus('closed'); this.emit('close'); } });
-    c.on('error', () => { this.setStatus('closed'); this.emit('close'); });
+    this.brokers.push(b);
+    return b;
+  }
+  adopt(c, via) {
+    if (this.conn || this.status === 'error' || this.status === 'idle') return false;
+    this.conn = c; this.via = via; this.stage = via;
+    for (const t of this.timers) clearTimeout(t);
+    this.timers = [];
+    for (const x of this.pending) if (x !== c) closeQuiet(x);
+    this.pending = [];
+    if (via === 'p2p') { this.relayOn = false; for (const b of this.brokers) b.close(false); this.brokers = []; }
+    else { for (const b of this.brokers) if (b !== c.broker) b.close(false); this.brokers = [c.broker]; if (this.role === 'guest' && this.peer) { const p = this.peer; this.peer = null; try { p.destroy(); } catch (e) { void e; } } }
+    c.on('data', d => this.onIn(c, d));
+    const lost = () => { if (this.conn === c && this.status !== 'idle') { this.setStatus('closed'); this.emit('close'); } };
+    c.on('close', lost); c.on('error', lost);
+    this.lastIn = Date.now();
+    this.watch = setInterval(() => this.keepAlive(), 2000);
+    this.setStatus('connected'); this.emit('open');
+    return true;
+  }
+  onIn(c, d) {
+    if (this.conn !== c || !d) return;
+    this.lastIn = Date.now();
+    if (d.t === 'png') { this.send({ t: 'pog', s: d.s }); return; }
+    if (d.t === 'pog') { const p = Math.max(1, Math.round(performance.now() - d.s)); this.ping = p; this.pings.push(p); if (this.pings.length > 5) this.pings.shift(); return; }
+    if (d.t === 'hi' || d.t === 'welcome' || (d.t === 'room' && d.early)) return;
+    if (d.t === 'in' || d.t === 'sum' || d.t === 'need') { this.recent.push(d); if (this.recent.length > 240) this.recent.shift(); }   // a lockstep set up a moment later reads these
+    this.emit('data', d);
+  }
+  // Every two seconds: a ping (the round trip for the input delay). Nothing at all from the other side for a long time on the
+  // relay means it is gone (a relay has no close of its own when the other browser shuts).
+  keepAlive() {
+    if (!this.connected) return;
+    this.pingNow();
+    if (this.via === 'relay' && Date.now() - this.lastIn > NET_WAIT.silent) this.conn.lost();
   }
   send(o) { if (this.conn && this.conn.open) { try { this.conn.send(o); } catch (e) { void e; } } }
   pingNow() { this.send({ t: 'png', s: performance.now() }); }
   setStatus(s) { this.status = s; this.emit('status', s); }
-  fail(msg) { this.status = 'error'; this.error = msg; this.emit('error', msg); }
+  setStage(s) { this.stage = s; this.emit('status', this.status); }
+  reachMsg() { return '연결 서버에 닿지 않는다. 인터넷 연결을 확인하자.' + (framed() ? `\n이 창 안에서는 막혔을 수 있다: ${PAGES_URL} 에서 하자.` : ''); }
+  fail(msg) { const role = this.role, code = this.code; this.close(); this.role = role; this.code = code; this.status = 'error'; this.error = msg; this.emit('error', msg); }
   close() {
     const c = this.conn, p = this.peer;
-    this.conn = null; this.peer = null; this.status = 'idle';
-    try { if (c) c.close(); } catch (e) { void e; }
+    this.conn = null; this.peer = null; this.status = 'idle'; this.via = null; this.stage = '';
+    this.relayOn = false; this.p2pDown = false; this.reached = false; this.noRoom = false;
+    for (const t of this.timers) clearTimeout(t);
+    this.timers = [];
+    clearInterval(this.watch); this.watch = null;
+    for (const x of this.pending) closeQuiet(x);
+    this.pending = [];
+    closeQuiet(c);
     try { if (p) p.destroy(); } catch (e) { void e; }
+    for (const b of this.brokers) b.close(false);
+    this.brokers = []; this.pings = []; this.ping = 0; this.recent = [];
   }
 }
 
-return { newCode, cleanCode, Net, NET_V };
+return { newCode, cleanCode, Net, NET_V, PAGES_URL, NET_WAIT };
 })();
 // ---- scenes/OnlineScene.js
 __m["scenes/OnlineScene.js"] = (function () {
@@ -21772,6 +22029,7 @@ const { CHARACTERS, ROSTER_IDS } = __m["data/characters.js"];
 const { ARENAS } = __m["combat/arena.js"];
 const { Mannequin } = __m["scenes/TitleScene.js"];
 const { Net, NET_V, newCode, cleanCode } = __m["net/Net.js"];
+const { Lockstep } = __m["net/Lockstep.js"];
 const PLAY_IDS = ['rookie', ...ROSTER_IDS];
 const NET_TYPES = [
   { id: 'single', name: '싱글 매치', cfg: { mode: 'single' } },
@@ -21785,12 +22043,21 @@ const NET_TYPES = [
 ];
 const NET_ARENAS = ['hall', 'pier', 'dome', 'gym', 'basement'];
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ', DIGITS = '23456789';
+const errLines = msg => String(msg || '연결 오류').split(String.fromCharCode(10));   // an error can say what to try on a second line
 
+// Frames of input delay, from the round trip measured in the lobby. Only the host works it out; it goes to the guest
+// with the start, because two different numbers stop the match for good a few frames in. Direct: the highest of the
+// last few round trips (small and steady). Relay: the middle one, plus room for its jitter and for the inputs going out
+// three frames at a time.
+function netDelay(net) {
+  if (net && net.via === 'relay') return clamp(6 + Math.ceil((net.pingMid || net.ping || 600) / 2 / 16.7), 12, 40);
+  return clamp(2 + Math.ceil(((net && (net.pingHi || net.ping)) || 60) / 2 / 16.7), 3, 12);
+}
 function onlineConfig(start, localIdx, net) {
   const T = NET_TYPES.find(t => t.id === start.type) || NET_TYPES[0];
   const ent = (i) => ({ char: start.chars[i], ctrl: i === localIdx ? 'human' : 'remote', name: CHARACTERS[start.chars[i]] ? CHARACTERS[start.chars[i]].name : undefined });
-  const delay = Math.max(3, Math.min(8, 2 + Math.ceil(((net && net.ping) || 60) / 2 / 16.7)));   // frames of input delay from the measured ping
-  return Object.assign({ arena: start.arena }, T.cfg, { seed: start.seed, skipIntro: true, entrants: [ent(0), ent(1)], online: { net, localIdx, delay }, music: 'match', title: `온라인 · ${T.name}` });
+  const delay = start.delay || netDelay(net);
+  return Object.assign({ arena: start.arena }, T.cfg, { seed: start.seed, skipIntro: true, entrants: [ent(0), ent(1)], online: { net, localIdx, delay, id: start.seed }, music: 'match', title: `온라인 · ${T.name}` });
 }
 
 class OnlineScene {
@@ -21829,11 +22096,18 @@ class OnlineScene {
       this.launch(d.start, 1);
     } else if (d.t === 'bye') { this.state = 'error'; this.msg = '상대가 방을 나갔다.'; }
   }
-  start(s) { this.net.send({ t: 'start', start: s }); this.launch(s, 0); }
-  launch(s, localIdx) {
+  start(s) { s.delay = netDelay(this.net); this.launch(s, 0, true); }
+  // The lockstep is set up here, before the screen fades to the match: the other side's first inputs can arrive during the
+  // fade, and a lockstep made with the match scene would miss them and wait for them forever.
+  launch(s, localIdx, send) {
     const g = this.game, net = this.net, room = { type: s.type, arena: s.arena }, foe = s.chars[1 - localIdx];
-    g.playMatch(onlineConfig(s, localIdx, net), res => g.go(() => new OnlineScene(g, { net, after: res, room, foe })));
+    const cfg = onlineConfig(s, localIdx, net);
+    cfg.online.lock = new Lockstep(net, localIdx, cfg.online.delay, cfg.online.id, { batch: net.via === 'relay' ? 3 : 1 });
+    if (send) net.send({ t: 'start', start: s });
+    g.playMatch(cfg, res => g.go(() => new OnlineScene(g, { net, after: res, room, foe })));
   }
+  // What the guest is trying while it joins.
+  joinText() { const s = this.net.stage; return s === 'relay' ? '직접 연결이 안 된다 · 중계 서버로 연결하는 중…' : s === 'p2p' ? '방을 찾았다 · 직접 연결하는 중…' : '연결 서버에 접속하는 중…'; }
   // ---- the menus
   rows() {
     const v = this.v;
@@ -21853,6 +22127,8 @@ class OnlineScene {
     const inp = this.game.input, A = this.game.audio, v = this.v;
     if (this.net.connected) { this.pingT = (this.pingT || 0) + dt; if (this.pingT > 1) { this.pingT = 0; this.net.pingNow(); } }
     if (this.state === 'join') { this.typeCode(inp, A); return; }
+    // opening a room or joining one: no buttons on screen, so only Esc leaves (Enter pressed again while waiting must not close the room)
+    if (this.state === 'hostOpen' || this.state === 'joining') { if (inp.rawPressed('Escape')) { A.sfx('back'); this.leave(); } return; }
     const R = this.rows();
     this.row = clamp(this.row, 0, R.length - 1);
     if (inp.pressed('up')) { this.row = (this.row + R.length - 1) % R.length; A.sfx('ui'); }
@@ -21873,8 +22149,10 @@ class OnlineScene {
     }
   }
   typeCode(inp, A) {
-    if (inp.menuPressed('cancel') && !this.code) { A.sfx('back'); this.state = 'menu'; this.row = 1; return; }
-    if (inp.rawPressed('Backspace') || (inp.menuPressed('cancel') && this.code)) { this.code = this.code.slice(0, -1); A.sfx('type'); return; }
+    // only the real Esc and Backspace here: the menus' other cancel key is L, and L is a letter of the codes
+    const esc = inp.rawPressed('Escape');
+    if (esc && !this.code) { A.sfx('back'); this.state = 'menu'; this.row = 1; return; }
+    if (inp.rawPressed('Backspace') || (esc && this.code)) { this.code = this.code.slice(0, -1); A.sfx('type'); return; }
     for (const ch of LETTERS + DIGITS) {
       const code = /\d/.test(ch) ? 'Digit' + ch : 'Key' + ch;
       if (inp.rawPressed(code) || inp.rawPressed('Numpad' + ch)) { if (this.code.length < 5) { this.code += ch; A.sfx('type'); } }
@@ -21904,7 +22182,7 @@ class OnlineScene {
     if (foe) this.man.draw(w, foe.look, foe.stance, 560, 300, -1, this.t + 1, { env: { rim: '#49d6ff' } });
     u.clearRect(0, 0, VIEW_W, VIEW_H);
     drawText(u, '온라인 대전 · 1:1', 20, 14, { scale: 2, color: '#ffd65a', bold: true, outline: '#05060f' });
-    const sub = { menu: '친구와 방 코드로 1:1. 방을 만든 쪽이 경기 종류와 경기장을 정한다.', host: '선수와 경기를 고르고 방을 만들면 다섯 글자 코드가 나온다.', hostOpen: this.net.status === 'waiting' ? '상대가 코드를 입력하면 연결된다.' : '방을 여는 중…', hostWait: '상대가 코드를 입력하면 연결된다.', join: '받은 코드 다섯 글자를 입력하고 Enter.', joining: '방을 찾는 중…', guestPick: '선수를 고르고 준비 완료를 누르면 시작된다.', after: this.net.role === 'host' ? '바꿀 것이 있으면 바꾸고 다시 하기.' : '다음 선수를 고르고 준비 완료.', error: '' }[this.state] || '';
+    const sub = { menu: '친구와 방 코드로 1:1. 방을 만든 쪽이 경기 종류와 경기장을 정한다.', host: '선수와 경기를 고르고 방을 만들면 다섯 글자 코드가 나온다.', hostOpen: this.net.status === 'waiting' ? '상대가 코드를 입력하면 연결된다.' : '방을 여는 중…', hostWait: '상대가 코드를 입력하면 연결된다.', join: '받은 코드 다섯 글자를 입력하고 Enter.', joining: this.joinText(), guestPick: '선수를 고르고 준비 완료를 누르면 시작된다.', after: this.net.role === 'host' ? '바꿀 것이 있으면 바꾸고 다시 하기.' : '다음 선수를 고르고 준비 완료.', error: '' }[this.state] || '';
     drawText(u, sub, 20, 46, { size: 11, color: UI.dim });
     if (this.state === 'hostOpen' || this.state === 'hostWait') {
       panel(u, 20, 70, 290, 120, { accent: '#ffd65a', alpha: .94 });
@@ -21919,12 +22197,12 @@ class OnlineScene {
       drawText(u, '방 코드 입력', 34, 80, { size: 11, color: UI.dim });
       const s = (this.code + '_____').slice(0, 5);
       drawText(u, s.split('').join(' '), 165, 104, { scale: 3, align: 'c', color: this.state === 'joining' ? '#9aa6d6' : '#ffffff', bold: true, outline: '#05060f' });
-      drawText(u, this.state === 'joining' ? '방을 찾는 중…' : this.msg || '영문·숫자 다섯 글자 · Backspace 지우기 · Esc 뒤로', 165, 152, { size: 11, align: 'c', color: this.msg ? '#ff8a8a' : UI.dim });
+      drawText(u, this.state === 'joining' ? this.joinText() : this.msg || '영문·숫자 다섯 글자 · Backspace 지우기 · Esc 뒤로', 165, 152, { size: 11, align: 'c', color: this.msg ? '#ff8a8a' : UI.dim });
     }
     if (this.state === 'guestPick' && this.room) { const T = NET_TYPES.find(t => t.id === this.room.type); drawText(u, `호스트가 정한 경기: ${T ? T.name : this.room.type} · ${ARENAS[(T && T.cfg.arena) || this.room.arena].name}`, 20, 60, { size: 11, color: '#ffd65a' }); }
     if (this.state === 'after' && this.after) { const r = this.after; drawText(u, r.quit ? '경기를 중단했다.' : r.draw ? '무승부!' : r.won ? '승리!' : '패배…', 165, 76, { scale: 2, align: 'c', color: r.won ? '#ffd65a' : '#c9d4ff', bold: true, outline: '#05060f' }); }
-    if (this.state === 'error') { panel(u, 20, 70, 300, 60, { accent: '#ff5b5b', alpha: .94 }); drawText(u, this.msg || '연결 오류', 34, 90, { size: 11, color: '#ff8a8a' }); }
-    const R = this.rows(), y0 = this.state === 'hostOpen' || this.state === 'hostWait' || this.state === 'join' || this.state === 'joining' ? 200 : this.state === 'error' ? 140 : this.state === 'after' ? 110 : 76;
+    if (this.state === 'error') { const L = errLines(this.msg); panel(u, 20, 70, 420, 28 + L.length * 16, { accent: '#ff5b5b', alpha: .94 }); L.forEach((s, i) => drawText(u, s, 34, 86 + i * 16, { size: 11, color: i ? '#ffc2c2' : '#ff8a8a' })); }
+    const R = this.rows(), y0 = this.state === 'hostOpen' || this.state === 'hostWait' || this.state === 'join' || this.state === 'joining' ? 200 : this.state === 'error' ? 118 + errLines(this.msg).length * 16 : this.state === 'after' ? 110 : this.state === 'guestPick' ? 94 : 76;
     if (this.state !== 'join' && this.state !== 'joining' && this.state !== 'hostOpen') {
       panel(u, 14, y0 - 8, 300, R.length * 19 + 14, { alpha: .92 });
       R.forEach((r, i) => {
@@ -21934,13 +22212,14 @@ class OnlineScene {
         if (r.list) drawText(u, '◀ ' + r.show(v[r.k]) + ' ▶', 302, y, { align: 'r', color: on ? '#ffd65a' : '#c9d4ff' });
       });
     }
-    if (net.connected) drawText(u, `연결됨 · 핑 ${net.ping || '-'}ms`, 630, 14, { size: 11, align: 'r', color: '#6be38a', outline: '#05060f' });
-    if (!net.available) drawText(u, '이 브라우저에서는 온라인 모듈을 불러오지 못했다', 630, 30, { size: 11, align: 'r', color: '#ff8a8a', outline: '#05060f' });
+    if (net.connected) drawText(u, `연결됨 · ${net.via === 'relay' ? '중계' : '직접'} · 핑 ${net.ping || '-'}ms`, 630, 14, { size: 11, align: 'r', color: '#6be38a', outline: '#05060f' });
+    if (net.connected && net.via === 'relay') drawText(u, '직접 연결이 막혀 중계 서버로 이어졌다 · 입력이 조금 늦게 들어간다', 630, 30, { size: 11, align: 'r', color: '#ffd65a', outline: '#05060f' });
+    if (!net.available) drawText(u, '이 브라우저에서는 직접 연결을 못 한다 · 중계 서버로만 잇는다', 630, 46, { size: 11, align: 'r', color: '#ff8a8a', outline: '#05060f' });
     prompt(u, ['↑↓'], '항목', 20, 338, {}); prompt(u, ['←→'], '바꾸기', 90, 338, {}); prompt(u, ['Enter'], '결정', 170, 338, {}); prompt(u, ['Esc'], '뒤로', 250, 338, {});
   }
 }
 
-return { onlineConfig, OnlineScene, NET_TYPES };
+return { netDelay, onlineConfig, OnlineScene, NET_TYPES };
 })();
 // ---- main.js
 __m["main.js"] = (function () {

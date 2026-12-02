@@ -8,7 +8,15 @@
 - **플레이:** `dist/index.html`을 더블클릭하면 됩니다(인터넷 연결 불필요).
 - **개발용 서버:** `node serve.mjs` → <http://127.0.0.1:4390/dev.html> (모듈 원본) 또는 <http://127.0.0.1:4390/> (빌드본)
 - **빌드:** `node build.mjs` → `dist/index.html` 하나로 묶습니다.
-- **테스트:** `node tests/sim.mjs 36` (AI 대 AI 전 모드), `node tests/scripted.mjs` (사람 입력 시나리오), `node tests/props.mjs` (의자·난입·돌진·코너 기술), `node tests/save.mjs` (저장 슬롯·예전 저장 옮기기), `node tests/ladder.mjs 18` (난이도 사다리), `npm run test:e2e` (헤드리스 크롬에서 키보드만으로 커리어 진행: 한글 입력기 Enter, 문·대화·메뉴·경기·의원·훈련·이어하기·게임 오버. 크롬 경로는 `CHROME_PATH`로 바꿀 수 있음)
+- **테스트:** `node tests/sim.mjs 36` (AI 대 AI 전 모드), `node tests/scripted.mjs` (사람 입력 시나리오), `node tests/props.mjs` (의자·난입·돌진·코너 기술), `node tests/save.mjs` (저장 슬롯·예전 저장 옮기기), `node tests/ladder.mjs 18` (난이도 사다리), `node tests/online.mjs` (온라인 동기화·잃은 메시지·중계 연결), `node tests/online-real.mjs [direct|relay]` (인터넷 필요: 이 PC의 크롬 두 개를 실제 서버로 잇는 대전), `npm run test:e2e` (헤드리스 크롬에서 키보드만으로 커리어 진행: 한글 입력기 Enter, 문·대화·메뉴·경기·의원·훈련·이어하기·게임 오버. 크롬 경로는 `CHROME_PATH`로 바꿀 수 있음)
+
+## 온라인 대전 (1:1)
+
+- 타이틀의 **온라인 대전 (1:1)**에서 한 사람이 방을 만들면 다섯 글자 코드가 나온다. 다른 사람은 **코드로 참가**에서 그 코드를 친다.
+- 둘 다 같은 주소 <https://hsjun519.github.io/night-harbor-slam/>에서 하자. 게임이 다른 페이지 안에 들어 있으면 연결이 막힐 수 있다.
+- **직접 연결:** WebRTC를 쓴다(PeerJS, MIT). PeerJS 서버는 두 브라우저를 소개만 하고, 경기 데이터는 두 PC 사이를 바로 오간다.
+- **중계 연결:** 직접 연결이 6초 안에 안 열리면 공개 MQTT 브로커(HiveMQ, Mosquitto)를 거쳐 잇는다. 이 경우 입력이 0.3~0.4초쯤 늦게 들어간다. 브로커로 가는 것은 이 방의 메시지(선수 선택, 버튼 입력, 검사값)뿐이다.
+- 두 화면은 같은 시드로 같은 경기를 돌리고 서로의 입력만 주고받는다(lockstep). 입력 지연은 호스트가 핑을 재서 정한다.
 
 ## 조작
 
@@ -110,6 +118,7 @@
 | CharacterData | `src/data/characters.js`, `src/data/looks.js` |
 | UIManager | `src/render/HUD.js`, `src/render/ui.js`, `src/scenes/*`, `src/world/menus.js` |
 | AudioManager | `src/core/AudioManager.js` |
+| 온라인 1:1 | `src/net/Net.js`(직접·중계 연결), `src/net/Relay.js`(MQTT 중계), `src/net/Lockstep.js`(입력 동기화), `src/scenes/OnlineScene.js`(로비) |
 | 부두·엔딩 | `src/world/harbor.js`(기금 규칙), `src/world/endings.js`(엔딩 조건·하이라이트·각본), `src/world/endingStory.js`(컷신), `src/scenes/EndingScene.js`(THE FINAL BELL) |
 
 수치는 `src/data/balance.js`, 공격은 같은 파일의 `ATTACKS`, 기술과 피니셔는 `src/data/moves.js`, 선수는 `src/data/characters.js`와 `looks.js`에 있습니다. 새 선수는 이 두 파일에 항목을 추가하면 되고, 새 기술은 `MOVES`에 항목을 추가한 뒤 선수의 `moves`에 넣으면 됩니다. 전투 시뮬레이션은 DOM을 쓰지 않아 Node에서 그대로 돌아갑니다.

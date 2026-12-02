@@ -571,7 +571,7 @@ export class MatchManager extends Emitter {
   quakeTick(dt) {
     const q = this.quake; q.t += dt;
     this.arena.shake = Math.max(this.arena.shake, 1.2);
-    for (const f of this.fighters) if (f.alive && f.ground && f.fsm.is('IDLE', 'MOVE', 'GUARD') && Math.random() < dt * 1.5) { f.expr = 'hurt'; f.exprT = 1; this.combat.stagger(f, .6, null); }
+    for (const f of this.fighters) if (f.alive && f.ground && f.fsm.is('IDLE', 'MOVE', 'GUARD') && this.rng.next() < dt * 1.5) { f.expr = 'hurt'; f.exprT = 1; this.combat.stagger(f, .6, null); }
     if (q.t > 3.2 && this.phase === 'fight') this.end({ draw: true, how: 'interrupted', interrupted: true, team: null });
   }
   // a short exhibition (심연 on the 8th): once the guest is worn down enough (or time runs out, or you are), the

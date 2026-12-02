@@ -56,7 +56,7 @@ export class MatchScene {
     game.screen.resetFx(); game.screen.goal.tint = tint.slice(); game.screen.fx.tint = tint.slice();
     game.audio.music(cfg.music || (cfg.mode === 'rumble' || cfg.mode === 'royal' ? 'rumble' : cfg.boss ? 'boss' : 'match'));
     this.online = cfg.online || null;
-    if (this.online) { this.lock = new Lockstep(this.online.net, this.online.localIdx, this.online.delay || 4); this.online.net.on('close', () => { this.netLost = true; }); this.online.net.on('data', d => { if (d && d.t === 'bye') this.netLost = true; }); }
+    if (this.online) { this.lock = this.online.lock || new Lockstep(this.online.net, this.online.localIdx, this.online.delay || 4, this.online.id || 0); this.online.net.on('close', () => { this.netLost = true; }); this.online.net.on('data', d => { if (d && d.t === 'bye') this.netLost = true; }); }
     { const SP0 = this.m.special; this.ar.setScreen(this.titleText(), (SP0 && SP0.type ? SPECIAL[SP0.type].name : MODES[this.m.mode].name) + (SP0 && SP0.falls ? ' · 3판 2선승' : SP0 && SP0.iron ? ' · 아이언맨' : ''), '#ffd65a'); }
     if (cfg.ruleText) setTimeout(() => this.hud.toast('규칙: ' + cfg.ruleText, '#ffd65a'), 600);
     { const hm = this.m.human, bf = this.m.fighters.find(f => f.char.br && (!hm || f.team !== hm.team)); if (bf) { this.ar.setScreen('BLACK ROPE', `${bf.name} — ${bf.char.nick}`, '#b066d8', true); this.game.screen.flash(.7, .3, 1, .3); } }   // their entrance: the crew's name on the board, purple light
@@ -432,7 +432,8 @@ export class MatchScene {
   // Online: this frame's input goes out for a frame a few ticks ahead; the match steps only when both inputs are in.
   onlineTick(dt) {
     const L = this.lock, m = this.m, inp = this.game.input, I = this.netI || (this.netI = newIntent());
-    I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false;
+    if (m.phase === 'end') { L.flush(true); m.update(dt); this.stallT = 0; return; }   // the result is the same on both screens: the bows play on each one by itself
+    I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.use = false; I.slot = null;
     if (!this.paused && m.phase === 'fight') inp.fillIntent(I);
     L.input(I);
     this.netAcc = Math.min((this.netAcc || 0) + dt, 6 / 60);
@@ -446,6 +447,8 @@ export class MatchScene {
       L.sum(m);
       this.netAcc -= 1 / 60; n++;
     }
+    L.flush(n === 0);
+    if (this.stallT > (L.batch > 1 ? 1.2 : .35)) L.need(dt);   // waited a moment (longer on the slow relay): ask for the missing inputs again
     this.pingT = (this.pingT || 0) + dt;
     if (this.pingT > 2) { this.pingT = 0; this.online.net.pingNow(); }
   }
@@ -553,7 +556,7 @@ export class MatchScene {
     if (m.phase === 'intro') { drawText(u, `${this.game.input.label('confirm')} 건너뛰기`, 632, 346, { size: 11, align: 'r', color: UI.dim, outline: '#05060f' }); }
     if (this.online) {
       const net = this.online.net;
-      drawText(u, `온라인 · 핑 ${net.ping || '-'}ms`, 632, 330, { size: 11, align: 'r', color: UI.dim, outline: '#05060f' });
+      drawText(u, `온라인 · ${net.via === 'relay' ? '중계' : '직접'} · 핑 ${net.ping || '-'}ms`, 632, 330, { size: 11, align: 'r', color: UI.dim, outline: '#05060f' });
       if (this.stallT > .3 && !this.netLost) drawText(u, this.stallT > 6 ? '상대 응답 없음… (Esc 메뉴에서 나갈 수 있다)' : '상대 입력을 기다리는 중…', 320, 70, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' });
       if (this.lock && this.lock.desync) drawText(u, '동기화 오류: 두 화면의 경기가 어긋났다 (결과는 참고용)', 320, 84, { size: 11, align: 'c', color: '#ff8a8a', outline: '#05060f' });
       if (this.netLost) { fade(u, .6); drawText(u, '상대와 연결이 끊겼다', 320, 160, { scale: 2, align: 'c', color: '#ff8a8a', bold: true, outline: '#05060f' }); drawText(u, 'Enter 로비로', 320, 190, { size: 11, align: 'c', color: UI.dim }); }
