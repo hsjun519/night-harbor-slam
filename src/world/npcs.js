@@ -209,8 +209,13 @@ function talk0(id, c, W) {
     case 'staff': {
       const ct = d.contract;
       const out = [];
-      if (ct) out.push(S(ct.day > d.day ? `계약 경기는 ${josa(ct.oppName, '과/와')} ${ct.day}일까지예요. 지금 바로 하셔도 되고요! 저는 아무 때나 괜찮아요… 아마도요.` : `오늘이 ${josa(ct.oppName, '과/와')}의 경기 마감일이에요! 오늘 안 하시면 제가 사장님께 혼나요!`));
-      else out.push(S('계약된 경기가 없네요. 사장님께 경기를 받거나, 자유 경기에 나가 보세요. 저는 대진표를 또 고쳐야 해서… 하하.'));
+      const featured = !ct && c.featuredMatches().length;
+      if (ct) out.push(S(ct.day > d.day
+        ? `계약 경기는 ${josa(ct.oppName, '과/와')} ${ct.day}일까지예요. ${ct.title ? `타이틀전은 ${c.titleVenue.name} 입장구에서 시작해요.` : '지금 바로 하셔도 되고요! 저는 아무 때나 괜찮아요… 아마도요.'}`
+        : `오늘이 ${josa(ct.oppName, '과/와')}의 경기 마감일이에요! ${ct.title ? `${c.titleVenue.name} 입장구로 서두르세요!` : '오늘 안 하시면 제가 사장님께 혼나요!'}`));
+      if (W.canCashIn) out.push(S(`가방 캐시인${ct ? '도' : '을'} 신청할 수 있어요. ${c.mitbDays}일 남았어요. 오늘의 대진에서 골라 주세요.`));
+      else if (featured) out.push(S('현수막에 걸린 특수 경기는 오늘의 대진에서 바로 접수할 수 있어요!'));
+      if (!ct && !W.canCashIn && !featured) out.push(S('계약된 경기가 없네요. 사장님께 경기를 받거나, 자유 경기에 나가 보세요. 저는 대진표를 또 고쳐야 해서… 하하.'));
       out.push({ act: () => W.openArenaList() });
       return out;
     }

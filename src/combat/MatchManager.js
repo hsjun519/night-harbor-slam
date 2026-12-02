@@ -26,6 +26,7 @@ import { MOVES } from '../data/moves.js';
 export const isThrow = id => !!(MOVES[id] && (MOVES[id].tags || []).includes('ringout'));
 export const hasThrow = mv => !!(mv && mv.front && Object.values(mv.front).some(isThrow));
 const THROW_SLOTS = ['fk', 'q', 'e', 'r', 'd'];
+const CASH_IN_FALLBACK = 30;
 // a quick match's player gets it on →+K (the quick-match screen says so); the computer's wrestlers in an empty slot
 function giveThrow(f) { if (!f.moves || !f.moves.front) return; const F = f.moves.front; if (f.ctrl === 'human') { if (F.f && isThrow(F.f)) return; for (const k in F) if (isThrow(F[k])) F[k] = null; F.f = 'ringOut'; return; } if (hasThrow(f.moves)) return; const s = THROW_SLOTS.find(k => !F[k]) || 'd'; F[s] = 'ringOut'; }
 
@@ -64,13 +65,16 @@ export class MatchManager extends Emitter {
     this.on('finisherHit', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('synergy', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('overRope', e => this.onOverRope(e.f));
-    if (cfg.cashIn) this.on('down', ({ f }) => { if (f.ctrl === 'human' && f.hp > 0) this.cashInPending = true; });
+    if (cfg.cashIn) this.on('down', ({ f }) => { if (this.cfg.cashIn && f === this.cashInTarget && f.hp > 0) this.cashInPending = true; });
     // a downs match: the first to knock the other down N times wins (KO still ends it)
     if (this.rules.downs) this.on('down', e => { if (this.phase !== 'fight' || !e.f || e.f.eliminated) return; const w = e.a && e.a.isFoe(e.f) ? e.a : this.fighters.find(o => o.isFoe(e.f) && o.alive); if (e.f.downs >= this.rules.downs && w) this.end({ winner: w, loser: e.f, how: 'downs', team: w.team }); });
     // what last hurt somebody badly, for the 'finished with a finisher / a move' bonus
     this.on('finisherHit', e => { this.lastBig = { by: e.f, kind: 'finisher', t: this.time }; });
     this.on('release', e => { if (e.a && e.move && !(this.lastBig && this.lastBig.kind === 'finisher' && this.time - this.lastBig.t < .6)) this.lastBig = { by: e.a, kind: 'move', t: this.time, name: e.move.name }; });
     this.setup();
+    if (cfg.cashIn) {
+      this.cashInTarget = cfg.beltHolder && cfg.beltHolder !== 'player' ? this.fighters.find(f => f.charId === cfg.beltHolder) : this.human;
+    }
   }
   // ---- creation ----
   addFighter(e, i, pos) {
@@ -132,7 +136,9 @@ export class MatchManager extends Emitter {
         f.set('IDLE', { force: true });
       }
       this.cashInWarmup = { t: 0, h };
-    } else if (this.cfg.skipIntro) this.beginFight(true);
+    } else if (this.cfg.skipIntro) {
+      if (this.approvePlayerCashIn()) this.beginFight(true);
+    }
     // entrances: singles in a ring (a cage match starts with both already inside)
     else if (this.cfg.entrances && this.arena.hasRing && this.fighters.length === 2 && !['cage', 'cell'].includes(this.cfg.special)) this.entrance = new EntranceDirector(this, this.cfg.entrances);
   }
@@ -183,7 +189,10 @@ export class MatchManager extends Emitter {
     this.combat.update();
     this.stun.update(dt);
     if (this.cashInWarmup) this.tickCashInWarmup(dt);
-    if (this.cashInPending) this.joinCashIn();
+    if (this.cfg.cashIn && (this.cashInPending || this.cfg.cashIn.guaranteed && this.clock >= CASH_IN_FALLBACK)) {
+      this.joinCashIn();
+      if (this.cashInShow) { this.anim.update(dt); return; }
+    }
     if (this.pin) this.pinTick(dt);
     if (this.phase === 'fight' && this.rules.ko && !this.practice) {
       for (const f of this.fighters) {
@@ -225,15 +234,19 @@ export class MatchManager extends Emitter {
     }
     this.introT += dt;
     if (this.phase === 'intro' && this.introT > (this.cfg.introTime || 3.2) && !this.holdIntro && !this.holdPreTalk) {
-      if (this.cfg.claimPlayerCashIn) {
-        const approved = this.cfg.claimPlayerCashIn();
-        this.cfg.claimPlayerCashIn = null;
-        if (!approved) { this.end({ draw: true, how: 'nocontest', team: null, invalidCashIn: true }); return; }
-        this.emit('cashIn', { f: this.human });
-      }
+      if (!this.approvePlayerCashIn()) return;
       this.phase = 'ready'; this.introT = 0; this.beltToRef(); this.emit('ready', {});
     }
     if (this.phase === 'ready' && this.introT > 1.3) { this.phase = 'fight'; for (const f of this.fighters) if (f.st === 'INTRO') f.set('IDLE', { force: true }); this.emit('bell', { start: true }); }
+  }
+  approvePlayerCashIn() {
+    const claim = this.cfg.claimPlayerCashIn;
+    if (!claim) return true;
+    this.cfg.claimPlayerCashIn = null;
+    if (!claim()) { this.end({ draw: true, how: 'nocontest', team: null, invalidCashIn: true }); return false; }
+    this.playerCashInApproved = true;
+    this.emit('cashIn', { f: this.human });
+    return true;
   }
   practiceTick(f, dt) {
     const P = this.practice;
@@ -433,11 +446,13 @@ export class MatchManager extends Emitter {
     this.emit('lateEntry', { f });
   }
   joinCashIn() {
+    const offer = this.cfg.cashIn, champion = this.cashInTarget;
+    if (!offer || this.phase !== 'fight' || this.quake || this.storyHold || this.runIn || this.pin || this.links.length || !champion?.alive || champion.hp <= 0) return;   // never in the middle of a move or a hold (the show freezes the ring)
+    const active = this.alive();
+    if (active.length !== 2 || active.some(f => f.hp <= 0)) return;
     this.cashInPending = false;
-    const offer = this.cfg.cashIn, h = this.human;
-    if (!offer || this.phase !== 'fight' || this.quake || this.storyHold || this.runIn || !h?.alive || h.hp <= 0 || this.alive().length !== 2) return;
     this.cfg.cashIn = null;
-    const ar = this.arena, left = h.x > ar.mid, home = left ? ar.x0 + 25 : ar.x1 - 25;
+    const ar = this.arena, left = champion.x > ar.mid, home = left ? ar.x0 + 25 : ar.x1 - 25;
     const team = Math.max(...this.fighters.map(f => f.team)) + 1;
     const f = this.addFighter({ ...offer.entrant, ctrl: 'script', guest: true, team }, this.fighters.length, { x: home, y: ar.floorY, face: left ? 1 : -1, side: 'out' });
     f.set('MOVE', { force: true });
@@ -536,6 +551,7 @@ export class MatchManager extends Emitter {
   end(r) {
     if (this.phase === 'end') return;
     if (this.special && this.special.onEnd(r)) return;   // best of three falls / iron man: the match goes on
+    if (this.cfg.playerCashIn && !this.playerCashInApproved) r.invalidCashIn = true;
     if (this.cashIn) r.cashIn = this.cashIn;
     this.phase = 'end'; this.result = r; this.endT = 0;
     const lb = this.lastBig;

@@ -4,7 +4,7 @@ import { dayIndex, marketMorning, WEIGHT_FOOD_CAP } from './market.js';
 import { questActive, questMorning } from './quests.js';
 import { SYNERGY, needMoves, synReady } from '../data/synergy.js';
 import { BR, isBR, brState, brAfterMatch, brOffer, brLobbyFix } from './blackRope.js';
-import { RNG, clamp, deepClone, fmtMoney } from '../core/util.js';
+import { RNG, clamp, deepClone, fmtMoney, josa } from '../core/util.js';
 import { Save } from '../core/SaveManager.js';
 import { CHARACTERS, ROSTER_IDS } from '../data/characters.js';
 import { BALANCE as B } from '../data/balance.js';
@@ -22,7 +22,16 @@ const FOG_CHALLENGE = { rank: { matches: 5, decline: 100 }, title: { matches: 10
 const MITB_RATE = .05;
 const MITB_DAYS = 7;
 const MITB_RETAKE_WINS = 3;
+const EVENT_DAYS = { mitb: [6, 10], rumble: [10, 14], tag: [18, 21] };   // the season's events: the days you can sign up (the last is the night itself)
 const REVENGE_RUN_IN = { chance: .06, maxAff: 60, days: 7 };
+const isSpecialOffer = o => o.special === 'cell' || o.kind === 'stip' && !!(o.special || o.falls || o.iron);
+// the office shows four: the first four (events, titles, the rival and BLACK ROPE come first), and a Hell in a Cell
+// that was drawn in place of the last ordinary match (never in place of an event, a title, the rival or BLACK ROPE)
+export function visibleOffers(out) {
+  const top = out.slice(0, 4), cell = out.find(o => o.special === 'cell'), plain = top.map(o => o.kind === 'normal' || o.kind === 'challenge').lastIndexOf(true);
+  if (cell && !top.includes(cell) && plain >= 0) top[plain] = cell;
+  return top;
+}
 function finiteNumber(value) {
   const n = typeof value === 'number' || typeof value === 'string' ? Number(value) : 0;
   return Number.isFinite(n) ? n : 0;
@@ -327,24 +336,24 @@ export class Career {
   // Money in the Bank: the case you hold, or the one somebody holds against you
   get mitbDays() {
     const M = this.d.mitb;
-    if (!M || !Number.isFinite(M.until)) return 0;
-    const end = M.untilAt ?? dayIndex({ season: M.season || this.d.season, day: M.until });
+    if (!M || !Number.isFinite(M.untilAt) && !Number.isFinite(M.until)) return 0;
+    const end = Number.isFinite(M.untilAt) ? M.untilAt : dayIndex({ season: M.season || this.d.season, day: M.until });
     return Math.max(0, end - dayIndex(this.d) + 1);
   }
-  get mitbOpen() { return this.mitbDays > 0; }
+  get mitbOpen() { return this.mitbDays > 0 || !!(this.d.mitb?.awaitingDefense && CHARACTERS[this.d.mitb.holder]); }
   awardMitb(holder, guaranteed = false) {
     const d = this.d;
     d.mitb = { holder, guaranteed, until: d.day + MITB_DAYS, untilAt: dayIndex(d) + MITB_DAYS };
   }
-  consumeMitb(holder) {
-    if (!this.mitbOpen || this.d.mitb.holder !== holder) return false;
+  consumeMitb(holder, ticket = this.d.mitb) {
+    if (!this.mitbOpen || ticket !== this.d.mitb || ticket?.holder !== holder) return false;
     this.d.mitb = null;
     return true;
   }
   cashInCandidate(random = Math.random) {
-    const M = this.d.mitb;
-    if (!this.d.flags.champion || !this.mitbOpen || !CHARACTERS[M?.holder]) return null;
-    return M.guaranteed || random() < MITB_RATE ? M.holder : null;
+    const M = this.d.mitb, champion = this.champion;
+    if (!champion || !this.mitbOpen || !CHARACTERS[M?.holder] || M.holder === champion) return null;
+    return M.guaranteed || M.awaitingDefense || random() < MITB_RATE ? M.holder : null;
   }
   // Player rank: position among the league plus the player (1 = top contender).
   rankList() {
@@ -410,14 +419,29 @@ export class Career {
   sleep() { const d = this.d; d.slot = 0; const m = this.nextDay(false); d.fatigue = Math.max(0, d.fatigue - 70); this.save(true); return m; }
   nextDay(forced) {
     const d = this.d, msgs = [];
-    // the case runs out: an unused one is gone; somebody else's they cash in on the champion while you watch
+    // The case runs out. Yours is gone. Somebody else's waits for the next official match of a champion who is you (or
+    // whose belt you are booked for); with nobody holding the belt it waits for the harbour championship to crown
+    // somebody, never taking the vacant belt off-screen (that is the championship's to decide), until the season ends;
+    // against another wrestler it is cashed in off-screen.
     if (d.mitb && this.mitbDays <= 1) {
-      const M = d.mitb; d.mitb = null;
-      if (M.holder === 'player') msgs.push('머니 인 더 뱅크 가방의 기한이 지났다… 도전권이 사라졌다.');
-      else if (!d.flags.champion && CHARACTERS[M.holder]) {
-        const rr = new RNG(d.season * 77 + d.day);
-        if (CHARACTERS[d.champ] && rr.chance(.45) && M.holder !== d.champ) { msgs.push(`${CHARACTERS[M.holder].name}이(가) 가방을 써서 ${CHARACTERS[d.champ].name}을(를) 꺾었다! 새 챔피언이다.`); d.champ = M.holder; if (M.holder === 'fogking') d.flags.fogTitle = 1; }
-        else msgs.push(`${CHARACTERS[M.holder].name}의 가방 캐시인은 실패로 끝났다.`);
+      const M = d.mitb, name = CHARACTERS[M.holder]?.name, champion = this.champion;
+      if (M.holder === 'player') {
+        d.mitb = null;
+        msgs.push('머니 인 더 뱅크 가방의 기한이 지났다… 도전권이 사라졌다.');
+      } else if (!name || M.holder === champion) {
+        d.mitb = null;
+      } else if (!champion && d.day >= SEASON_DAYS) {
+        d.mitb = null;
+        msgs.push(`벨트의 주인이 정해지지 않은 채 시즌이 끝났다. ${name}의 가방은 쓰이지 못했다.`);
+      } else if (d.flags.champion || d.contract?.title || !champion) {
+        if (!champion && !M.awaitingDefense) msgs.push(`${josa(name, '은/는')} 가방을 든 채 새 챔피언이 정해지기를 기다린다.`);
+        if (d.flags.champion && !M.warned) { M.warned = 1; msgs.push(`${josa(name, '이/가')} 다음 공식 경기에서 가방 캐시인을 예고했다.`); }
+        M.awaitingDefense = true;
+      } else {
+        d.mitb = null;
+        const rr = new RNG(d.season * 77 + d.day), took = rr.chance(.45), was = CHARACTERS[champion].name;
+        if (took) { d.champ = M.holder; if (M.holder === 'fogking') d.flags.fogTitle = 1; }
+        msgs.push(took ? `${josa(name, '이/가')} 가방을 써서 ${josa(was, '을/를')} 꺾었다! 새 챔피언이다.` : `${josa(name, '이/가')} 가방을 썼지만 ${josa(was, '이/가')} 벨트를 지켰다.`);
       }
     }
     // as champion you are not in the Money in the Bank: somebody wins the case and comes for you
@@ -426,7 +450,7 @@ export class Career {
       const h = rr.pick(top.length ? top : [{ id: 'dohyun' }]).id;
       d.events['mitb' + d.season] = 'ai';
       this.awardMitb(h);
-      msgs.push(`${CHARACTERS[h].name}이(가) 머니 인 더 뱅크 가방을 차지했다. 챔피언, 언제 들이닥칠지 모른다!`);
+      msgs.push(`${josa(CHARACTERS[h].name, '이/가')} 머니 인 더 뱅크 가방을 차지했다. 챔피언, 언제 들이닥칠지 모른다!`);
     }
     // contract deadline passed without a match
     if (d.contract && d.contract.challenge !== 'forced' && d.day >= d.contract.day) {
@@ -474,6 +498,33 @@ export class Career {
     if (ups.length) { d.dda = Math.max(B.ddaMin, (d.dda || 0) - B.ddaLevelCredit * ups.length); d.ddaBoss = Math.max(B.ddaMin, (d.ddaBoss || 0) - B.ddaLevelCredit * ups.length); }
     return ups;
   }
+  // Scheduled events share their eligibility across the office, arena and event banner.
+  eventOffers() {
+    const d = this.d, out = [], difficulty = d.season >= 2 ? 'hard' : 'normal';
+    if (d.day > SEASON_DAYS) return out;
+    const retake = d.flags.retakeWins >= MITB_RETAKE_WINS;
+    if (!d.flags.champion && !this.mitbOpen && (retake || d.day >= EVENT_DAYS.mitb[0] && d.day <= EVENT_DAYS.mitb[1] && !d.events['mitb' + d.season])) {
+      const foe = this.mitbFoe();
+      out.push({ opp: 'mitb', oppName: '머니 인 더 뱅크', mode: 'single', special: 'ladder', arena: this.titleVenue.arena,
+        reward: 240000 + (d.season - 1) * 40000, fame: 18, kind: 'event', day: retake ? Math.min(SEASON_DAYS, d.day + 2) : EVENT_DAYS.mitb[1], difficulty,
+        desc: retake ? '타이틀 상실 후 공식전 3연승으로 얻은 기회.' : `1:1 래더 매치 · 상대 ${CHARACTERS[foe].name}. 가방으로 타이틀전에 도전할 수 있다.`,
+        event: retake ? `mitbRetake${d.season}-${d.day}` : 'mitb' + d.season, mitb: 1, mitbFoe: foe, retake });
+    }
+    if (d.day >= EVENT_DAYS.rumble[0] && d.day <= EVENT_DAYS.rumble[1] && !d.events['rumble' + d.season]) out.push({ opp: 'rumble', oppName: '만선 럼블', mode: 'rumble', arena: 'hall', reward: 280000 + (d.season - 1) * 50000, fame: 22, kind: 'event', day: EVENT_DAYS.rumble[1], difficulty, desc: '10인 로얄럼블. 톱로프 너머로 떨어지면 탈락. 참가 조건: 상대를 던지는 기술(링아웃 던지기)을 잡기 칸에 장착.', event: 'rumble' + d.season });
+    if (d.day >= EVENT_DAYS.tag[0] && d.day <= EVENT_DAYS.tag[1] && !d.events['tag' + d.season]) out.push({ opp: 'tag', oppName: '항구 태그 대전', mode: 'tag', arena: 'pier', reward: 210000 + (d.season - 1) * 40000, fame: 15, kind: 'event', day: EVENT_DAYS.tag[1], difficulty, desc: '2대2 태그 매치. 파트너는 서도현.', event: 'tag' + d.season });
+    return out;
+  }
+  featuredMatches() {
+    const d = this.d, ct = d.contract;
+    if (ct) return ct.day >= d.day && (ct.kind === 'event' || isSpecialOffer(ct)) ? [ct] : [];
+    const offers = d.offersDay === d.day ? d.offers.filter(isSpecialOffer) : [];
+    return this.eventOffers().concat(offers);
+  }
+  // the season's three events for the schedule board: their days, and whether this season's is already decided
+  eventCalendar() {
+    const d = this.d;
+    return [['mitb', '머니 인 더 뱅크'], ['rumble', '만선 럼블'], ['tag', '항구 태그 대전']].map(([k, name]) => ({ key: k, name, from: EVENT_DAYS[k][0], to: EVENT_DAYS[k][1], over: !!d.events[k + d.season] || d.day > EVENT_DAYS[k][1] }));
+  }
   // ---- offers ----
   makeOffers() {
     const d = this.d, r = new RNG(d.season * 1000 + d.day * 7 + d.record.w * 3);
@@ -508,18 +559,12 @@ export class Career {
     }
     // BLACK ROPE: their special match (a rematch after a raid or a run-in, otherwise a challenge every few days)
     { const bo = brOffer(this, mk); if (bo && !out.some(o => o.opp === bo.opp)) out.unshift(bo); }
-    // events
-    if (d.day >= 10 && d.day <= 14 && !d.events['rumble' + d.season]) out.unshift({ opp: 'rumble', oppName: '만선 럼블', mode: 'rumble', arena: 'hall', reward: 280000 + (d.season - 1) * 50000, fame: 22, kind: 'event', day: 14, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: '10인 로얄럼블. 톱로프 너머로 떨어지면 탈락. 참가 조건: 상대를 던지는 기술(링아웃 던지기)을 잡기 칸에 장착.', event: 'rumble' + d.season });
-    if (d.day >= 18 && d.day <= 21 && !d.events['tag' + d.season]) out.unshift({ opp: 'tag', oppName: '항구 태그 대전', mode: 'tag', arena: 'pier', reward: 210000 + (d.season - 1) * 40000, fame: 15, kind: 'event', day: 21, difficulty: d.season >= 2 ? 'hard' : 'normal', desc: '2대2 태그 매치. 파트너는 서도현.', event: 'tag' + d.season });
-    const retake = d.flags.retakeWins >= MITB_RETAKE_WINS;
-    if (!d.flags.champion && !d.mitb && (retake || d.day >= 6 && d.day <= 10 && !d.events['mitb' + d.season])) {
-      const foe = this.mitbFoe();
-      out.unshift({ opp: 'mitb', oppName: '머니 인 더 뱅크', mode: 'single', special: 'ladder', arena: this.titleVenue.arena,
-        reward: 240000 + (d.season - 1) * 40000, fame: 18, kind: 'event', day: retake ? d.day + 2 : 10,
-        difficulty: d.season >= 2 ? 'hard' : 'normal', desc: retake ? '타이틀 상실 후 공식전 3연승으로 얻은 기회.' : `1:1 래더 매치 · 상대 ${CHARACTERS[foe].name}. 가방으로 챔피언에게 도전할 수 있다.`,
-        event: retake ? `mitbRetake${d.season}-${d.day}` : 'mitb' + d.season, mitb: 1, mitbFoe: foe, retake });
+    out.unshift(...this.eventOffers());
+    const caseHolder = this.mitbOpen && CHARACTERS[d.mitb?.holder] ? d.mitb.holder : null;
+    if (d.flags.champion && !d.contract && (caseHolder || d.day % 3 === 0 || !d.flags.lastDefense)) {
+      const ch = others.find(e => e.id !== caseHolder) || { id: this.cashInRival(caseHolder) };
+      out.unshift(mk(ch, 'official', { title: 1, defense: 1, arena: this.titleVenue.arena, fame: 14, reward: Math.round((120000 + d.season * 40000) / 1000) * 1000, desc: '챔피언 방어전. 지면 벨트를 내준다.', day: d.day + 2, falls: 0 }));
     }
-    if (d.flags.champion && !d.contract && (d.day % 3 === 0 || !d.flags.lastDefense)) { const ch = others[0] || { id: 'dohyun' }; out.unshift(mk(ch, 'official', { title: 1, defense: 1, arena: this.titleVenue.arena, fame: 14, reward: Math.round((120000 + d.season * 40000) / 1000) * 1000, desc: '챔피언 방어전. 지면 벨트를 내준다.', day: d.day + 2, falls: 0 })); }
     if (me === 1 && d.fame >= 55 && !d.flags.champion && CHARACTERS[d.champ]) out.unshift({ opp: d.champ, oppName: CHARACTERS[d.champ].name, mode: 'single', arena: this.titleVenue.arena, reward: 260000, fame: 36, kind: 'title', day: d.day + 2, difficulty: d.season >= 2 ? 'expert' : 'hard', rank: 0, desc: `챔피언 타이틀 매치 · 3판 2선승. 벨트는 지금 ${CHARACTERS[d.champ].name}의 허리에 있다.`, title: 1, falls: 2, bossPhases: 1 });
     // the harbour championship while the belt has no owner: the league's qualifier (2nd or better, fame 45) or 야항's
     // ticket (안개왕), then the final in the dome
@@ -528,11 +573,16 @@ export class Career {
       if (d.flags.ticket && fin) out.unshift({ opp: fin, oppName: CHARACTERS[fin].name, mode: 'single', arena: this.titleVenue.arena, reward: 300000, fame: 40, kind: 'title', day: d.day + 2, difficulty: d.season >= 2 ? 'expert' : 'hard', rank: 0, desc: `항구 챔피언십 결승 · 3판 2선승. ${d.flags.ticket === 'yahang' ? '야항 대표' : '공식 리그 대표'}로 나선다. 이기면 항구 헤비급 챔피언.`, title: 1, final: 1, falls: 2, bossPhases: 1 });
       else if (!d.flags.ticket && me <= 2 && d.fame >= 45) { const q = this.qualifierFoe(); if (q) out.unshift({ opp: q, oppName: CHARACTERS[q].name, mode: 'single', arena: 'hall', reward: 90000, fame: 12, kind: 'official', qualifier: 1, day: d.day + 1, difficulty: 'hard', rank: this.rankOf(q), desc: '항구 챔피언십 예선. 이기면 공식 리그 대표 출전권을 얻는다.' }); }
     }
-    d.offers = out.slice(0, 4); d.offersDay = d.day;
+    d.offers = visibleOffers(out);
+    d.offersDay = d.day;
     return d.offers;
   }
   // the one who climbs the ladder against you: one of the top of the ranking (never the champion)
-  mitbFoe() { const d = this.d, top = this.rankList().filter(e => e.id !== 'player' && e.id !== this.champion && CHARACTERS[e.id] && !CHARACTERS[e.id].thug).slice(0, 4); return top.length ? new RNG(d.day * 17 + d.season).pick(top).id : 'dohyun'; }
+  mitbFoe() { const d = this.d, top = this.rankList().filter(e => e.id !== 'player' && e.id !== this.champion && CHARACTERS[e.id] && !CHARACTERS[e.id].thug).slice(0, 4); return top.length ? new RNG(d.day * 17 + d.season).pick(top).id : this.cashInRival(this.champion); }
+  cashInRival(excluded) {
+    return this.rankList().find(e => e.id !== excluded && e.id !== 'player' && CHARACTERS[e.id] && !CHARACTERS[e.id].thug)?.id
+      || (excluded === 'dohyun' ? 'taesan' : 'dohyun');
+  }
   rivalTerms(offer = {}) {
     const d = this.d, n = Math.max(1, offer.rival || (d.flags.rivalBouts || 0) + 1);
     const crew = RIVAL.crew.slice(0, clamp(d.flags.rivalWins || 0, 0, RIVAL.crew.length));
@@ -621,6 +671,7 @@ export class Career {
       money = won ? c.reward : Math.round(c.reward * (draw ? .5 : .25) / 1000) * 1000;
       fame = won ? c.fame : draw ? 2 : 1;
       if (res.result.forfeit) { money = 0; fame = -3; }
+      if (c.mitb && draw) { money = 0; fame = 0; }   // nobody took the case: no pay, and it can be climbed for again in the window (half the purse every 8 minutes would be a job)
       if (c.opp === 'fogking' && won && !res.result.forfeit && (kind === 'yahangKing' || kind === 'title' || kind === 'official')) {
         const previous = d.flags.fogDefeats ?? (d.yahang?.king ? 1 : 0);
         d.flags.fogDefeats = Math.min(FOG_MAX_GROWTH, previous + 1);
@@ -656,14 +707,14 @@ export class Career {
           if (opp) { opp.pts += 3; opp.w++; }
         }
         if (c.qualifier && won && !d.flags.ticket) { d.flags.ticket = 'league'; out.lines.push('항구 챔피언십 출전권을 얻었다! (공식 리그 대표)'); }
-        if (c.title && c.final && !won && !draw && !d.flags.champion) { d.champ = c.opp; if (c.opp === 'fogking') d.flags.fogTitle = 1; d.flags.ticket = null; out.lines.push(`${c.oppName}이(가) 항구 헤비급 챔피언이 됐다… 다시 1위에 오르면 벨트에 도전할 수 있다.`); }
+        if (c.title && c.final && !won && !draw && !d.flags.champion) { d.champ = c.opp; if (c.opp === 'fogking') d.flags.fogTitle = 1; d.flags.ticket = null; out.lines.push(`${josa(c.oppName, '이/가')} 항구 헤비급 챔피언이 됐다… 다시 1위에 오르면 벨트에 도전할 수 있다.`); }
         if (c.title && won && !d.flags.champion) { d.flags.champion = true; d.flags.champDay = d.day; d.flags.ticket = null; delete d.flags.retakeWins; this.owBegin(); d.titles.push({ name: '항구 헤비급 챔피언', season: d.season, day: d.day }); out.lines.push(c.cashIn === 'player' ? '가방 캐시인 성공! 새 챔피언이 탄생했다!' : '새 챔피언이 탄생했다!'); }
         else if (c.title && won) { out.lines.push(c.cashIn ? '가방 캐시인을 막아 냈다! 벨트는 그대로다.' : '방어 성공! 벨트를 지켰다.'); d.flags.lastDefense = d.day; d.flags.defenses = (d.flags.defenses || 0) + 1; }
         else if (c.title && !won && !draw && d.flags.champion) { d.flags.champion = false; d.champ = c.opp; d.flags.retakeWins = 0; if (c.opp === 'fogking') d.flags.fogTitle = 1; oceanBeltLost(d);
-          out.lines.push(c.cashIn === c.opp ? `${c.oppName}이(가) 가방을 써서 벨트를 빼앗아 갔다…` : `벨트를 ${c.oppName}에게 내줬다…`); }
-        else if (c.cashIn === 'player' && winnerId && winnerId !== d.champ) {
+          out.lines.push(c.cashIn === c.opp ? `${josa(c.oppName, '이/가')} 가방을 써서 벨트를 빼앗아 갔다…` : `벨트를 ${c.oppName}에게 내줬다…`); }
+        else if (c.cashIn && winnerId && winnerId !== d.champ) {
           d.champ = winnerId; if (winnerId === 'fogking') d.flags.fogTitle = 1;
-          out.lines.push(`${CHARACTERS[winnerId].name}이(가) 3인 챔피언십에서 벨트를 차지했다.`);
+          out.lines.push(`${josa(CHARACTERS[winnerId].name, '이/가')} 3인 챔피언십에서 벨트를 차지했다.`);
         }
         if (c.cashIn && d.mitb?.holder === c.cashIn) this.consumeMitb(c.cashIn);
         if (c.challenge === 'rank' && c.kind === 'fogChallenge' && !won && !draw && d.flags.champion && !res.result.forfeit) {
@@ -674,12 +725,18 @@ export class Career {
           d.flags.retakeWins = won && !res.result.forfeit ? Math.min(MITB_RETAKE_WINS, d.flags.retakeWins + 1) : 0;
         }
       }
-      if (c.event) { d.events[c.event] = won ? 'win' : 'done'; }
-      if (c.mitb) {
+      if (c.event && !c.mitb) d.events[c.event] = won ? 'win' : 'done';
+      // Money in the Bank: only the one who unhooks the case gets it. Walking out ends your chance like a loss (as it
+      // always did); time running out with the case still hanging is no decision, to be climbed for again in the window
+      const grabbed = c.mitb && res.result.how === 'ladder' && !res.result.forfeit && (won || winnerId) && !this.mitbOpen && !d.events[c.event];
+      if (c.mitb && (grabbed || res.result.forfeit) && !d.events[c.event]) {
+        if (c.event) d.events[c.event] = won ? 'win' : 'done';
         if (c.retake) d.flags.retakeWins = 0;
-        if (won) { this.awardMitb('player'); d.flags.mitbWon = (d.flags.mitbWon || 0) + 1; out.lines.push('머니 인 더 뱅크 가방을 땄다! 7일 안에 경기장 대기실에서 챔피언에게 도전할 수 있다.'); }
-        else if (winnerId && res.result.how === 'ladder') { this.awardMitb(winnerId, true); out.lines.push(`${CHARACTERS[winnerId].name}이(가) 가방을 땄다. 네가 챔피언이 되면 첫 다운을 노리러 온다.`); }
       }
+      if (grabbed) {
+        if (won) { this.awardMitb('player'); d.flags.mitbWon = (d.flags.mitbWon || 0) + 1; out.lines.push(`머니 인 더 뱅크 가방을 땄다! ${this.mitbDays}일 안에 경기장 대기실에서 타이틀전 캐시인을 신청할 수 있다.`); }
+        else { this.awardMitb(winnerId, true); out.lines.push(`${josa(CHARACTERS[winnerId].name, '이/가')} 가방을 땄다. ${this.champion ? '챔피언이 빈틈을 보이면 캐시인을 노린다.' : '벨트의 주인이 정해지면 그 챔피언을 노린다.'}`); }
+      } else if (c.mitb && draw) out.lines.push(`아무도 가방을 떼어 내지 못했다. ${c.day}일까지 다시 도전할 수 있다.`);
       if (booked === d.contract) d.contract = null;
     } else { money = won ? 15000 + d.season * 5000 : 3000; fame = won ? 2 : 0; xp = won ? 35 : 18; }
     if (h) { xp += Math.min(30, (h.moves || 0) * 4) + (h.counters || 0) * 3; }

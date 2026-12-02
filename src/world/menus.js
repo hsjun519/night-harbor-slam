@@ -39,7 +39,7 @@ const evolveTalk = list => list.flatMap(e => [
   { who: 'me', text: `…몸이 먼저 움직였다. 수없이 되풀이한 ${josa(e.fromName, '이/가')} 어느새 '${e.toName}'(이)라는 다른 기술이 되어 있었다.`, expr: 'happy' },
   { who: null, name: '기술 진화', text: `'${e.fromName}' → '${e.toName}'. 같은 입력 칸에 바로 장착했다. 원래 기술도 남아 있어 Tab → 기술에서 되돌릴 수 있다.` },
 ]);
-const matchName = o => (o.special && SPECIAL[o.special] ? SPECIAL[o.special].name : MODES[o.mode].name) + (o.falls ? ' · 3판 2선승' : o.iron ? ` · 아이언맨 ${Math.round(o.iron / 60)}분` : '');
+export const matchName = o => (SPECIAL[o.special]?.name || (MODES[o.mode] || MODES.single).name) + (o.falls ? ' · 3판 2선승' : o.iron ? ` · 아이언맨 ${Math.round(o.iron / 60)}분` : '');
 import { SHOP_ITEMS, STAT_GROWTH, LEARNABLE, SLOT_NAMES, SEASON_DAYS, RARE_ITEMS, saleOn, salePrice, BUFF_NAMES, learnedText, moveSlotName, SLOT_KEY, SLOT_UNLOCK, slotOpen } from './CareerManager.js';
 
 class Menu {
@@ -84,7 +84,13 @@ export class OffersMenu extends Menu {
       if (this.sel === list.length) { this.game.audio.sfx('back'); this.W.closeTop(); return; }
       const o = list[this.sel];
       if (d.contract) { this.game.audio.sfx('deny'); this.W.toast('이미 계약한 경기가 있다. 먼저 치르자.', '#ff8a8a'); return; }
-      this.W.open(new Confirm(this.W, `${o.oppName} — ${matchName(o)}, ${o.day}일까지. 보수 ${fmtMoney(o.reward)}. 계약할까요?`, () => { this.c.accept(o); this.W.closeTop(); this.W.toast(`계약 완료! ${o.day}일까지 경기장 대기실로.`, '#6be38a'); this.W.say([{ who: 'boss', text: o.kind === 'title' ? '드디어군. 등대 돔에서 기다리지. 그 안개를 걷어 내게.' : o.kind === 'event' ? '좋아, 이벤트 명단에 올려 두지. 대기실에서 입장하게.' : `좋아. ${josa(o.oppName, '과/와')}의 경기, 기대하지.` }]); }));
+      this.W.open(new Confirm(this.W, `${o.oppName} — ${matchName(o)}, ${o.day}일까지. 보수 ${fmtMoney(o.reward)}. 계약할까요?`, () => {
+        const ct = this.c.accept(o), venue = ct.title ? this.c.titleVenue.name : '경기장 대기실';
+        this.W.closeTop();
+        this.W.toast(`계약 완료! ${ct.day}일까지 ${venue}로.`, '#6be38a');
+        this.W.say([{ who: 'boss', text: ct.title ? (ct.defense ? `방어전이군. ${venue}에서 벨트를 지켜 내게.` : `드디어군. ${venue}에서 기다리지.${ct.opp === 'fogking' ? ' 그 안개를 걷어 내게.' : ''}`)
+          : ct.kind === 'event' ? `좋아, 이벤트 명단에 올려 두지. ${venue}에서 입장하게.` : `좋아. ${josa(ct.oppName, '과/와')}의 경기, 기대하지.` }]);
+      }));
     }
   }
   draw(u) {
@@ -95,7 +101,7 @@ export class OffersMenu extends Menu {
       const y = 62 + i * 56, on = i === this.sel, ch = CHARACTERS[o.opp];
       rect(u, on ? '#26315f' : '#141a36', 52, y, 536, 52); if (on) rect(u, '#ffd65a', 52, y, 2, 52);
       rect(u, '#05060f', 58, y + 4, 44, 44);
-      if (ch) drawPortrait(u, ch.look, 'smug', 58, y + 4, 44, { px: 1, dy: 4 }); else { drawText(u, o.mode === 'rumble' ? '럼블' : '태그', 80, y + 18, { size: 11, align: 'c', color: '#ffd65a' }); }
+      if (ch) drawPortrait(u, ch.look, 'smug', 58, y + 4, 44, { px: 1, dy: 4 }); else { drawText(u, o.mitb ? '래더' : o.mode === 'rumble' ? '럼블' : '태그', 80, y + 18, { size: 11, align: 'c', color: '#ffd65a' }); }
       const tag = { normal: '일반', challenge: '도전', stip: '특수', event: '이벤트', title: '타이틀', rival: '라이벌', brmatch: 'BLACK ROPE' }[o.kind];
       drawText(u, `[${tag}] ${o.oppName}${o.rank ? ` (${o.rank}위)` : ''}`, 110, y + 4, { color: o.kind === 'title' ? '#ffd65a' : '#ffffff' });
       drawText(u, `${matchName(o)} · ${ARENAS[o.arena].name} · AI ${DIFFICULTY[o.difficulty].name} · ${o.day}일까지`, 110, y + 21, { size: 11, color: UI.dim });
@@ -119,31 +125,35 @@ export class ArenaMenu extends Menu {
     this.free = r.shuffle(pool).slice(0, 2).map((id, i) => ({ opp: id, oppName: CHARACTERS[id].name, mode: i ? 'pin' : 'single', arena: r.pick(['hall', 'pier']), reward: 0, fame: 0, kind: 'free', difficulty: d.season >= 2 ? 'hard' : r.pick(['easy', 'normal']), desc: '자유 경기: 기록과 부상은 남지만 랭킹은 그대로.' }));
     this.items = [];
     if (this.W.canCashIn) {
-      const ch = this.c.champion, name = CHARACTERS[ch].name;
-      this.items.push({ label: `머니 인 더 뱅크 캐시인 · ${name}에게 도전`, sub: `방어전에 합류해 3인 챔피언십 · ${this.c.mitbDays}일 남음`, act: () => {
+      const champion = CHARACTERS[this.c.champion];
+      const target = champion ? `${champion.name}에게 도전` : '공석 벨트 결정전';
+      this.items.push({ label: `머니 인 더 뱅크 캐시인 · ${target}`, sub: `3인 챔피언십 · ${this.c.mitbDays}일 남음`, act: () => {
         this.W.closeTop();
         this.W.startPlayerCashIn();
       } });
     }
-    if (d.contract) this.items.push({ label: `계약 경기: ${d.contract.oppName} 입장`, sub: `${matchName(d.contract)} · ${ARENAS[d.contract.arena].name} · 보수 ${fmtMoney(d.contract.reward)}`, act: () => this.startOfficial() });
+    if (d.contract) {
+      const ct = d.contract, arena = ct.title || ct.mitb ? this.c.titleVenue.arena : ct.arena || 'hall';
+      const name = ct.kind === 'event' ? ct.oppName : `${matchName(ct)} · ${ct.oppName}`;
+      this.items.push({ label: `계약 경기 · ${name}`, sub: `${ARENAS[arena].name} · ${ct.day}일까지 · 보수 ${fmtMoney(ct.reward)}`, act: () => { this.W.closeTop(); this.W.startBookedMatch(); } });
+    } else for (const o of this.c.featuredMatches()) {
+      const name = o.kind === 'event' ? o.oppName : `${matchName(o)} · ${o.oppName}`;
+      this.items.push({ label: `${name} 참가`, sub: `${ARENAS[o.arena || 'hall'].name} · ${o.day}일까지 · 보수 ${fmtMoney(o.reward)}`, act: () => { this.W.closeTop(); this.W.enterFeaturedMatch(o); } });
+    }
     const wf = this.c.weeklyOffer();
     if (wf) this.items.push({ label: `주간 파이널: ${wf.oppName} (${wf.rank}위)`, sub: `보너스 경기 · AI ${DIFFICULTY[wf.difficulty].name} · 이기면 기술 전수 + ${fmtMoney(wf.reward)}`, act: () => { this.W.closeTop(); this.W.startMatch('weekly', wf); } });
     for (const f of this.free) this.items.push({ label: `자유 경기: ${f.oppName}`, sub: `${MODES[f.mode].name} · ${ARENAS[f.arena].name} · 이기면 소액 보수`, act: () => { this.W.closeTop(); this.W.startMatch('free', f); } });
     this.items.push({ label: '연습 경기 (기록·부상 없음)', sub: '상대 행동을 바꿔 가며 연습', act: () => { this.W.closeTop(); this.W.startMatch('practice', { opp: this.free[0].opp }); } });
     this.items.push({ label: '닫기', act: () => this.W.closeTop() });
   }
-  startOfficial() {
-    const d = this.c.d, ct = d.contract;
-    this.W.closeTop();
-    const V = this.c.titleVenue;
-    if (ct.title && this.W.loc !== V.loc) { this.W.say([{ who: 'staff', text: V.loc === 'dome' ? '타이틀 매치는 등대 돔에서 열려요! 부둣길 끝의 등대 돔으로 가세요.' : '등대 돔이 부서져서 타이틀 매치는 지하 격투장에서 열려요! 로비의 지하 계단으로 내려가세요.' }]); return; }
-    this.W.startMatch(ct.kind === 'event' ? 'event' : ct.title ? 'title' : 'official', ct);
-  }
   update(dt) { super.update(dt); this.nav(this.items.length); if (this.back()) return; if (this.ok()) { this.game.audio.sfx('ok'); this.items[this.sel].act(); } }
   draw(u) {
-    this.frame(u, '오늘의 대진', 80, 40, 480, 70 + this.items.length * 34, '#ff5fa2');
-    this.items.forEach((it, i) => { const y = 66 + i * 34, on = i === this.sel; rect(u, on ? '#26315f' : '#141a36', 92, y, 456, 30); if (on) rect(u, '#ff5fa2', 92, y, 2, 30); drawText(u, it.label, 100, y + 3, { color: on ? '#ffffff' : '#c9d4ff' }); if (it.sub) drawText(u, it.sub, 100, y + 17, { size: 11, color: UI.dim }); });
-    this.foot(u, '↑↓ 고르기 · Enter/E 결정 · Esc 닫기', 40 + 70 + this.items.length * 34 - 16);
+    const rows = Math.min(7, this.items.length), start = Math.max(0, this.sel - rows + 1);
+    this.frame(u, '오늘의 대진', 80, 30, 480, 64 + rows * 34, '#ff5fa2');
+    this.items.slice(start, start + rows).forEach((it, i) => { const y = 56 + i * 34, on = start + i === this.sel; rect(u, on ? '#26315f' : '#141a36', 92, y, 456, 30); if (on) rect(u, '#ff5fa2', 92, y, 2, 30); drawText(u, it.label, 100, y + 3, { color: on ? '#ffffff' : '#c9d4ff' }); if (it.sub) drawText(u, it.sub, 100, y + 17, { size: 11, color: UI.dim }); });
+    if (start > 0) drawText(u, '▲', 548, 40, { size: 11, align: 'r', color: UI.dim });   // more rows above / below the seven shown
+    if (start + rows < this.items.length) drawText(u, '▼', 548, 72 + rows * 34, { size: 11, align: 'r', color: UI.dim });
+    this.foot(u, '↑↓ 고르기 · Enter/E 결정 · Esc 닫기', 72 + rows * 34);
   }
 }
 

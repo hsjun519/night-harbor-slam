@@ -101,6 +101,10 @@ export class SpecialRules {
   }
   onTimeUp() {
     const m = this.m;
+    if (this.type === 'ladder' && m.cfg.mitb) {
+      m.end({ draw: true, how: 'time', team: null, final: true });
+      return true;
+    }
     if (!this.multi) return false;
     const teams = [...new Set(m.fighters.map(f => f.team))], sc = teams.map(t => this.score[t] || 0);
     const best = Math.max(...sc), lead = teams.filter((t, i) => sc[i] === best);

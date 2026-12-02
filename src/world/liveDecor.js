@@ -2,6 +2,7 @@
 // applied): in the lobby the champion's poster with the belt holder's face, the top of the ranking, the belts and
 // cases you won in the trophy case, and a banner for whatever the gym is talking about today.
 import { CHARACTERS } from '../data/characters.js';
+import { SPECIAL } from '../combat/SpecialRules.js';
 import { rect, bands, trophy, poly, glow, line } from '../render/painter.js';
 import { drawText } from '../render/pixelfont.js';
 import { drawPortrait } from '../render/head.js';
@@ -164,20 +165,20 @@ function posterAt(g, x, y, w, h, col, top, name, look, o = {}) {
   if (top) drawText(g, top, x + w / 2, y + 1, { size: 11, align: 'c', color: o.topCol || '#ffe27a', outline: '#120c1e' });
   drawText(g, name, x + w / 2, y + h - 12, { size: 11, align: 'c', color: '#fff6dc', outline: '#120c1e' });
 }
-// the event of the day (its deadline day, or a contract for it today)
-export function eventToday(d) {
-  const ct = d.contract && d.contract.kind === 'event' && d.contract.day === d.day ? d.contract : null, day = d.day;
-  const k = ct ? ct.event || '' : '';
-  if (k.startsWith('mitb') || (!ct && day === 10)) return { title: '머니 인 더 뱅크', sub: '오늘 밤 · 1:1 래더 매치 · 가방을 잡아라', c1: '#1f5a3a', c2: '#ffd65a' };
-  if (k.startsWith('rumble') || (!ct && day === 14)) return { title: '만선 럼블', sub: '오늘 밤 · 10인 로얄럼블 · 마지막까지 남아라', c1: '#7a1f2a', c2: '#ffb347' };
-  if (k.startsWith('tag') || (!ct && day === 21)) return { title: '항구 태그 대전', sub: '오늘 밤 · 2대2 태그 매치', c1: '#1f3a7a', c2: '#bff3ff' };
-  return null;
+// Show the same eligible or signed match that the arena can admit.
+export function eventToday(c) {
+  const offer = c.featuredMatches()[0];
+  if (!offer) return null;
+  const title = offer.kind === 'event' ? offer.oppName : SPECIAL[offer.special]?.name || (offer.falls ? '3판 2선승' : '아이언맨');
+  const venue = offer.title ? c.titleVenue.name : '경기장 대기실';
+  const [c1, c2] = offer.mitb ? ['#1f5a3a', '#ffd65a'] : offer.mode === 'rumble' ? ['#7a1f2a', '#ffb347'] : ['#1f3a7a', '#bff3ff'];
+  return { offer, title, sub: `${offer.day}일까지 · ${venue} ${c.d.contract ? '입장' : '접수'}`, c1, c2 };
 }
 // the banner over the boards: champion first, then the case, a streak, a new season
 function banner(c) {
   const d = c.d;
   if (d.flags.champion) return [`우리 체육관의 챔피언, ${d.name}!`, '#ffd65a', '#7a1f3a'];
-  if (d.mitb && d.mitb.holder === 'player') return [`가방의 주인 ${d.name} — 언제든 노린다`, '#9be36b', '#1f3a2a'];
+  if (c.mitbOpen && d.mitb?.holder === 'player') return [`가방의 주인 ${d.name} — 언제든 노린다`, '#9be36b', '#1f3a2a'];
   if (d.record.streak >= 5) return [`${d.name} ${d.record.streak}연승 중!`, '#ff8fc4', '#3a1f4a'];
   if (d.titles.length) return [`전 챔피언 ${d.name}, 다시 정상으로!`, '#c9d4ff', '#26315f'];
   if (d.season >= 2) return [`시즌 ${d.season} 개막 — 항구 레슬링 연맹`, '#49d6ff', '#1a2a4a'];
@@ -231,7 +232,7 @@ export function lobbyLive(g, c, cam) {
     line(g, '#9fd6ff', x + 6, 204, x + 26, 250); line(g, '#9fd6ff', x + 26, 210, x + 10, 236);
   }
   // an event day: a big banner over the hall (Money in the Bank, the rumble, the tag tournament)
-  const E = eventToday(d);
+  const E = eventToday(c);
   if (E) {
     const bx = 690 + ox, bw = 300, by = 54, t = Date.now() / 600;
     rect(g, '#120c1e', bx - 2, by - 2, bw + 4, 38); bands(g, bx, by, bw, 34, [E.c1, shade(E.c1, -.2), shade(E.c1, -.35)]); rect(g, E.c2, bx, by, bw, 3); rect(g, E.c2, bx, by + 31, bw, 3);

@@ -8,7 +8,7 @@
 - **플레이:** `dist/index.html`을 더블클릭하면 됩니다(인터넷 연결 불필요).
 - **개발용 서버:** `node serve.mjs` → <http://127.0.0.1:4390/dev.html> (모듈 원본) 또는 <http://127.0.0.1:4390/> (빌드본)
 - **빌드:** `node build.mjs` → `dist/index.html` 하나로 묶습니다.
-- **테스트:** `node tests/sim.mjs 36` (AI 대 AI 전 모드), `node tests/scripted.mjs` (사람 입력 시나리오), `node tests/props.mjs` (의자·난입·돌진·코너 기술), `node tests/save.mjs` (저장 슬롯·예전 저장 옮기기), `node tests/ladder.mjs 18` (난이도 사다리), `node tests/online.mjs` (온라인 동기화·잃은 메시지·중계 연결), `node tests/special-matches.mjs` (라이벌전·검은 로프·습격·리벤지 등 특수 경기 19종: 능력치·체력이 숫자인지, 체력바·체력 감소·AI 목표, 숫자 안전장치, 무리 AI 차례), `node tests/online-real.mjs [direct|relay]` (인터넷 필요: 이 PC의 크롬 두 개를 실제 서버로 잇는 대전), `npm run test:e2e` (헤드리스 크롬에서 키보드만으로 커리어 진행: 한글 입력기 Enter, 문·대화·메뉴·경기·의원·훈련·이어하기·게임 오버. 크롬 경로는 `CHROME_PATH`로 바꿀 수 있음)
+- **테스트:** `node tests/sim.mjs 36` (AI 대 AI 전 모드), `node tests/scripted.mjs` (사람 입력 시나리오), `node tests/props.mjs` (의자·난입·돌진·코너 기술), `node tests/save.mjs` (저장 슬롯·예전 저장 옮기기), `node tests/ladder.mjs 18` (난이도 사다리), `node tests/online.mjs` (온라인 동기화·잃은 메시지·중계 연결), `node tests/special-matches.mjs` (라이벌전·검은 로프·습격·리벤지 등 특수 경기 19종: 능력치·체력이 숫자인지, 체력바·체력 감소·AI 목표, 숫자 안전장치, 무리 AI 차례), `node tests/career-events.mjs` (머니 인 더 뱅크·만선 럼블·태그 대전 일정과 접수, 헬 인 어 셀, 돔 대신 지하, 래더 승패·무승부·기권, 양쪽 캐시인, 공석 벨트, 입구 확인 창), `node tests/online-real.mjs [direct|relay]` (인터넷 필요: 이 PC의 크롬 두 개를 실제 서버로 잇는 대전), `npm run test:e2e` (헤드리스 크롬에서 키보드만으로 커리어 진행: 한글 입력기 Enter, 문·대화·메뉴·경기·의원·훈련·이어하기·게임 오버. 크롬 경로는 `CHROME_PATH`로 바꿀 수 있음)
 
 ## 온라인 대전 (1:1)
 
