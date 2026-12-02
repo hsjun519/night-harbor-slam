@@ -201,7 +201,11 @@ export class AIController {
       const now = m.time, mine = Math.abs(t.x - f.x);
       const on = m.fighters.filter(o => o !== f && o.team === f.team && o.alive && !o.eliminated && !o.fsm.is('DOWN', 'KO', 'GET_UP', 'HITSTUN') && Math.abs(o.x - t.x) < Math.min(150, mine)).length;
       if (!on) this.turnAt = 0;
-      else if (on >= 2) { if (!this.goal || this.goal.name !== 'hangBack') { this.goal = { name: 'hangBack', data: t, t: 0 }; this.goalT = 0; } this.note = '차례 기다리기'; return; }   // never three at once
+      else if (on >= 2) {   // never three at once; the wait still counts, and a turn that comes while two are on is kept for the first free spot (it used to lapse: 12 s and more of standing about)
+        if (!this.turnAt) this.turnAt = now + f.waitTurn * (.7 + this.rng.next() * .6);
+        else if (now > this.turnAt) this.turnAt = now;
+        if (!this.goal || this.goal.name !== 'hangBack') { this.goal = { name: 'hangBack', data: t, t: 0 }; this.goalT = 0; } this.note = '차례 기다리기'; return;
+      }
       else {
         if (!this.turnAt) this.turnAt = now + f.waitTurn * (.7 + this.rng.next() * .6);
         if (now < this.turnAt) { if (!this.goal || this.goal.name !== 'hangBack') { this.goal = { name: 'hangBack', data: t, t: 0 }; this.goalT = 0; } this.note = '차례 기다리기'; return; }

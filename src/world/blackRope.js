@@ -79,12 +79,13 @@ export function brAfterLine(d, id, won) {
   const ch = CHARACTERS[id];
   return won ? ch.lines.lose : ch.lines.win;
 }
-// stats and moves for a match: grown by their own losses to you (and what they learned)
+// stats and moves for a match: grown by their own losses to you (and what they learned). `stats` may be only part of
+// them (the rubber band gives hp, atk and stun): the rest comes from the character, never undefined x growth = NaN
 export function brMods(c, id, stats) {
-  const R = brRival(c.d, id), C = CHARACTERS[id], g = Math.min(BR.growthMax, R.learned.length + Math.floor(R.l / 3)), k = 1 + g * BR.growth;
-  const base = stats || C.stats, st = Object.assign({}, base, { hp: base.hp * k, stun: base.stun * k, atk: base.atk * (1 + g * BR.growth * .5), grp: base.grp * (1 + g * BR.growth * .5) });
+  const R = brRival(c.d, id), C = CHARACTERS[id], g = Math.min(BR.growthMax, (R.learned || []).length + Math.floor((R.l || 0) / 3)), k = 1 + g * BR.growth;
+  const base = Object.assign({}, C.stats, stats || {}), st = Object.assign({}, base, { hp: base.hp * k, stun: base.stun * k, atk: base.atk * (1 + g * BR.growth * .5), grp: base.grp * (1 + g * BR.growth * .5) });
   const moves = deepClone(C.moves);
-  (BR.learn[id] || []).forEach(([pos, slot, mv]) => { if (R.learned.includes(mv)) moves[pos][slot] = mv; });
+  (BR.learn[id] || []).forEach(([pos, slot, mv]) => { if ((R.learned || []).includes(mv)) moves[pos][slot] = mv; });
   return { stats: st, moves, growth: g };
 }
 

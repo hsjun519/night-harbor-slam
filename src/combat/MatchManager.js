@@ -76,6 +76,7 @@ export class MatchManager extends Emitter {
   addFighter(e, i, pos) {
     const c = typeof e.char === 'string' ? CHARACTERS[e.char] : e.char;
     const f = new Fighter(this, c, Object.assign({}, e, pos, { idx: this.fighters.length, team: e.team ?? i }));
+    if (f.badStats) this.emit('fault', { f, why: 'stats', info: { keys: f.badStats } });   // put right already; reported so the tests see it
     if (f.ctrl === 'ai' || f.ctrl === 'dummy') f.ai = new AIController(f, e.difficulty || 'normal', this.rng);
     this.fighters.push(f);
     if (this.rules.ringOut === 'elim' && this.arena.hasRing && !(f.ctrl === 'human' && this.cfg.career)) giveThrow(f);
@@ -199,6 +200,15 @@ export class MatchManager extends Emitter {
     this.props.follow();
     // keep broken numbers from spreading: report once and put the body back together
     for (const f of this.fighters) {
+      // HP, stun or gauge that stopped being a number: the bar would go blank, nothing could lower it and the computer
+      // would lose its target. Back to the last good value (a full gauge if there never was one)
+      if (!Number.isFinite(f.hp) || !Number.isFinite(f.stun) || !Number.isFinite(f.fin)) {
+        this.emit('fault', { f, why: 'numbers', info: { hp: f.hp, stun: f.stun, fin: f.fin, st: f.st } });
+        if (!Number.isFinite(f.hp)) f.hp = Number.isFinite(f.okHp) ? f.okHp : f.maxHp;
+        if (!Number.isFinite(f.stun)) f.stun = Number.isFinite(f.okStun) ? f.okStun : f.maxStun;
+        if (!Number.isFinite(f.fin)) f.fin = 0;
+      }
+      f.okHp = f.hp; f.okStun = f.stun;
       const P = f.joints.p;
       let bad = false;
       for (let i = 0; i < P.length; i++) if (!Number.isFinite(P[i])) { bad = true; break; }

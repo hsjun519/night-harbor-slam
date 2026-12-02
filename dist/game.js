@@ -5474,6 +5474,9 @@ class Fighter {
     this.name = o.name || char.name; this.look = o.look || char.look; this.ctrl = o.ctrl || 'ai'; this.difficulty = o.difficulty || 'normal';
     this.dims = dimsFor(this.look.build, this.look.scale || 1);
     const s = this.stats = Object.assign({}, char.stats, o.stats || {});
+    // a broken number in a match's stats (NaN from a partial table) would spread to every HP it touches: the
+    // character's own value instead, and the match reports it (badStats -> a fault)
+    for (const k in s) if (typeof s[k] === 'number' && !Number.isFinite(s[k])) { const b = char.stats[k]; s[k] = Number.isFinite(b) ? b : k === 'hp' || k === 'stun' || k === 'weight' ? 100 : 1; (this.badStats || (this.badStats = [])).push(k); }
     this.maxHp = s.hp * (B.hpScale || 1); this.maxStun = s.stun; this.hp = this.maxHp * (o.hpStart != null ? o.hpStart : 1); this.stun = this.maxStun; this.fin = o.fin || 0;
     this.moves = frontSlots(o.moves || char.moves);
     this.syn = o.synergies ? new Set(o.synergies) : null; this.chain = o.chain || char.chain; this.finisherId = o.finisher || char.finisher; this.equip = o.equip || null;   // syn: a career's learned 시너지 (none given: every chain is open)
@@ -6335,6 +6338,11 @@ class CombatSystem {
   rollCrit(a) { if (!a || !a.alive) return false; const p = a.stats.crit != null ? a.stats.crit : B.critBase; return p > 0 && this.m.rng.next() < p; }
   damage(v, hp, stun, a, o = {}) {
     if (!v.alive) return;
+    if (!Number.isFinite(hp) || !Number.isFinite(stun)) {   // a broken number never reaches the HP (it would stay broken for good)
+      this.m.emit('fault', { f: v, why: 'damage', info: { hp, stun, by: a && a.charId } });
+      if (!Number.isFinite(hp)) hp = 0;
+      if (!Number.isFinite(stun)) stun = 0;
+    }
     if (v.char && v.char.ow && !(v.oceanOff > 0) && !o.pierce) { hp *= B.oceanHp; stun *= B.oceanStun; }   // 대양의 가호 (역조's moves go through it)
     const real = Math.min(v.hp, hp);
     v.hp = Math.max(0, v.hp - hp); v.dmgTaken += real;
@@ -7823,7 +7831,11 @@ class AIController {
       const now = m.time, mine = Math.abs(t.x - f.x);
       const on = m.fighters.filter(o => o !== f && o.team === f.team && o.alive && !o.eliminated && !o.fsm.is('DOWN', 'KO', 'GET_UP', 'HITSTUN') && Math.abs(o.x - t.x) < Math.min(150, mine)).length;
       if (!on) this.turnAt = 0;
-      else if (on >= 2) { if (!this.goal || this.goal.name !== 'hangBack') { this.goal = { name: 'hangBack', data: t, t: 0 }; this.goalT = 0; } this.note = '차례 기다리기'; return; }   // never three at once
+      else if (on >= 2) {   // never three at once; the wait still counts, and a turn that comes while two are on is kept for the first free spot (it used to lapse: 12 s and more of standing about)
+        if (!this.turnAt) this.turnAt = now + f.waitTurn * (.7 + this.rng.next() * .6);
+        else if (now > this.turnAt) this.turnAt = now;
+        if (!this.goal || this.goal.name !== 'hangBack') { this.goal = { name: 'hangBack', data: t, t: 0 }; this.goalT = 0; } this.note = '차례 기다리기'; return;
+      }
       else {
         if (!this.turnAt) this.turnAt = now + f.waitTurn * (.7 + this.rng.next() * .6);
         if (now < this.turnAt) { if (!this.goal || this.goal.name !== 'hangBack') { this.goal = { name: 'hangBack', data: t, t: 0 }; this.goalT = 0; } this.note = '차례 기다리기'; return; }
@@ -9979,6 +9991,7 @@ class MatchManager extends Emitter {
   addFighter(e, i, pos) {
     const c = typeof e.char === 'string' ? CHARACTERS[e.char] : e.char;
     const f = new Fighter(this, c, Object.assign({}, e, pos, { idx: this.fighters.length, team: e.team ?? i }));
+    if (f.badStats) this.emit('fault', { f, why: 'stats', info: { keys: f.badStats } });   // put right already; reported so the tests see it
     if (f.ctrl === 'ai' || f.ctrl === 'dummy') f.ai = new AIController(f, e.difficulty || 'normal', this.rng);
     this.fighters.push(f);
     if (this.rules.ringOut === 'elim' && this.arena.hasRing && !(f.ctrl === 'human' && this.cfg.career)) giveThrow(f);
@@ -10102,6 +10115,15 @@ class MatchManager extends Emitter {
     this.props.follow();
     // keep broken numbers from spreading: report once and put the body back together
     for (const f of this.fighters) {
+      // HP, stun or gauge that stopped being a number: the bar would go blank, nothing could lower it and the computer
+      // would lose its target. Back to the last good value (a full gauge if there never was one)
+      if (!Number.isFinite(f.hp) || !Number.isFinite(f.stun) || !Number.isFinite(f.fin)) {
+        this.emit('fault', { f, why: 'numbers', info: { hp: f.hp, stun: f.stun, fin: f.fin, st: f.st } });
+        if (!Number.isFinite(f.hp)) f.hp = Number.isFinite(f.okHp) ? f.okHp : f.maxHp;
+        if (!Number.isFinite(f.stun)) f.stun = Number.isFinite(f.okStun) ? f.okStun : f.maxStun;
+        if (!Number.isFinite(f.fin)) f.fin = 0;
+      }
+      f.okHp = f.hp; f.okStun = f.stun;
       const P = f.joints.p;
       let bad = false;
       for (let i = 0; i < P.length; i++) if (!Number.isFinite(P[i])) { bad = true; break; }
@@ -11216,12 +11238,13 @@ function brAfterLine(d, id, won) {
   const ch = CHARACTERS[id];
   return won ? ch.lines.lose : ch.lines.win;
 }
-// stats and moves for a match: grown by their own losses to you (and what they learned)
+// stats and moves for a match: grown by their own losses to you (and what they learned). `stats` may be only part of
+// them (the rubber band gives hp, atk and stun): the rest comes from the character, never undefined x growth = NaN
 function brMods(c, id, stats) {
-  const R = brRival(c.d, id), C = CHARACTERS[id], g = Math.min(BR.growthMax, R.learned.length + Math.floor(R.l / 3)), k = 1 + g * BR.growth;
-  const base = stats || C.stats, st = Object.assign({}, base, { hp: base.hp * k, stun: base.stun * k, atk: base.atk * (1 + g * BR.growth * .5), grp: base.grp * (1 + g * BR.growth * .5) });
+  const R = brRival(c.d, id), C = CHARACTERS[id], g = Math.min(BR.growthMax, (R.learned || []).length + Math.floor((R.l || 0) / 3)), k = 1 + g * BR.growth;
+  const base = Object.assign({}, C.stats, stats || {}), st = Object.assign({}, base, { hp: base.hp * k, stun: base.stun * k, atk: base.atk * (1 + g * BR.growth * .5), grp: base.grp * (1 + g * BR.growth * .5) });
   const moves = deepClone(C.moves);
-  (BR.learn[id] || []).forEach(([pos, slot, mv]) => { if (R.learned.includes(mv)) moves[pos][slot] = mv; });
+  (BR.learn[id] || []).forEach(([pos, slot, mv]) => { if ((R.learned || []).includes(mv)) moves[pos][slot] = mv; });
   return { stats: st, moves, growth: g };
 }
 

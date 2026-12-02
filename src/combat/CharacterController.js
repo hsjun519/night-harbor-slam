@@ -33,6 +33,9 @@ export class Fighter {
     this.name = o.name || char.name; this.look = o.look || char.look; this.ctrl = o.ctrl || 'ai'; this.difficulty = o.difficulty || 'normal';
     this.dims = dimsFor(this.look.build, this.look.scale || 1);
     const s = this.stats = Object.assign({}, char.stats, o.stats || {});
+    // a broken number in a match's stats (NaN from a partial table) would spread to every HP it touches: the
+    // character's own value instead, and the match reports it (badStats -> a fault)
+    for (const k in s) if (typeof s[k] === 'number' && !Number.isFinite(s[k])) { const b = char.stats[k]; s[k] = Number.isFinite(b) ? b : k === 'hp' || k === 'stun' || k === 'weight' ? 100 : 1; (this.badStats || (this.badStats = [])).push(k); }
     this.maxHp = s.hp * (B.hpScale || 1); this.maxStun = s.stun; this.hp = this.maxHp * (o.hpStart != null ? o.hpStart : 1); this.stun = this.maxStun; this.fin = o.fin || 0;
     this.moves = frontSlots(o.moves || char.moves);
     this.syn = o.synergies ? new Set(o.synergies) : null; this.chain = o.chain || char.chain; this.finisherId = o.finisher || char.finisher; this.equip = o.equip || null;   // syn: a career's learned 시너지 (none given: every chain is open)
