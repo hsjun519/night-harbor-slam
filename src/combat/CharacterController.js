@@ -392,6 +392,7 @@ export const CONTROL = {
     f.vx = f.vy = 0; f.y = ar.matY - ar.ropeH - 3; f.ground = true;
     if (Math.abs(I.mx) > .3 && sgn(I.mx) !== f.face) { f.face = sgn(I.mx); m.emit('perchTurn', { f, out: f.face === out }); }
     if (f.t < .12) return;
+    if (f.has('aux') && m.aux.ready(f)) { f.consume('aux'); if (m.aux.tryAux(f, I)) return; }   // I: 파도 굴리기 onto a foe on their feet
     if (f.consume('atk')) {
       if (f.face !== out) { const pk = topPick(f); if (pk.kind === 'stand') topStand(f, I, pk.t); else dive(f, I); return; }
       if (m.rules.ringOut === 'elim' || m.rules.cage) { f.face = -out; m.emit('perchDeny', { f, cage: !!m.rules.cage }); return; }   // over the top = eliminated
@@ -538,7 +539,8 @@ function landAttack(f, a) {
   const d = a.def, ok = a.connected;
   f.match.emit('landAttack', { f, def: d, ok, landed: a.hitVictim || null });
   if (d.quake && !ok) { for (const o of f.match.fighters) if (f.isFoe(o) && o.alive && o.ground && Math.abs(o.x - f.x) < d.quake * .5 && STATES[o.st].hit && o.inv <= 0 && !o.link) f.match.combat.stunOnly(o, 8, f); }
-  f.hs = d.recover * (ok ? .62 : d.dive ? 1.5 : 1.1);
+  if (!ok && d.auxGrab) f.match.emit('auxMiss', { f, def: d });
+  f.hs = d.recover * (ok ? .62 : d.dive || d.crash ? 1.5 : 1.1);
   const lie = d.fallBack ? 'downSup' : d.fallFront ? 'downProne' : d.fallSit ? 'sit' : null;
   f.vx *= .5;
   if (lie) { f.lieClip = lie; f.hsKind = 'lie'; } else { f.hsKind = 'landlag'; f.hs = Math.min(f.hs, .22); }

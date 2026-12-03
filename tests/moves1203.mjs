@@ -320,5 +320,218 @@ function sgn0(x) { return x < 0 ? -1 : 1; }
   check(h.staleList.filter(x => x === h.chain[0]).length >= 3, 'the repeats are still counted (recovery and crowd)', h.staleList.join());
 }
 
+
+// ---- 반동 작살 · 역습 커터 · 파도 굴리기 (2026-12-03): flights that become a move on contact
+const AUX_ALL = () => new Set(['ropeHang', 'ropeSpear', 'cutterCounter', 'wavePop']);
+const offRopeR = (m, h, I) => {   // into the right rope and back off it toward the middle, holding the way back
+  h.x = m.arena.ropeR - 6; h.face = 1; h.set('IDLE', { force: true }); h.running = true; h.ropeRun = { dir: 1, x: h.x }; h.set('ROPE', { force: true });
+  for (let i = 0; i < 60 && h.st === 'ROPE'; i++) { blank(I); I.mx = -1; m.update(1 / 60); }
+  return h.st === 'MOVE' && h.boost > 0;
+};
+const perchR = (m, h, I) => {   // up the right corner, turned to face in
+  const ar = m.arena;
+  h.x = ar.ropeR - 24; h.face = 1; h.set('IDLE', { force: true });
+  blank(I); I.mx = 1; I.jump = true; m.update(1 / 60);
+  for (let i = 0; i < 60 && h.st !== 'PERCH'; i++) { blank(I); m.update(1 / 60); }
+  for (let i = 0; i < 4; i++) { blank(I); I.mx = -1; m.update(1 / 60); }
+  for (let i = 0; i < 8; i++) { blank(I); m.update(1 / 60); }
+  return h.st === 'PERCH' && h.face === -1;
+};
+{
+  // 반동 작살 lands: coming off the ropes, I with a foe on their feet about 150 px ahead
+  const { m, h, v, I } = match(); const ar = m.arena;
+  h.auxSet = AUX_ALL(); h.fin = 40;
+  v.x = ar.ropeR - 330; v.face = 1;
+  check(offRopeR(m, h, I), 'set up: coming back off the right rope', `${h.st} boost=${h.boost}`);
+  for (let i = 0; i < 60 && Math.abs(v.x - h.x) > 160; i++) { blank(I); I.mx = -1; m.update(1 / 60); }
+  const o = m.aux.options(h).map(x => x.id + ':' + x.ok), d = Math.abs(v.x - h.x) | 0, fin0 = h.fin, hp0 = v.hp;
+  let hit = null, miss = 0; m.on('auxHit', e => { hit = e; }); m.on('auxMiss', () => miss++);
+  blank(I); I.mx = -1; I.aux = true; m.update(1 / 60);
+  const spent = fin0 - h.fin, def = h.atk && h.atk.def.id;
+  for (let i = 0; i < 60 && !hit; i++) { blank(I); m.update(1 / 60); }
+  check(o.includes('ropeSpear:true') && def === 'ropeSpear' && spent > 19 && spent < 21, `off the rebound, I is 반동 작살 (energy ${B.ropeSpearCost})`, `${o.join()} def=${def} spent=${spent.toFixed(1)}`);
+  check(hit && hit.id === 'ropeSpearMove' && !miss, `from ${d} px it reaches the foe and takes them down`, `hit=${hit && hit.id} miss=${miss}`);
+  run(m, 100, () => blank(I));
+  check(hp0 - v.hp > 15 && (v.st === 'DOWN' || v.st === 'GET_UP' || (v.st === 'HITSTUN' && v.hsKind === 'lie')), `반동 작살: a real takedown (hp 18 listed, ${(hp0 - v.hp).toFixed(1)} taken)`, v.st);
+}
+{
+  // 반동 작살 misses: a fixed flight of about 170 px, then face down for a long while
+  const { m, h, v, I } = match(); const ar = m.arena, AT = (await import('../src/data/balance.js')).ATTACKS;
+  h.auxSet = AUX_ALL(); h.fin = 40;
+  v.x = ar.ropeL + 30; v.face = 1;
+  check(offRopeR(m, h, I), 'set up: coming back off the right rope');
+  run(m, 4, () => { blank(I); I.mx = -1; });
+  let miss = 0; m.on('auxMiss', () => miss++);
+  const x0 = h.x;
+  blank(I); I.mx = -1; I.aux = true; m.update(1 / 60);
+  let landX = null, lie = null, hs = 0;
+  for (let i = 0; i < 90 && landX == null; i++) { blank(I); I.mx = 1; m.update(1 / 60); if (h.st === 'HITSTUN') { landX = h.x; lie = h.lieClip; hs = h.hs; } }
+  const fly = landX == null ? -1 : Math.abs(landX - x0);
+  check(miss === 1 && fly > 140 && fly < 215, `a miss flies ${fly | 0} px (150-200 agreed) whatever you hold`, `miss=${miss} fly=${fly}`);
+  check(lie === 'downProne' && hs >= AT.ropeSpear.recover * 1.45, `and lands face down for ${hs.toFixed(2)} s, open to punishment`, `${lie} ${hs}`);
+  check(h.fin < 21, 'the energy is spent on a miss too', h.fin);
+}
+{
+  // a perfect guard turns 반동 작살 back
+  const { m, h, v, I } = match({ foeCtrl: 'human' }); const ar = m.arena, J = v.intent;
+  h.auxSet = AUX_ALL(); h.fin = 40;
+  v.x = ar.ropeR - 330; v.face = 1;
+  offRopeR(m, h, I);
+  for (let i = 0; i < 60 && Math.abs(v.x - h.x) > 160; i++) { blank(I); I.mx = -1; blank(J); m.update(1 / 60); }
+  let parry = 0, hit = 0; m.on('parry', () => parry++); m.on('auxHit', () => hit++);
+  blank(I); I.mx = -1; I.aux = true; m.update(1 / 60);
+  for (let i = 0; i < 40 && !parry && !hit; i++) { blank(I); blank(J); J.down = true; if (v.st !== 'GUARD') v.set('GUARD', { force: true }); v.guardT = 0; v.face = 1; m.update(1 / 60); }
+  check(parry === 1 && !hit && v.st === 'GUARD', 'a perfect guard parries 반동 작살 (no move)', `parry=${parry} hit=${hit} ${v.st}`);
+}
+// a foe running in from the right at h standing still; returns the gap when `when(gap)` says press
+const runIn = (m, h, v, I, when, aiH) => {
+  const ar = m.arena, J = v.intent;
+  if (!aiH) { h.x = ar.mid - 120; h.face = 1; h.set('IDLE', { force: true }); }
+  v.x = ar.mid + 170; v.face = -1; v.set('IDLE', { force: true }); v.running = true; v.prevMx = -1; v.vx = -B.run;   // already running
+  for (let i = 0; i < 120; i++) {
+    if (!aiH) blank(I);
+    blank(J); J.mx = -1; m.update(1 / 60);
+    const gap = Math.abs(v.x - h.x);
+    if (!aiH && m.aux.options(h).some(x => x.id === 'cutterCounter') && when(gap)) return gap;
+    if (gap < 40) return gap;
+  }
+  return -1;
+};
+{
+  // 역습 커터 on a foe running in, timed right
+  const { m, h, v, I } = match({ foeCtrl: 'human' }); const J = v.intent;
+  h.auxSet = AUX_ALL(); h.fin = 40; h.sigCd = 0;
+  const gap = runIn(m, h, v, I, g => g < 118);
+  let hit = null, miss = 0; m.on('auxHit', e => { hit = e; }); m.on('auxMiss', () => miss++);
+  blank(I); I.aux = true; blank(J); J.mx = -1; m.update(1 / 60);
+  const def = h.atk && h.atk.def.id, spent = 40 - h.fin, cd = h.sigCd;
+  for (let i = 0; i < 50 && !hit && !miss; i++) { blank(I); blank(J); J.mx = -1; m.update(1 / 60); }
+  check(def === 'cutterLeap' && spent > 14 && spent < 16 && cd > B.dashSigCd - .1, `역습 커터: energy ${B.cutterCounterCost} and the dash move's ${B.dashSigCd} s`, `${def} spent=${spent} cd=${cd}`);
+  check(hit && hit.id === 'cutterCounterMove', `pressed ${gap | 0} px out, it catches the runner`, `hit=${hit && hit.id} miss=${miss}`);
+  const hp0 = v.hp; run(m, 90, () => { blank(I); blank(J); });
+  check(hp0 - v.hp > 10 || v.dmgTaken > 10, 'a full cutter', v.dmgTaken | 0);
+  // a foe standing still is not a target
+  h.sigCd = 0; h.fin = 40; h.set('IDLE', { force: true }); v.set('IDLE', { force: true }); v.x = h.x + 100; v.vx = 0; v.running = false;
+  check(!m.aux.options(h).some(x => x.id === 'cutterCounter'), 'nobody running in: no 역습 커터');
+}
+{
+  // too early: the leap is over before they arrive, and you land on your back
+  const { m, h, v, I } = match({ foeCtrl: 'human' }); const J = v.intent;
+  h.auxSet = AUX_ALL(); h.fin = 40; h.sigCd = 0;
+  const gap = runIn(m, h, v, I, g => g > 150);
+  let hit = 0, miss = 0; m.on('auxHit', () => hit++); m.on('auxMiss', () => miss++);
+  blank(I); I.aux = true; blank(J); J.mx = -1; m.update(1 / 60);
+  let lie = null;
+  for (let i = 0; i < 60 && !lie; i++) { blank(I); blank(J); J.mx = -1; m.update(1 / 60); if (h.st === 'HITSTUN' && h.hsKind === 'lie') lie = h.lieClip; }
+  check(!hit && miss === 1 && lie === 'downSup', `pressed ${gap | 0} px out (too early): a miss, flat on the back`, `hit=${hit} miss=${miss} lie=${lie}`);
+}
+{
+  // a perfect guard turns 역습 커터 back too (somebody running in who stops and guards)
+  const { m, h, v, I } = match({ foeCtrl: 'human' }); const J = v.intent;
+  h.auxSet = AUX_ALL(); h.fin = 40; h.sigCd = 0;
+  runIn(m, h, v, I, g => g < 118);
+  let parry = 0, hit = 0; m.on('parry', () => parry++); m.on('auxHit', () => hit++);
+  blank(I); I.aux = true; m.update(1 / 60);
+  // they keep coming and guard at the last moment (a guard from far away would stop them short of the leap)
+  for (let i = 0; i < 40 && !parry && !hit; i++) {
+    blank(I); blank(J);
+    if (Math.abs(v.x - h.x) > 84 && v.st !== 'GUARD') J.mx = -1;
+    else { J.down = true; if (v.st !== 'GUARD') v.set('GUARD', { force: true }); v.guardT = 0; v.face = -1; }
+    m.update(1 / 60);
+  }
+  check(parry === 1 && !hit, 'a perfect guard parries 역습 커터', `parry=${parry} hit=${hit} gap=${Math.abs(v.x - h.x) | 0}`);
+}
+{
+  // 파도 굴리기 from the corner top onto a foe on their feet: in a pinfall match it rolls into a pin
+  const m = new MatchManager({ mode: 'pin', arena: 'hall', seed: 3, skipIntro: true, entrants: [{ char: 'haneul', ctrl: 'human' }, { char: 'dohyun', ctrl: 'human' }] });
+  for (let i = 0; i < 30; i++) m.update(1 / 60);
+  const h = m.fighters[0], v = m.fighters[1], I = h.intent, J = v.intent, ar = m.arena;
+  h.auxSet = AUX_ALL();
+  v.x = ar.ropeR - 130; v.face = 1; v.set('IDLE', { force: true });
+  check(perchR(m, h, I), 'set up: on the right corner, facing in', `${h.st} face=${h.face}`);
+  const o = m.aux.options(h).map(x => x.id);
+  let hit = null, pin = false; m.on('auxHit', e => { hit = e; });
+  // guarding does not help: it is a grab
+  blank(I); I.aux = true; blank(J); J.down = true; m.update(1 / 60);
+  for (let i = 0; i < 60 && !hit; i++) { blank(I); blank(J); J.down = true; m.update(1 / 60); }
+  check(o.join() === 'wavePop' && hit && hit.id === 'wavePopMove', '코너 위 I: 파도 굴리기 goes through a guard', `${o.join()} hit=${hit && hit.id} v=${v.st}`);
+  for (let i = 0; i < 120 && !pin; i++) { blank(I); blank(J); m.update(1 / 60); if (m.pin || h.st === 'PIN') pin = true; }
+  check(pin, 'and rolls straight into a pin', `${h.st} ${v.st}`);
+}
+{
+  // with no pins (a single match): damage and a down
+  const { m, h, v, I } = match(); const ar = m.arena;
+  h.auxSet = AUX_ALL();
+  v.x = ar.ropeR - 120; v.face = 1; v.set('IDLE', { force: true });
+  check(perchR(m, h, I), 'set up: on the right corner, facing in');
+  const hp0 = v.hp, st0 = v.stun;
+  let hit = null; m.on('auxHit', e => { hit = e; });
+  blank(I); I.aux = true; m.update(1 / 60);
+  for (let i = 0; i < 60 && !hit; i++) { blank(I); m.update(1 / 60); }
+  run(m, 80, () => blank(I));
+  check(hit && hp0 - v.hp > 8 && st0 - v.stun > 25 && !m.pin && (v.st === 'DOWN' || v.st === 'GET_UP' || v.st === 'HITSTUN'), `single match: 파도 굴리기 deals ${(hp0 - v.hp).toFixed(1)} hp and ${(st0 - v.stun).toFixed(0)} stun, the foe ends down`, `${hit && hit.id} ${v.st}`);
+  // a foe right under the corner or lying down is not a 파도 굴리기 target (J dives as before)
+  h.set('PERCH', { force: true }); h.face = -1; v.set('IDLE', { force: true }); v.x = ar.ropeR - 20;
+  const close = m.aux.options(h).length;
+  v.x = ar.ropeR - 120; m.stun.breakStun(v, h, 0, -40, 1); run(m, 5, () => blank(I));
+  const lying = m.aux.options(h).length;
+  check(!close && !lying, 'nobody standing in front: no 파도 굴리기', `${close} ${lying}`);
+}
+{
+  // 파도 굴리기 with nobody to meet: a miss, face down
+  const { m, h, v, I } = match(); const ar = m.arena;
+  h.auxSet = AUX_ALL();
+  v.x = ar.ropeR - 120; v.face = 1; v.set('IDLE', { force: true });
+  perchR(m, h, I);
+  let miss = 0; m.on('auxMiss', () => miss++);
+  blank(I); I.aux = true; m.update(1 / 60);
+  m.combat.launch(v, -260, -200, -3, null);   // the foe is knocked away meanwhile
+  let lie = null;
+  for (let i = 0; i < 80 && !lie; i++) { blank(I); m.update(1 / 60); if (h.st === 'HITSTUN' && h.hsKind === 'lie') lie = h.lieClip; }
+  check(miss === 1 && lie === 'downProne', '파도 굴리기 into nothing: face down on the mat', `miss=${miss} lie=${lie}`);
+}
+{
+  // the AI: 역습 커터 on somebody running in, 파도 굴리기 from the top, 반동 작살 off the ropes, on the same terms
+  let cut = 0, wave = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    const m = new MatchManager({ mode: 'single', arena: 'hall', seed, skipIntro: true, entrants: [{ char: 'dohyun', ctrl: 'ai', difficulty: 'hard' }, { char: 'haneul', ctrl: 'human' }] });
+    for (let i = 0; i < 30; i++) m.update(1 / 60);
+    const a = m.fighters[0], v = m.fighters[1], ar = m.arena;
+    a.auxSet = AUX_ALL(); a.fin = 60; a.sigCd = 0;
+    m.on('auxStart', e => { if (e.f === a && e.id === 'cutterCounter') cut++; });
+    a.x = ar.mid - 120; a.face = 1; a.set('IDLE', { force: true });
+    runIn(m, a, v, null, null, true);
+    run(m, 40, () => blank(v.intent));
+  }
+  for (let seed = 1; seed <= 8; seed++) {
+    const m = new MatchManager({ mode: 'single', arena: 'hall', seed, skipIntro: true, entrants: [{ char: 'haneul', ctrl: 'ai', difficulty: 'hard' }, { char: 'dohyun', ctrl: 'human' }] });
+    for (let i = 0; i < 30; i++) m.update(1 / 60);
+    const a = m.fighters[0], v = m.fighters[1], ar = m.arena;
+    a.auxSet = AUX_ALL();
+    m.on('auxStart', e => { if (e.f === a && e.id === 'wavePop') wave++; });
+    v.x = ar.ropeR - 130; v.face = 1; v.set('IDLE', { force: true });
+    a.x = ar.ropeR - 4; a.climbDir = 1; a.face = -1; a.set('PERCH', { force: true });
+    run(m, 90, () => blank(v.intent));
+  }
+  check(cut >= 2, `hard AI: 역습 커터 on a runner ${cut}/8`, cut);
+  check(wave >= 2, `hard AI on the corner: 파도 굴리기 ${wave}/8`, wave);
+  let spear = 0, auxAll = 0;
+  for (const seed of [2, 5, 9, 13]) {
+    const m = new MatchManager({ mode: 'single', arena: 'hall', seed, skipIntro: true, entrants: [{ char: 'dohyun', ctrl: 'ai', difficulty: 'hard' }, { char: 'taesan', ctrl: 'ai', difficulty: 'hard' }] });
+    for (const f of m.fighters) f.auxSet = AUX_ALL();
+    m.on('auxStart', e => { auxAll++; if (e.id === 'ropeSpear') spear++; });
+    for (let i = 0; i < 60 * 90 && m.phase !== 'over'; i++) m.update(1 / 60);
+  }
+  check(spear >= 1, `AI vs AI: 반동 작살 comes up off the ropes (${spear}; all flights ${auxAll})`, spear);
+}
+{
+  // numbers agreed 2026-12-03
+  const M = (await import('../src/data/moves.js')).MOVES, AX = (await import('../src/data/auxMoves.js')).AUX;
+  check(B.ropeSpearCost === 20 && M.ropeSpearMove.hp === 18 && M.ropeSpearMove.stun === 32, '반동 작살: energy 20, hp 18, stun 32');
+  check(B.cutterCounterCost === 15 && B.dashSigCd === 6 && M.cutterCounterMove.hp === 14, '역습 커터: energy 15, 6 s (shared with the dash move), hp 14');
+  check(M.wavePopMove.stun === 40 && M.wavePopMove.hp === 12 && M.wavePopMove.toPin, '파도 굴리기: hp 12, stun 40, into a pin');
+  check(AX.ropeSpear && AX.cutterCounter && AX.wavePop && AX.ropeHang && !AX.spear, 'the four 보조 기술 by their in-game names', Object.keys(AX).join());
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');
 process.exit(fails ? 1 : 0);

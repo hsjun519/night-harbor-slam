@@ -7,23 +7,37 @@
 //   - 반동 회전 킥 (I on a hung foe, energy 25, no reversal): the runner goes to the far rope, comes back off it and
 //     swings through for the 619. The hang clock stops meanwhile; a hit on the runner ends it (the foe gets free, the
 //     energy is gone). The rebound's speed is in the move's damage already and is not added again.
+//   - 반동 작살 (energy 20): coming off your own rope rebound, a low flight of about 170 px; a foe on their feet in the
+//     way is taken down (the 돌파 태클's move), a miss lands face down for a long while
+//   - 역습 커터 (energy 15, the dash move's 6 s): somebody running or rebounding at you; the leap reaches 70 px for a
+//     moment, so too early or too late lands on your back
+//   - 파도 굴리기 (free): from the corner top onto a foe on their feet; a grab, so a guard does not stop it; rolls into a
+//     pin where there are pins, otherwise damage and a down
 // options(f) lists what I would do right now, in the order the HUD shows them: I alone takes the first, S + I the
 // second. Every option says whether it can go now and why not.
-import { BALANCE as B } from '../data/balance.js';
+import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { MOVES } from '../data/moves.js';
-import { attackMomentum } from './CharacterController.js';
+import { AUX } from '../data/auxMoves.js';
+import { attackMomentum, startAttack, topPick } from './CharacterController.js';
 import { mashJ, pressK } from './Mash.js';
-import { sgn } from '../core/util.js';
+import { sgn, clamp } from '../core/util.js';
 
 export class AuxSystem {
   constructor(m) { this.m = m; }
   options(f) {
-    const m = this.m, out = [];
+    const m = this.m, out = [], S = f.auxSet || new Set();
     if (!f.alive || f.prop || f.link || f.autoRun || m.phase !== 'fight') return out;
-    const G = m.grapple, dv = G.dashTarget(f);
+    if (f.st === 'PERCH') {   // the corner top: only 파도 굴리기
+      const t = S.has('wavePop') ? this.waveTarget(f) : null;
+      if (t) out.push({ id: 'wavePop', move: 'wavePopMove', name: AUX.wavePop.name, cost: 0, ok: true, why: '', v: t, run: () => this.wavePop(f, t) });
+      return out;
+    }
+    const G = m.grapple, dv = G.dashTarget(f), free = f.ground && f.fsm.is('IDLE', 'MOVE', 'GUARD');
     // (always: a perfect guard parries the dash move whether it could have gone or not)
     if (dv) { const c = G.dashCheck(f); out.push({ id: 'dashSig', move: c.id, name: MOVES[c.id].name, cost: B.dashSigCost, ok: c.ok, why: c.why, always: true, v: dv, run: () => this.dashSig(f, dv, c) }); }
-    if (f.auxSet && f.auxSet.has('ropeHang')) {
+    if (S.has('ropeSpear') && this.offRope(f)) { const ok = f.fin >= B.ropeSpearCost; out.push({ id: 'ropeSpear', move: 'ropeSpearMove', name: AUX.ropeSpear.name, cost: B.ropeSpearCost, ok, why: ok ? '' : `에너지 ${B.ropeSpearCost} 필요`, run: () => this.ropeSpear(f) }); }
+    if (S.has('cutterCounter') && free) { const v = this.counterTarget(f); if (v) { const c = this.cutterCheck(f); out.push({ id: 'cutterCounter', move: 'cutterCounterMove', name: AUX.cutterCounter.name, cost: B.cutterCounterCost, ok: c.ok, why: c.why, v, run: () => this.cutterCounter(f, v) }); } }
+    if (S.has('ropeHang') && free) {
       const hv = this.hungFoe(f);
       if (hv) { const c = this.reboundCheck(f, hv); out.push({ id: 'reboundKick', move: 'reboundKick', name: MOVES.reboundKick.name, cost: B.reboundKickCost, ok: c.ok, why: c.why, v: hv, run: () => this.reboundStart(f, hv) }); }
       const v = this.hangTarget(f);
@@ -53,6 +67,74 @@ export class AuxSystem {
     const momentum = attackMomentum(f); f.fin -= B.dashSigCost; f.sigCd = B.dashSigCd; f.dash = false;
     m.emit('dashSig', { f, v: dv, id: c.id });
     return m.wrestle.start(f, dv, c.id, { momentum });
+  }
+  // ---- the flights: 반동 작살, 역습 커터, 파도 굴리기 ----
+  // just off your own rope rebound, still running out of it
+  offRope(f) { return f.boost > 0 && f.ground && f.fsm.is('MOVE', 'IDLE') && Math.abs(f.vx) >= 150 && sgn(f.vx) === f.face; }
+  ropeSpear(f) {
+    if (f.fin < B.ropeSpearCost) return false;
+    f.fin -= B.ropeSpearCost; f.running = false; f.dash = false;
+    f.vy = -165; f.vx = f.face * 480; f.ground = false;   // the same flight whatever the run-up: about 170 px
+    if (!startAttack(f, ATTACKS.ropeSpear)) { f.fin += B.ropeSpearCost; f.ground = true; f.vy = 0; return false; }
+    this.m.emit('auxStart', { f, id: 'ropeSpear' });
+    return true;
+  }
+  // running at you: on their feet with speed toward you, coming back off the ropes, or a running attack on its way
+  chargingAt(o, f) {
+    const to = sgn(f.x - o.x);
+    if (o.st === 'WHIPPED') return !!(o.whip && o.whip.back && o.whip.dir === to);
+    if (o.st === 'ROPE') return !!(o.ropeRun && -o.ropeRun.dir === to);
+    const fast = Math.abs(o.vx) >= 150 && sgn(o.vx) === to;
+    if (o.fsm.is('MOVE', 'IDLE')) return fast && (o.running || o.dash || o.boost > 0);
+    if (o.st === 'ATTACK') return fast && !!(o.atk && o.atk.def.run);
+    return false;
+  }
+  counterTarget(f) { return f.side === 'in' || !this.m.arena.hasRing ? f.nearestFoe(B.cutterCounterRange, o => o.side === f.side && o.ground && !o.link && o.inv <= 0 && Math.abs(o.y - f.y) < 20 && Math.abs(o.x - f.x) > 24 && this.chargingAt(o, f)) : null; }
+  cutterCheck(f) {
+    if (f.sigCd > 0) return { ok: false, why: `${Math.ceil(f.sigCd)}초 뒤에 다시` };
+    if (f.fin < B.cutterCounterCost) return { ok: false, why: `에너지 ${B.cutterCounterCost} 필요` };
+    return { ok: true, why: '' };
+  }
+  cutterCounter(f, v) {
+    const c = this.cutterCheck(f);
+    if (!c.ok) { this.m.emit('deny', { f, why: c.why, mv: MOVES.cutterCounterMove }); return false; }
+    if (f.st === 'GUARD') f.set('IDLE', { force: true });
+    f.face = sgn(v.x - f.x) || f.face; f.running = false; f.dash = false;
+    f.vy = -215; f.vx = f.face * 70; f.ground = false;   // up and a little forward: they have to run into it
+    if (!startAttack(f, ATTACKS.cutterLeap)) { f.ground = true; f.vy = 0; return false; }
+    f.fin -= B.cutterCounterCost; f.sigCd = B.dashSigCd;
+    this.m.emit('auxStart', { f, id: 'cutterCounter' });
+    return true;
+  }
+  // from the corner top: a foe on their feet in front, not right under the corner
+  waveTarget(f) {
+    const pk = topPick(f), t = pk.t;
+    return pk.kind === 'stand' && t.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK', 'TAUNT', 'STAGGER') && Math.abs(t.x - f.x) > 30 && Math.abs(t.x - f.x) < 170 && !t.link ? t : null;
+  }
+  wavePop(f, t) {
+    const dx = Math.max(0, Math.abs(t.x - f.x) - 22);
+    f.vy = -200; f.vx = f.face * clamp(dx / .55, 60, 300); f.ground = false;
+    if (!startAttack(f, ATTACKS.wavePopLeap)) { f.ground = true; f.vy = 0; return false; }
+    this.m.emit('auxStart', { f, id: 'wavePop' });
+    return true;
+  }
+  // a flight touches somebody (CombatSystem.resolve, after a dodge and before a guard): the move, or nothing
+  grabHit(a, v, d, dir, facing, hx, hy) {
+    const m = this.m;
+    if (v.link || v.side !== a.side || !v.alive || v.ground === false || !v.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK', 'TAUNT', 'STAGGER', 'WHIPPED', 'ROPE', 'HITSTUN') || (v.st === 'HITSTUN' && v.hsKind !== 'stand')) return null;
+    // a perfect guard turns the spear and the cutter back; the roll from the corner is a grab and goes through
+    if (!d.beatsGuard && v.st === 'GUARD' && v.guardT <= B.perfectGuard && facing) {
+      a.atk.connected = false; m.combat.addFin(v, B.finPerfect); v.perfects++;
+      m.combat.launch(a, -dir * 190, -130, dir * 4, null); m.hitstop(.11); m.emit('parry', { a, v, x: hx, y: hy });
+      return 'parry';
+    }
+    a.atk.connected = true;
+    const id = d.auxGrab, name = MOVES[id].name;
+    a.set('IDLE', { force: true });
+    if (!m.wrestle.begin(a, v, [id], { noReverse: true, airFollow: true })) { a.set('FALL', { force: true }); return null; }
+    m.hitstop(.07);
+    m.emit('auxHit', { a, v, id, name });
+    return 'grab';
   }
   // ---- 로프에 걸기 ----
   // who can be hung: lying still, staggering, being knocked back on their feet, dashing, at or coming off the ropes

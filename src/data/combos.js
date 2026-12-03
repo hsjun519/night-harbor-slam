@@ -266,3 +266,12 @@ export const SIGNATURES = [
 ];
 // maxChain: moves in one chain before only a pin is left; maxSame: the same move in a row (suplex into suplex: twice)
 export const COMBO = { window: 1.5, springWindow: 2.2, counterWindow: .16, maxChain: 3, maxSame: 2 };
+
+// 보조 기술 that start as a flight and become these on contact (AuxSystem.grabHit, 2026-12-03): 반동 작살 the 돌파 태클's
+// takedown, 역습 커터 the 번개 커터 caught in mid-run, 파도 굴리기 a roll-up from the corner that goes into a pin where there are pins
+for (const [id, base, o] of [
+  ['ropeSpearMove', 'spear', { name: '반동 작살', hp: 18, stun: 32, gain: 10, desc: '로프 반동을 실어 몸을 날려 상대 허리를 꿰뚫고 매트에 눕힌다.' }],
+  ['cutterCounterMove', 'cutter', { name: '역습 커터', hp: 14, stun: 30, gain: 10, desc: '달려드는 상대의 목을 공중에서 감아 커터로 내리꽂는다.' }],
+  ['wavePopMove', 'rollUp', { name: '파도 굴리기', hp: 12, stun: 40, gain: 10, toPin: 1, autoPin: 1.4, desc: '코너 위에서 뛰어내리며 상대를 감아 굴려 그대로 누른다.',
+    ax: [[0, -18, 40], [.25, 0, 0, 'in'], [.8, 0, 0]], ev: [[.1, 'grunt'], [.45, 'whoosh'], [.78, 'impact', { p: 1.1, d: 1, word: '철썩!' }]] }],
+]) MOVES[id] = { ...MOVES[base], ...o, id, pos: 'aux', sig: 0, evo: undefined };

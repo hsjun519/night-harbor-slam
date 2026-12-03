@@ -70,6 +70,7 @@ export class AIController {
     if (f.entering) { this.enterRing(); return; }
     // defence reads the delayed picture
     if (m.special && m.special.wave && m.special.wave.aiReact(this)) return;   // the wave match: rushed at by the open edge, step aside late
+    if (this.auxReact(dt)) return;   // 역습 커터 on somebody running in, timed like a person would
     if (this.defend(dt)) return;
     if (m.rules.ringOut === 'elim' && f.side === 'in' && (!this.goal || this.goal.name !== 'knockOff') && this.planT > .05) {
       for (const o of m.fighters) { if (!f.isFoe(o) || o.eliminated) continue; const s = this.seen(o); if ((s.st === 'HANG' || s.st === 'APRON') && Math.abs(o.x - f.x) < 260) { this.planT = 0; break; } }
@@ -520,8 +521,15 @@ export class AIController {
         break;
       case 'ropeRun': {
         const away = -dir, rx = away < 0 ? ar.ropeL + 12 : ar.ropeR - 12;
+        // out to the ropes and back takes longer than one plan: held to the end (2026-12-03, it was always cut off on the way out)
+        if (g.t < 3) this.planT = Math.max(this.planT, .1);
         if (!g.go) { f.intent.mx = away; f.running = true; if (f.st === 'ROPE') g.go = 1; if (g.t > 2) this.planT = 0; }
-        else { f.intent.mx = dir; if (dist < 60) { this.tap(this.rng.chance(.25 + (this.tr.air || 0) * .4) ? 'jump' : 'atk'); if (!f.ground) this.tap('atk'); this.goal = null; } }
+        else {
+          f.intent.mx = dir;
+          if (g.spear == null) g.spear = !!f.auxSet && f.auxSet.has('ropeSpear') && f.fin >= B.ropeSpearCost && this.rng.chance(.45 + this.D.pick * .35);
+          if (g.spear && dist < 185 && dist > 95 && m.aux.offRope(f)) { f.auxWant = 'ropeSpear'; this.tap('aux'); this.goal = null; }   // 반동 작살 off the rebound
+          else if (dist < 60) { this.tap(this.rng.chance(.25 + (this.tr.air || 0) * .4) ? 'jump' : 'atk'); if (!f.ground) this.tap('atk'); this.goal = null; }
+        }
         void rx;
         break;
       }
@@ -649,8 +657,20 @@ export class AIController {
     }
     if (c.kind === 'cage' || c.p < 1) f.intent.up = true;   // the case meter at the top is pressed by the rules for the computer
   }
+  // 보조 기술 that answer what the foe is doing (the same options and costs a person has)
+  auxReact(dt) {
+    const f = this.f, m = f.match;
+    if (!f.auxSet || !f.auxSet.has('cutterCounter') || f.sigCd > 0 || f.fin < B.cutterCounterCost || !f.ground || !f.fsm.is('IDLE', 'MOVE', 'GUARD')) return false;
+    const v = m.aux.counterTarget(f);
+    if (!v) return false;
+    const eta = Math.max(0, Math.abs(v.x - f.x) - 40) / Math.max(150, Math.abs(v.vx) || 290);
+    if (eta > .08 && eta < .3 && this.rng.chance(dt * (3 + this.D.pick * 12))) { f.auxWant = 'cutterCounter'; this.tap('aux'); return true; }
+    return false;
+  }
   perch() {
     const f = this.f, m = f.match, ar = m.arena, out = f.climbDir || (f.x < ar.mid ? -1 : 1);
+    if (f.t < .1) this.wavePick = this.rng.chance(.45 + this.D.pick * .35);
+    if (f.face === -out && this.wavePick && f.t > .3 + this.D.react && m.aux.options(f).some(o => o.id === 'wavePop' && o.ok)) { f.auxWant = 'wavePop'; this.tap('aux'); this.wavePick = false; return; }
     // a foe lying or reeling on the floor outside, on this side: turn round and dive over the top
     const below = m.rules.ringOut !== 'elim' && f.nearestFoe(300, o => o.side === 'out' && sgn(o.x - f.x) === out && (o.st === 'DOWN' || o.st === 'STAGGER' || o.st === 'IDLE' || o.st === 'MOVE'));
     const inside = f.nearestFoe(320, o => o.side === 'in' && sgn(o.x - f.x) === -out);
