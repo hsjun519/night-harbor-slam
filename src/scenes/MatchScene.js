@@ -218,7 +218,9 @@ export class MatchScene {
     m.on('deckCollapse', e => { A.sfx('crack', { p: 1.6 }); A.sfx('slam'); A.sfx('crowdBoom'); S.shake(1.2); S.flash(.8, .8, 1, .3); fx.dust(e.x, e.y, 2.6, '#8a96b8'); fx.spark(e.x, e.y, 1.6, '#c9d4ff'); fx.word('바닥이 무너졌다!', e.x, e.y - 110, '#c9d4ff', 3); cheer(2); });
     m.on('holeFall', e => { fx.word('추락!', e.x, e.y - 60, '#ffb347', 1.8); });
     m.on('deckLand', e => { A.sfx('thud', { p: .9 }); S.shake(.35); fx.dust(e.x, e.y, 1.4); if (isH(e.f) && !this.deckTip) { this.deckTip = 1; hud.toast('아래층 갑판 — 링 양쪽 끝 사다리 앞에서 W: 올라간다 (S: 내려가기 · 위쪽에서 J: 머리 위 상대 다리 치기)', '#c9d4ff'); } });
-    m.on('deckClimb', () => A.sfx('step'));
+    m.on('deckClimb', e => { A.sfx('step'); if (!isH(e.f) && !this.haulTip && m.fighters.some(o => isH(o) && o.side === 'in')) { this.haulTip = 1; hud.toast(`상대가 사다리를 오른다 — 사다리 끝에서 ${this.game.input.label('grab')}: 끌어올려 링 위에 메친다 (${this.game.input.label('atk')}: 떨어뜨리기)`, '#c9d4ff'); } });
+    m.on('deckHaul', e => fx.word('끌어올리기!', e.x, e.y - 96, '#ffd65a', 2));
+    m.on('moveEnd', e => { if (e.move.id === 'deckHaul' && isH(e.a) && !this.haulDone) { this.haulDone = 1; hud.toast(`링 위로 끌어올렸다! 쓰러진 상대 옆에서 ${this.game.input.label('down')}: 핀폴`, '#ffd65a'); } });   // (when they are down: the tip before it is still up during the throw)
     m.on('deckClimbHit', e => { A.sfx('punch2'); fx.spark(e.x, e.y, 1, '#fff3b0'); fx.word('발목!', e.x, e.y - 20, '#ffd65a', 1.4); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });
     m.on('upgrade', e => { A.sfx('charge'); fx.word(e.o.name, e.a.x, e.a.y - 118, e.o.cost ? '#ff8a2b' : '#ffd65a', 3); cheer(e.o.cost ? 1.2 : .7); if (e.o.cost) this.ar.setScreen(e.o.name.replace('!', ''), e.a.name, '#ff8a2b', true); });
@@ -230,7 +232,7 @@ export class MatchScene {
     m.on('rollAway', e => { A.sfx('whoosh'); fx.word('피했다!', e.v.x, e.v.y - 50, '#6be38a', 2); fx.dust(e.a.x, e.a.y, .8); cheer(.8); });
     m.on('subEscape', e => { A.sfx('good'); fx.word('빠져나왔다!', e.v.x, e.v.y - 50, '#6be38a', 2); cheer(.6); });
     m.on('seated', e => { A.sfx('rope'); if (isH(e.a)) hud.toast(`코너 위에 앉혔다! K 턴버클 백드롭 · Space 슈퍼 저먼(에너지 ${SPECIALS.superGerman}) · J 밀어 떨어뜨리기`, '#ffd65a'); });
-    m.on('ropeHung', e => { A.sfx('rope'); fx.word('로프에 걸렸다!', e.v.x, e.v.y - 112, '#ff8a2b', 2); cheer(.8); if (isH(e.a)) hud.toast(`로프에 걸었다! 달려들며 ${this.game.input.label('atk')} 로프 드롭킥 · ${this.game.input.label('aux')} 반동 회전 킥(에너지 ${B.reboundKickCost})`, '#ffd65a'); });
+    m.on('ropeHung', e => { A.sfx('rope'); fx.word('로프에 걸렸다!', e.v.x, e.v.y - 112, '#ff8a2b', 2); cheer(.8); if (isH(e.a)) hud.toast(`로프에 걸었다! 달려들며 ${this.game.input.label('atk')} 로프 드롭킥 · ${this.game.input.label('aux')} 반동 회전 킥(에너지 ${B.reboundKickCost})`, '#ffd65a'); else if (isH(e.v)) hud.toast(`로프에 걸렸다! 3초 동안 못 움직인다. 상대 기술이 닿기 직전 ${this.game.input.label('dodge')}: 반격`, '#ff8a2b'); });
     m.on('reboundStart', e => { A.sfx('charge'); fx.word('반동!', e.a.x, e.a.y - 110, '#49d6ff', 2); cheer(1); });
     m.on('auxStart', e => { A.sfx('whoosh'); });
     m.on('auxHit', e => { A.sfx('charge'); fx.word(e.name + '!', e.a.x, e.a.y - 112, '#ffd65a', 3); cheer(1.1); this.ar.setScreen(e.name, e.a.name, '#ffd65a', true); });

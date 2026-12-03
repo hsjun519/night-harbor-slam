@@ -426,6 +426,72 @@ function whip(m, h, v, dir = 1) {
     let dove = false; for (let i = 0; i < 120; i++) { h.intent.mx = i < 10 ? 1 : 0; if (h.side === 'out' && !dove && h.fsm.is('JUMP', 'FALL')) { h.intent.atk = true; dove = true; } step(m); h.intent.atk = false; }   // in through the hole, then J
     check(hits >= 1 && h.side === 'out', 'a dive through the hole hits the one under it', JSON.stringify({ hits, side: h.side, st: h.st }));
   }
+  { // a pin beside a hole (2026-12-03, second list): the one pinning kneels on whole floor, nobody goes through, the count runs
+    const m = dk(), [h, v] = m.fighters, D = m.special.deck, ar = m.arena;
+    D.tiles[1].hole = true;
+    const T0 = D.tiles[0];
+    put(m, v, T0.x1 + 6); v.set('DOWN', { force: true }); v.downTime = 9; v.downClock = 0; v.hp = 1; v.dmgTaken = v.maxHp;
+    put(m, h, v.x + 16); h.face = -1; step(m);   // close in from the hole's side: kneeling on that side would be over the hole
+    let falls = 0; m.on('holeFall', () => falls++);
+    h.buf.downEdge = .1; step(m);
+    const onFloor = !!m.pin && !D.holeAt(h.x) && h.x < v.x && h.face === 1;
+    for (let i = 0; i < 60 * 5 && m.phase !== 'end'; i++) step(m);
+    check(onFloor && !falls && m.result && m.result.how === 'pin' && m.result.winner === h, 'a pin beside a hole: the one pinning kneels on whole floor, nobody falls through, three counts', JSON.stringify({ onFloor, falls, how: m.result && m.result.how }));
+    // on the strip of floor between two holes (one of the two kneels over an edge): no fall through in the count, nor
+    // after a kick-out, nor at the bell
+    for (const kick of [true, false]) {
+      const m2 = dk(), [h2, v2] = m2.fighters, D2 = m2.special.deck;
+      D2.tiles[0].hole = true; D2.tiles[1].hole = true;
+      const mid2 = D2.tiles[0].x1 + B.deckTileGap / 2;
+      put(m2, v2, mid2); v2.set('DOWN', { force: true }); v2.downTime = 9; v2.downClock = 0; v2.hp = 1; v2.dmgTaken = v2.maxHp;
+      put(m2, h2, mid2 + 10); h2.face = -1; step(m2);
+      let falls2 = 0; m2.on('holeFall', () => falls2++);
+      h2.buf.downEdge = .1; step(m2);
+      const pinned = !!m2.pin;
+      if (kick) { step(m2, 70); if (m2.pin) m2.breakPin('kickout'); }
+      for (let i = 0; i < 60 * 4 && m2.phase !== 'end'; i++) step(m2);
+      const onFloor = !D2.holeAt(h2.x) && !D2.holeAt(v2.x) && h2.side === 'in' && v2.side === 'in';
+      check(pinned && !falls2 && onFloor && (kick ? m2.phase === 'fight' : m2.result && m2.result.how === 'pin'), `a pin on the strip between two holes, ${kick ? 'kicked out' : 'to three'}: nobody falls through, both on the floor after`, JSON.stringify({ pinned, falls2, onFloor, hx: h2.x | 0, vx: v2.x | 0, phase: m2.phase }));
+    }
+  }
+  { // 끌어올리기: K at the ladder's head with the other one high on it: the suplex over the ropes, down in the ring, pinned
+    const m = dk(), [h, v] = m.fighters, D = m.special.deck, ar = m.arena;
+    put(m, v, D.ladderX(1), 'out'); step(m); const on = D.climbStart(v, v.intent) && v.st === 'LADDER';
+    v.climb.p = .3; D.place(v); put(m, h, D.headX(1) - 6); h.face = 1; step(m, 2);
+    const low = !!D.haulTarget(h);
+    h.intent.grab = true; step(m); h.intent.grab = false; step(m, 2);
+    const noHaulLow = !h.link || h.link.move?.id !== 'deckHaul';
+    check(on && !low && noHaulLow, 'low on the ladder: out of reach of the haul', JSON.stringify({ on, low, noHaulLow }));
+    put(m, h, D.headX(1) - 6); h.face = 1; if (v.st !== 'LADDER') { put(m, v, D.ladderX(1), 'out'); step(m); D.climbStart(v, v.intent); }
+    v.climb.p = .75; D.place(v); step(m, 20);
+    let hauls = 0; m.on('deckHaul', e => { if (e.a === h && e.v === v) hauls++; });
+    const ready = !!D.haulTarget(h);
+    h.intent.grab = true; step(m); h.intent.grab = false;
+    const moved = h.link && h.link.move && h.link.move.id === 'deckHaul';
+    for (let i = 0; i < 160 && (h.link || v.st === 'GRABBED'); i++) step(m);
+    step(m, 6);
+    check(ready && moved && hauls === 1 && v.side === 'in' && v.st === 'DOWN' && !D.holeAt(v.x) && sgn(v.x - ar.mid) === 1 && v.x < ar.ropeR - 20, 'high on the ladder: K hauls them over the ropes with a suplex; they lie in the ring', JSON.stringify({ ready, moved, hauls, side: v.side, st: v.st, x: v.x | 0, rope: ar.ropeR }));
+    for (let i = 0; i < 180 && (v.rag || !h.fsm.is('IDLE', 'MOVE')); i++) step(m);   // the body settles, the one hauling is up
+    v.downTime = 9; v.downClock = 0; v.ai.pinMash = () => 0; h.x = v.x + 30; h.face = -1; h.buf.downEdge = .1; step(m);   // (walked over to them; this one does not kick out)
+    for (let i = 0; i < 60 * 5 && m.phase !== 'end'; i++) step(m);
+    check(m.result && m.result.how === 'pin' && m.result.winner === h, 'and pinned there, it counts to three');
+  }
+  { // the computer at a ladder's head hauls some climbs in and knocks others back; it never goes down after them over the ropes
+    let hauls = 0, knocks = 0, n = 0, chase = 0;
+    for (let s = 1; s <= 10; s++) {
+      const m = dk({ seed: 40 + s }, 'simyeon', 'ai'), [h, v] = m.fighters, D = m.special.deck, ar = m.arena;
+      put(m, h, D.ladderX(1), 'out'); put(m, v, ar.ropeR - 40); h.dmgTaken = h.maxHp * .5;
+      let hauled = false, knocked = false; m.on('deckHaul', e => { if (e.v === h) hauled = true; }); m.on('climbSlip', e => { if (e.v === h) knocked = true; });
+      for (let i = 0; i < 60 * 6 && !hauled && !knocked && h.side === 'out'; i++) {
+        h.intent.up = h.st === 'LADDER'; h.intent.jump = h.st !== 'LADDER' && h.ground && Math.abs(h.x - D.ladderX(1)) < 10 && i % 20 === 0;
+        if (h.st !== 'LADDER' && Math.abs(h.x - D.ladderX(1)) > 10) h.intent.mx = sgn(D.ladderX(1) - h.x); else h.intent.mx = 0;
+        step(m); h.intent.jump = false;
+        if (v.side === 'out') chase++;
+      }
+      n++; if (hauled) hauls++; if (knocked) knocks++;
+    }
+    check(hauls >= 2 && knocks >= 2 && !chase, `the computer at the head, the climber half worn: hauls ${hauls}/${n}, knocks back ${knocks}/${n}, never goes down after them`, JSON.stringify({ hauls, knocks, chase }));
+  }
   { // the computer against the computer: plates go, both ladders are used, every match ends with a pin in the ring
     let ended = 0, n = 0, holes = 0; const ups = { '-1': 0, '1': 0 };
     for (let s = 1; s <= 8; s++) {

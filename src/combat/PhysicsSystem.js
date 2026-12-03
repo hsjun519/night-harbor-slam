@@ -97,7 +97,10 @@ export class PhysicsSystem {
       const dx = b.x - a.x, need = (a.dims.prof[4][2] + b.dims.prof[4][2]) * .9 + 6, d = Math.abs(dx);
       if (d < need) {
         const p = (need - d) * Math.min(1, dt * 10) * .5, s = dx === 0 ? (a.idx < b.idx ? 1 : -1) : sgn(dx), wa = b.stats.weight / (a.stats.weight + b.stats.weight);
-        a.x -= s * p * 2 * wa; b.x += s * p * 2 * (1 - wa);
+        const D = this.m.arena.deck, keep = (f, x) => D && f.side === 'in' && D.holeAt(x) && !D.holeAt(f.x);   // the collapsing deck: nobody is nudged over the edge of a hole
+        const xa = a.x - s * p * 2 * wa, xb = b.x + s * p * 2 * (1 - wa);
+        if (!keep(a, xa)) a.x = xa;
+        if (!keep(b, xb)) b.x = xb;
       }
     }
   }

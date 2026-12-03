@@ -4,7 +4,9 @@
 //   - 로프에 걸기 (a 보조 기술, free, 8 s between hangs): a foe who is down, staggering, being knocked back, dashing or
 //     coming off the ropes is whipped onto the nearest rope the way they were going and hangs there 3 s (the clock
 //     starts when they are on it). Their stun gauge cannot break while they hang, and nobody hangs them again for 5 s.
-//   - 반동 회전 킥 (I on a hung foe, energy 25, no reversal): the runner goes to the far rope, comes back off it and
+//     No mashing out (2026-12-03, second list): the one way out early is L against a move, like any other reversal:
+//     in the 반동 회전 킥's window, or just before the 로프 드롭킥 lands. Both turn into 로프 반격 래리어트.
+//   - 반동 회전 킥 (I on a hung foe, energy 25; L in its window turns it round): the runner goes to the far rope, comes back off it and
 //     swings through for the 619. The hang clock stops meanwhile; a hit on the runner ends it (the foe gets free, the
 //     energy is gone). The rebound's speed is in the move's damage already and is not added again.
 //   - 반동 작살 (energy 20): coming off your own rope rebound, a low flight of about 170 px; a foe on their feet in the
@@ -19,7 +21,6 @@ import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { MOVES } from '../data/moves.js';
 import { AUX } from '../data/auxMoves.js';
 import { attackMomentum, startAttack, topPick } from './CharacterController.js';
-import { mashJ, pressK } from './Mash.js';
 import { sgn, clamp } from '../core/util.js';
 
 export class AuxSystem {
@@ -175,7 +176,7 @@ export class AuxSystem {
     if (!ar.hasRing || v.side !== 'in' || ar.open[side] || !v.alive) return false;
     const rope = dir < 0 ? ar.ropeL : ar.ropeR, by = v.whip ? v.whip.by : null;
     v.whip = null;
-    v.ropeHung = { dir, x: rope - dir * B.ropeHangIn, t: 0, mash: 0, pause: false, by };
+    v.ropeHung = { dir, x: rope - dir * B.ropeHangIn, t: 0, pause: false, by, brace: 0, braceCd: 0 };
     v.x = v.ropeHung.x; v.vx = v.vy = 0; v.face = -dir; v.ground = true;
     v.set('ROPE_HUNG', { force: true });
     if (v.st !== 'ROPE_HUNG') { v.ropeHung = null; return false; }
@@ -191,9 +192,30 @@ export class AuxSystem {
     v.breakGuard = Math.max(v.breakGuard || 0, .1);   // the stun gauge holds at 1 while they hang (the 반동 회전 킥 can still break it)
     ar.press(side, 9 + Math.sin(m.time * 7) * 2);
     if (ar.open[side] || m.phase !== 'fight') { this.unhang(v); return; }
+    // L: braced for a moment against the 로프 드롭킥 (hungCounter); pressed too early, not again for a moment
+    h.brace = Math.max(0, h.brace - dt); h.braceCd = Math.max(0, h.braceCd - dt);
+    if (v.consume('dodge') && h.braceCd <= 0) { h.brace = B.ropeHangBrace; h.braceCd = B.ropeHangBraceCd; }
     if (h.pause) return;   // the 반동 회전 킥 is on its way
-    h.t += dt; h.mash = Math.min(B.ropeHangMash, h.mash + mashJ(v) * pressK(v) * .06);
-    if (h.t + h.mash >= B.ropeHangTime) this.unhang(v);
+    h.t += dt;
+    if (h.t >= B.ropeHangTime) this.unhang(v);
+  }
+  // somebody coming at a hung foe fast (running, or already in the 로프 드롭킥): who, and about how long until a dropkick
+  // would land (it meets the body some 60 px out; the jump itself is under 0.2 s, too quick to answer, so the read is the run-in)
+  incoming(v) {
+    const a = v.nearestFoe(320, o => o.side === v.side && !o.autoRun && Math.abs(o.vx) >= 150 && sgn(v.x - o.x) === sgn(o.vx) && ((o.atk && o.atk.def.overRope && !o.atk.connected) || (o.fsm.is('MOVE', 'IDLE') && (o.running || o.dash || o.boost > 0))));
+    return a ? { a, eta: Math.max(0, Math.abs(v.x - a.x) - 60) / Math.abs(a.vx) } : null;
+  }
+  // the 로프 드롭킥 meets somebody braced (L just before it landed): off the rope into 로프 반격 래리어트
+  hungCounter(v, a) {
+    const m = this.m, h = v.ropeHung;
+    if (!h || !(h.brace > 0) || a.link || !v.alive) return false;
+    v.set('IDLE', { force: true });
+    v.face = sgn(a.x - v.x) || v.face; v.ground = true;
+    v.reversals = (v.reversals || 0) + 1; v.counters++;
+    m.combat.addFin(v, B.finCounter); m.addHype(9); m.hitstop(.16);
+    m.emit('reversal', { f: v, a });
+    m.emit('sCounter', { f: v, a, name: MOVES.ropeLariat.name, kind: 'reverse', cost: 0 });
+    return m.wrestle.begin(v, a, ['ropeLariat'], { noReverse: true, counter: true });
   }
   unhang(v) {
     if (v.st === 'ROPE_HUNG') { v.set('IDLE', { force: true }); v.inv = Math.max(v.inv, .25); v.grabImm = Math.max(v.grabImm, .5); this.m.emit('ropeFree', { v }); }
@@ -237,7 +259,7 @@ export class AuxSystem {
     const s = f.dims.height / 94 * .75 + .25, gap = 106 * s;
     if (sgn(v.x - f.x) === h.dir && Math.abs(v.x - f.x) <= gap + 6 && f.ground) {
       f.autoRun = null; f.x = v.x - h.dir * gap; f.face = h.dir; f.running = false; f.dash = false; f.vx = 0;
-      if (!m.wrestle.begin(f, v, ['reboundKick'], { noReverse: true })) { f.autoRun = R; this.reboundCancel(f); }
+      if (!m.wrestle.begin(f, v, ['reboundKick'])) { f.autoRun = R; this.reboundCancel(f); }   // the hung foe has its reversal window (revAt)
     }
   }
   reboundCancel(f) {

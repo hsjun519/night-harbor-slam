@@ -150,9 +150,11 @@ const HANG = { name: '로프에 걸기', pos: 'aux', hp: 0, stun: 0, gain: 4, ta
 COMBO_MOVES.ropeHang = { ...MOVES.irishWhip, ...HANG };
 COMBO_MOVES.ropeHangBack = { ...MOVES.reverseWhip, ...MOVES.reverseWhip.route.back, route: null, chooseRope: 0, evo: undefined, evolvedPower: 1, ...HANG };
 // 반동 회전 킥 (I on a hung foe): the runner comes back off the far rope, grabs the top rope and swings through for the 619.
-// The run is AuxSystem.autoTick; this is the swing, the second half of the rope kick, faster. No reversal, no momentum bonus.
+// The run is AuxSystem.autoTick; this is the swing, the second half of the rope kick, faster. No momentum bonus.
+// The hung foe can turn it round like other moves: L in the short window as the swing comes (free here; the rope kick's
+// costs 44), into 로프 반격 래리어트 (2026-12-03, second list).
 COMBO_MOVES.reboundKick = {
-  name: '반동 회전 킥', pos: 'aux', hp: 26, stun: 45, gain: 0, lift: 0, self: .2, endApron: 1, noShift: 1, desc: '로프에 걸린 상대를 두고 반대쪽 로프로 달려가 반동을 받아 돌아와서 톱로프를 잡고 몸을 돌려 걷어찬다.',
+  name: '반동 회전 킥', pos: 'aux', hp: 26, stun: 45, gain: 0, lift: 0, self: .2, endApron: 1, noShift: 1, revMove: 'ropeLariat', revAt: [.22, .38], desc: '로프에 걸린 상대를 두고 반대쪽 로프로 달려가 반동을 받아 돌아와서 톱로프를 잡고 몸을 돌려 걷어찬다.',
   dur: 1.0, rel: .56, vf: -1, vel: [-150, -90, 1.2], land: 'prone',
   A: [[0, 'sp30 hd-10 a-20/80 b60/80 t50/40 u-30/30'], [.15, 'sp30 hd-10 a60/80 b-20/80 t-30/30 u50/40'], [.28, 'sp16 hd-10 a160/20 b150/30 t50/40 u-10/30 lift8'], [.4, 'r-40 sp-20 hd-10 a120/0 b116/0 t62/0 u56/0 lift34', 'out'], [.52, 'r-76 sp-10 hd-6 a94/0 b90/0 t26/0 u20/0 lift46', 'in'], [.66, 'r-40 sp0 hd-4 a120/0 b116/0 t40/20 u30/20 lift30 ox30'], [.82, 'sp20 hd-6 a40/60 b40/60 t40/60 u20/50 ox50', 'in'], [1.0, 'sp6 hd-4 a70/50 b40/70 t8/6 u-8/8 ox50', 'io']],
   V: [[0, 'sp-34 hd-36 a166/26 b158/34 t-52/12 u-56/14'], [.5, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [.56, 'sp30 hd30 a60/40 b70/40 t20/30 u0/30']],
@@ -275,3 +277,5 @@ for (const [id, base, o] of [
   ['wavePopMove', 'rollUp', { name: '파도 굴리기', hp: 12, stun: 40, gain: 10, toPin: 1, autoPin: 1.4, desc: '코너 위에서 뛰어내리며 상대를 감아 굴려 그대로 누른다.',
     ax: [[0, -18, 40], [.25, 0, 0, 'in'], [.8, 0, 0]], ev: [[.1, 'grunt'], [.45, 'whoosh'], [.78, 'impact', { p: 1.1, d: 1, word: '철썩!' }]] }],
 ]) MOVES[id] = { ...MOVES[base], ...o, id, pos: 'aux', sig: 0, evo: undefined };
+// 붕괴 갑판전's 끌어올리기 (CollapseDeck.haul): the 수플렉스 on somebody at the head of a ladder, over the ropes into the ring
+MOVES.deckHaul = { ...MOVES.suplex, id: 'deckHaul', name: '갑판 끌어올리기', pos: 'deck', hp: 9, stun: 18, gain: 8, sig: 0, evo: undefined, desc: '사다리 끝까지 올라온 상대를 붙잡아 로프 너머 링 위로 넘겨 메친다.' };

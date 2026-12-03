@@ -25,6 +25,7 @@ export class GrappleSystem {
   tryGrab(f, I) {
     const m = this.m, P = m.props;
     if (m.special && m.special.war && m.special.war.grabHook(f, I)) return true;   // a table or a ladder goes up; somebody lying by the apron rolls back in
+    if (m.special && m.special.deck && m.special.deck.haul(f)) return true;   // 붕괴 갑판전: the one at a ladder's head hauled in over the ropes
     if (f.prop) { const gv = this.grabTarget(f); if (gv) { P.drop(f, 'grab', -f.face); return this.beginHold(f, gv); } if (Math.abs(I.mx) > .3) f.face = sgn(I.mx); else f.faceFoe(220); return P.toss(f); }
     const inc = P.incoming(f);
     if (inc) return P.catchProp(f, inc);

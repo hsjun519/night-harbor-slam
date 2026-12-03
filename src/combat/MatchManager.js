@@ -278,6 +278,7 @@ export class MatchManager extends Emitter {
     a.gettingUp = null;
     v.set('PINNED', { force: true });
     a.face = sgn(v.x - a.x) || a.face; a.x = v.x - a.face * 34; a.vx = 0;
+    if (this.arena.deck) { const s = this.arena.deck.pinSpot(v, a.face, 34); a.x = s.x; a.face = s.face; }   // the collapsing deck: never over a hole
     v.pinTries = (v.pinTries || 0) + 1;
     // how hard it is to kick out: the damage of the last five seconds, all the damage taken so far, and a finisher or a
     // chain landed just before (a roll-up or a small package on a fresh foe is a gamble, not a sure thing)
@@ -322,6 +323,7 @@ export class MatchManager extends Emitter {
     if (!p) return;
     this.pin = null; p.a.pin = p.v.pin = null;
     this.ref.act = 'watch'; this.ref.target = null;
+    if (this.arena.deck) this.arena.deck.settle(p.a, p.v);   // the collapsing deck: off the edge of a hole, back onto the floor
     if (this.phase === 'end') return;
     const { a, v } = p;
     if (v.alive && v.st === 'PINNED') {
@@ -332,6 +334,7 @@ export class MatchManager extends Emitter {
       v.set('DOWN', { force: true }); v.grabImm = 60; v.postMove = true;
     }
     if (a.alive && a.st === 'PIN') { a.lieClip = 'downProne'; standUp(a, 0, 'downProne'); a.inv = .3; if (why === 'kickout') a.vx = -a.face * 40; }
+    if (this.arena.deck) this.arena.deck.settle(a, v);   // (nor shoved off the edge by the kick-out)
     this.emit('pinBreak', { a, v, why });
   }
   // ---- tag team ----

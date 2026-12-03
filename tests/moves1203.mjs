@@ -265,10 +265,10 @@ function sgn0(x) { return x < 0 ? -1 : 1; }
   for (let i = 0; i < 480 && !mv; i++) { blank(I); I.mx = -1; I.atk = i % 7 === 0; m.update(1 / 60); t += 1 / 60; if (h.st === 'ROPE') sawRope = true; if (h.link && h.link.move) mv = h.link.move.id; if (v.st === 'ROPE_HUNG' && t + tHung > B.ropeHangTime + .2) hungLong = true; }
   check(sawRope && mv === 'reboundKick', 'the runner bounces off the far rope and comes back into the 619 (input ignored meanwhile)', `rope=${sawRope} mv=${mv} t=${t.toFixed(2)}`);
   check(hungLong, `the foe stays hung past ${B.ropeHangTime} s while the run goes on`, `t=${t.toFixed(2)} hung at ${tHung.toFixed(2)}`);
-  const rev = h.link && h.link.noReverse;
+  const rev = h.link && !h.link.noReverse && h.link.move.revMove === 'ropeLariat';   // it can be turned round (this foe does not try)
   run(m, 150, () => blank(I));
   const dmg = hp0 - v.hp;   // health points: listed 26 x grappling power x the in-ring bonus (no crit on this seed)
-  check(rev && dmg > 22 && v.st !== 'ROPE_HUNG' && h.st === 'APRON', '반동 회전 킥 lands hard (no reversal) and the runner ends on the apron', `rev=${rev} dmg=${dmg | 0} v=${v.st} h=${h.st}`);
+  check(rev && dmg > 22 && v.st !== 'ROPE_HUNG' && h.st === 'APRON', '반동 회전 킥 lands hard (reversible, not reversed here) and the runner ends on the apron', `rev=${rev} dmg=${dmg | 0} v=${v.st} h=${h.st}`);
   check(cancel === 0, 'nothing cancelled it', cancel);
 }
 {
@@ -515,14 +515,19 @@ const runIn = (m, h, v, I, when, aiH) => {
   }
   check(cut >= 2, `hard AI: 역습 커터 on a runner ${cut}/8`, cut);
   check(wave >= 2, `hard AI on the corner: 파도 굴리기 ${wave}/8`, wave);
-  let spear = 0, auxAll = 0;
-  for (const seed of [2, 5, 9, 13]) {
-    const m = new MatchManager({ mode: 'single', arena: 'hall', seed, skipIntro: true, entrants: [{ char: 'dohyun', ctrl: 'ai', difficulty: 'hard' }, { char: 'taesan', ctrl: 'ai', difficulty: 'hard' }] });
-    for (const f of m.fighters) f.auxSet = AUX_ALL();
-    m.on('auxStart', e => { auxAll++; if (e.id === 'ropeSpear') spear++; });
-    for (let i = 0; i < 60 * 90 && m.phase !== 'over'; i++) m.update(1 / 60);
+  // 반동 작살: an AI on its way to the ropes (the rope run goal) comes back off them and uses it on the way in
+  let spear = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const m = new MatchManager({ mode: 'single', arena: 'hall', seed, skipIntro: true, entrants: [{ char: 'dohyun', ctrl: 'ai', difficulty: 'hard' }, { char: 'haneul', ctrl: 'human' }] });
+    for (let i = 0; i < 30; i++) m.update(1 / 60);
+    const a = m.fighters[0], v = m.fighters[1], ar = m.arena;
+    a.auxSet = AUX_ALL(); a.fin = 60;
+    a.x = ar.mid + 60; a.face = -1; v.x = ar.mid - 60; v.face = 1; a.set('IDLE', { force: true }); v.set('IDLE', { force: true });
+    a.ai.goal = { name: 'ropeRun', data: v, t: 0 }; a.ai.planT = 3;
+    m.on('auxStart', e => { if (e.f === a && e.id === 'ropeSpear') spear++; });
+    run(m, 150, () => blank(v.intent));
   }
-  check(spear >= 1, `AI vs AI: 반동 작살 comes up off the ropes (${spear}; all flights ${auxAll})`, spear);
+  check(spear >= 3, `hard AI coming back off the ropes: 반동 작살 ${spear}/6`, spear);
 }
 {
   // numbers agreed 2026-12-03
@@ -531,6 +536,117 @@ const runIn = (m, h, v, I, when, aiH) => {
   check(B.cutterCounterCost === 15 && B.dashSigCd === 6 && M.cutterCounterMove.hp === 14, '역습 커터: energy 15, 6 s (shared with the dash move), hp 14');
   check(M.wavePopMove.stun === 40 && M.wavePopMove.hp === 12 && M.wavePopMove.toPin, '파도 굴리기: hp 12, stun 40, into a pin');
   check(AX.ropeSpear && AX.cutterCounter && AX.wavePop && AX.ropeHang && !AX.spear, 'the four 보조 기술 by their in-game names', Object.keys(AX).join());
+}
+
+
+// ---- 로프에 걸림 (2026-12-03, second list): no mashing out; L against a move, like any other reversal
+const dropkickIn = (m, h, v, I, each) => {   // h dashes at the hung foe and jumps into the rope dropkick from 120 px
+  h.x = v.x - 230; h.face = 1; h.set('IDLE', { force: true });
+  const step = () => { if (each) each(); m.update(1 / 60); };
+  for (let i = 0; i < 3; i++) { blank(I); I.mx = 1; step(); } for (let i = 0; i < 2; i++) { blank(I); step(); }
+  for (let i = 0; i < 90 && Math.abs(v.x - h.x) > 120; i++) { blank(I); I.mx = 1; step(); }
+  blank(I); I.mx = 1; I.atk = true; step();
+  for (let i = 0; i < 60 && h.atk && h.atk.def.id === 'ropeDropkick' && !h.atk.connected; i++) { blank(I); step(); }
+};
+{
+  // J mashed does nothing now: the hang lasts its 3 s
+  const { m, h, v, I } = match({ foeCtrl: 'human' }); const J = v.intent;
+  check(hangFoe(m, h, v, I, 1), 'set up: foe hung on the right rope');
+  const t0 = v.ropeHung.t; let n = 0;
+  while (v.st === 'ROPE_HUNG' && n < 400) { blank(I); blank(J); J.atk = n % 2 === 0; m.update(1 / 60); n++; }
+  const lasted = t0 + n / 60;
+  check(Math.abs(lasted - B.ropeHangTime) < .1, `J mashed on the rope: still ${lasted.toFixed(2)} s (no mashing out)`, lasted.toFixed(2));
+}
+{
+  // 반동 회전 킥: L in its window turns it into 로프 반격 래리어트, for no energy
+  const { m, h, v, I } = match({ foeCtrl: 'human' }); const J = v.intent;
+  check(hangFoe(m, h, v, I, 1), 'set up: foe hung on the right rope');
+  h.set('IDLE', { force: true }); h.x = v.x - 120; h.face = 1; h.fin = 40; v.fin = 0;
+  let rev = 0, sc = null; m.on('reversal', e => { if (e.f === v) rev++; }); m.on('sCounter', e => { if (e.f === v) sc = e.name; });
+  blank(I); I.aux = true; m.update(1 / 60);
+  let pressedAt = -1, lariat = false, sawCue = false;
+  for (let i = 0; i < 480 && !lariat; i++) {
+    blank(I); blank(J);
+    const L = v.link;
+    if (L && L.kind === 'move' && L.move.id === 'reboundKick' && L.rev.open && !L.rev.tried) { sawCue = true; if (pressedAt < 0) { J.dodge = true; pressedAt = L.t; } }
+    m.update(1 / 60);
+    if (v.link && v.link.a === v && v.link.move.id === 'ropeLariat') lariat = true;
+  }
+  check(sawCue && rev === 1 && lariat && sc === '로프 반격 래리어트', `L in the swing (${pressedAt.toFixed(2)} s in): 반동 회전 킥 turned into 로프 반격 래리어트 with 0 energy`, `cue=${sawCue} rev=${rev} lariat=${lariat} ${sc}`);
+  run(m, 90, () => { blank(I); blank(J); });
+  check(h.dmgTaken > 8, 'the runner takes the lariat', h.dmgTaken | 0);
+}
+{
+  // pressed too early: no second try, the 619 lands
+  const { m, h, v, I } = match({ foeCtrl: 'human' }); const J = v.intent;
+  check(hangFoe(m, h, v, I, 1), 'set up: foe hung on the right rope');
+  h.set('IDLE', { force: true }); h.x = v.x - 120; h.face = 1; h.fin = 40;
+  let rev = 0, fail = 0; m.on('reversal', e => { if (e.f === v) rev++; }); m.on('revFail', e => { if (e.v === v) fail++; });
+  const hp0 = v.hp;
+  blank(I); I.aux = true; m.update(1 / 60);
+  let pressed = false;
+  for (let i = 0; i < 480; i++) {
+    blank(I); blank(J);
+    const L = v.link;
+    if (L && L.kind === 'move' && L.move.id === 'reboundKick' && L.t > .05 && L.t < .15 && !pressed) { J.dodge = true; pressed = true; }
+    if (L && L.kind === 'move' && L.rev.open) J.dodge = true;   // and again in the window: too late, it was tried
+    m.update(1 / 60);
+    if (pressed && !v.link && v.st !== 'GRABBED') break;
+  }
+  run(m, 60, () => { blank(I); blank(J); });
+  check(pressed && fail === 1 && !rev && hp0 - v.hp > 22, 'L too early in the 619: "너무 일찍", no second try, the kick lands', `fail=${fail} rev=${rev} dmg=${(hp0 - v.hp) | 0}`);
+}
+{
+  // the 로프 드롭킥: L just before it lands (the cue shows) turns it into 로프 반격 래리어트
+  const { m, h, v, I } = match({ foeCtrl: 'human' }); const J = v.intent;
+  check(hangFoe(m, h, v, I, 1), 'set up: foe hung on the right rope');
+  let over = 0, rev = 0, lariat = false, cueEta = -1;
+  m.on('ropeDropkickHit', () => over++); m.on('reversal', e => { if (e.f === v) rev++; });
+  dropkickIn(m, h, v, I, () => {
+    blank(J);
+    const inc = m.aux.incoming(v);
+    if (inc && inc.eta <= .2 && cueEta < 0) { J.dodge = true; cueEta = inc.eta; }
+    if (v.link && v.link.a === v && v.link.move.id === 'ropeLariat') lariat = true;
+  });
+  run(m, 20, () => { blank(I); blank(J); if (v.link && v.link.a === v && v.link.move.id === 'ropeLariat') lariat = true; });
+  check(!over && rev === 1 && lariat, `L as the dropkick came in (${cueEta.toFixed(2)} s out): 로프 반격 래리어트`, `over=${over} rev=${rev} lariat=${lariat}`);
+}
+{
+  // braced too early: it has worn off when the dropkick lands, and L cannot be pressed again at once
+  const { m, h, v, I } = match({ foeCtrl: 'human' }); const J = v.intent;
+  check(hangFoe(m, h, v, I, 1), 'set up: foe hung on the right rope');
+  let over = 0, rev = 0, n = 0;
+  m.on('ropeDropkickHit', () => over++); m.on('reversal', e => { if (e.f === v) rev++; });
+  dropkickIn(m, h, v, I, () => { blank(J); n++; if (n === 2 || n === 14) J.dodge = true; });   // the second press falls in the lockout
+  run(m, 30, () => { blank(I); blank(J); });
+  check(over === 1 && !rev, 'L pressed at the start of the run-in: worn off, the dropkick lands; a second press inside 0.7 s does nothing', `over=${over} rev=${rev}`);
+}
+{
+  // the computer on the rope: no mashing, and it turns the 619 and the dropkick round now and then (expert)
+  let r619 = 0, rDrop = 0, n619 = 0, nDrop = 0;
+  for (let seed = 1; seed <= 8; seed++) {
+    for (const kind of ['619', 'drop']) {
+      const m = new MatchManager({ mode: 'single', arena: 'hall', seed, skipIntro: true, entrants: [{ char: 'haneul', ctrl: 'human' }, { char: 'dohyun', ctrl: 'ai', difficulty: 'expert' }] });
+      for (let i = 0; i < 30; i++) m.update(1 / 60);
+      const h = m.fighters[0], v = m.fighters[1], I = h.intent;
+      if (!hangFoe(m, h, v, I, 1)) continue;
+      let rev = 0; m.on('reversal', e => { if (e.f === v) rev++; });
+      if (kind === '619') {
+        n619++;
+        h.set('IDLE', { force: true }); h.x = v.x - 120; h.face = 1; h.fin = 40;
+        blank(I); I.aux = true; m.update(1 / 60);
+        run(m, 300, () => blank(I));
+        if (rev) r619++;
+      } else {
+        nDrop++;
+        dropkickIn(m, h, v, I);
+        run(m, 30, () => blank(I));
+        if (rev) rDrop++;
+      }
+    }
+  }
+  check(r619 >= 1 && r619 <= n619 - 2, `expert on the rope turns the 619 round sometimes (${r619}/${n619})`, r619);
+  check(rDrop >= 1 && rDrop <= nDrop - 2, `and meets the rope dropkick sometimes (${rDrop}/${nDrop})`, rDrop);
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');

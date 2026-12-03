@@ -3057,7 +3057,7 @@ const BALANCE = {
   dash: 272, dashSigCost: 15, dashSigCd: 6,
   // 로프에 걸기 (I, 2026-12-03): hung 3 s (J mashing takes up to 1 s off), 8 s between hangs, 5 s before the same foe can be
   // hung again; how far in from the rope the hung body stands; 반동 회전 킥: its energy and how long the run may take
-  ropeHangTime: 3, ropeHangMash: 1, ropeHangCd: 8, ropeHangImm: 5, ropeHangRange: 66, ropeHangIn: 13, reboundKickCost: 25, reboundKickMax: 6,
+  ropeHangTime: 3, ropeHangBrace: .3, ropeHangBraceCd: .7, ropeHangCd: 8, ropeHangImm: 5, ropeHangRange: 66, ropeHangIn: 13, reboundKickCost: 25, reboundKickMax: 6,
   // 반동 작살 (I coming off your own rope rebound) and 역습 커터 (I on somebody running at you; shares the dash move's 6 s)
   ropeSpearCost: 20, cutterCounterCost: 15, cutterCounterRange: 170,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after
@@ -3134,12 +3134,17 @@ const BALANCE = {
   // deckCrackP or more (a body slam and up) on one cracks it, a second breaks it out. Through it: deckFallHp, deckFallStun and
   // deckFallDown s down on the lower deck. The ladders stand deckLadderOut px out from the aprons, taken within deckLadderR px,
   // climbed in deckClimb s. The computer goes for a pin rather than the plates below deckPinAt of the most health.
-  deckTiles: 3, deckTileW: 56, deckTileGap: 34, deckCrackP: 1, deckFallHp: 6, deckFallStun: 16, deckFallDown: 1.2, deckLadderOut: 14, deckLadderR: 22, deckClimb: 1.5, deckPinAt: .35,
+  deckTiles: 3, deckTileW: 56, deckTileGap: 34, deckCrackP: 1, deckFallHp: 10, deckFallStun: 20, deckFallDown: 1.2, deckLadderOut: 14, deckLadderR: 22, deckClimb: 1.5, deckPinAt: .35,
   // on the ladder: a blow from above slips one deckSlip of the way down (off: low on it, a big blow, or three in 1.6 s);
   // from deckClimbHitP of the way up, J hits the legs of whoever stands within deckHeadR px of its head (stagger
   // deckHeadStagger s). The computer guards a ladder's head deckGuardMax s at most (or two climbs knocked back), then
   // leaves it deckGuardRest s.
   deckSlip: .3, deckClimbHitP: .55, deckHeadR: 46, deckHeadStagger: .7, deckGuardMax: 12, deckGuardRest: 8,
+  // 끌어올리기 (2026-12-03, second list): K within deckHaulR px of a ladder's head, the other one high on it (from
+  // deckClimbHitP of the way up) or coming in over the apron there: a suplex over the ropes into the ring, where a pin
+  // counts. The computer at the head hauls rather than knocks back deckHaulAi of the climbs, more the more worn the
+  // climber (up to +.45), and deckHaulAiPer more for each climb it has knocked back already.
+  deckHaulR: 46, deckHaulAi: .3, deckHaulAiPer: .25,
   // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
   // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
   // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a
@@ -5050,9 +5055,11 @@ const HANG = { name: '로프에 걸기', pos: 'aux', hp: 0, stun: 0, gain: 4, ta
 COMBO_MOVES.ropeHang = { ...MOVES.irishWhip, ...HANG };
 COMBO_MOVES.ropeHangBack = { ...MOVES.reverseWhip, ...MOVES.reverseWhip.route.back, route: null, chooseRope: 0, evo: undefined, evolvedPower: 1, ...HANG };
 // 반동 회전 킥 (I on a hung foe): the runner comes back off the far rope, grabs the top rope and swings through for the 619.
-// The run is AuxSystem.autoTick; this is the swing, the second half of the rope kick, faster. No reversal, no momentum bonus.
+// The run is AuxSystem.autoTick; this is the swing, the second half of the rope kick, faster. No momentum bonus.
+// The hung foe can turn it round like other moves: L in the short window as the swing comes (free here; the rope kick's
+// costs 44), into 로프 반격 래리어트 (2026-12-03, second list).
 COMBO_MOVES.reboundKick = {
-  name: '반동 회전 킥', pos: 'aux', hp: 26, stun: 45, gain: 0, lift: 0, self: .2, endApron: 1, noShift: 1, desc: '로프에 걸린 상대를 두고 반대쪽 로프로 달려가 반동을 받아 돌아와서 톱로프를 잡고 몸을 돌려 걷어찬다.',
+  name: '반동 회전 킥', pos: 'aux', hp: 26, stun: 45, gain: 0, lift: 0, self: .2, endApron: 1, noShift: 1, revMove: 'ropeLariat', revAt: [.22, .38], desc: '로프에 걸린 상대를 두고 반대쪽 로프로 달려가 반동을 받아 돌아와서 톱로프를 잡고 몸을 돌려 걷어찬다.',
   dur: 1.0, rel: .56, vf: -1, vel: [-150, -90, 1.2], land: 'prone',
   A: [[0, 'sp30 hd-10 a-20/80 b60/80 t50/40 u-30/30'], [.15, 'sp30 hd-10 a60/80 b-20/80 t-30/30 u50/40'], [.28, 'sp16 hd-10 a160/20 b150/30 t50/40 u-10/30 lift8'], [.4, 'r-40 sp-20 hd-10 a120/0 b116/0 t62/0 u56/0 lift34', 'out'], [.52, 'r-76 sp-10 hd-6 a94/0 b90/0 t26/0 u20/0 lift46', 'in'], [.66, 'r-40 sp0 hd-4 a120/0 b116/0 t40/20 u30/20 lift30 ox30'], [.82, 'sp20 hd-6 a40/60 b40/60 t40/60 u20/50 ox50', 'in'], [1.0, 'sp6 hd-4 a70/50 b40/70 t8/6 u-8/8 ox50', 'io']],
   V: [[0, 'sp-34 hd-36 a166/26 b158/34 t-52/12 u-56/14'], [.5, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [.56, 'sp30 hd30 a60/40 b70/40 t20/30 u0/30']],
@@ -5175,6 +5182,8 @@ for (const [id, base, o] of [
   ['wavePopMove', 'rollUp', { name: '파도 굴리기', hp: 12, stun: 40, gain: 10, toPin: 1, autoPin: 1.4, desc: '코너 위에서 뛰어내리며 상대를 감아 굴려 그대로 누른다.',
     ax: [[0, -18, 40], [.25, 0, 0, 'in'], [.8, 0, 0]], ev: [[.1, 'grunt'], [.45, 'whoosh'], [.78, 'impact', { p: 1.1, d: 1, word: '철썩!' }]] }],
 ]) MOVES[id] = { ...MOVES[base], ...o, id, pos: 'aux', sig: 0, evo: undefined };
+// 붕괴 갑판전's 끌어올리기 (CollapseDeck.haul): the 수플렉스 on somebody at the head of a ladder, over the ropes into the ring
+MOVES.deckHaul = { ...MOVES.suplex, id: 'deckHaul', name: '갑판 끌어올리기', pos: 'deck', hp: 9, stun: 18, gain: 8, sig: 0, evo: undefined, desc: '사다리 끝까지 올라온 상대를 붙잡아 로프 너머 링 위로 넘겨 메친다.' };
 
 return { COMBO_MOVES, FOLLOW, COUNTERS, SPECIALS, SIGNATURES, COMBO };
 })();
@@ -6240,7 +6249,10 @@ class PhysicsSystem {
       const dx = b.x - a.x, need = (a.dims.prof[4][2] + b.dims.prof[4][2]) * .9 + 6, d = Math.abs(dx);
       if (d < need) {
         const p = (need - d) * Math.min(1, dt * 10) * .5, s = dx === 0 ? (a.idx < b.idx ? 1 : -1) : sgn(dx), wa = b.stats.weight / (a.stats.weight + b.stats.weight);
-        a.x -= s * p * 2 * wa; b.x += s * p * 2 * (1 - wa);
+        const D = this.m.arena.deck, keep = (f, x) => D && f.side === 'in' && D.holeAt(x) && !D.holeAt(f.x);   // the collapsing deck: nobody is nudged over the edge of a hole
+        const xa = a.x - s * p * 2 * wa, xb = b.x + s * p * 2 * (1 - wa);
+        if (!keep(a, xa)) a.x = xa;
+        if (!keep(b, xb)) b.x = xb;
       }
     }
   }
@@ -6310,6 +6322,7 @@ class CombatSystem {
   resolve(a, v, d, hx, hy) {
     const m = this.m, dir = sgn(v.x - a.x) || a.face, facing = v.face === -dir;
     if (v.inv > 0) { m.emit('immune', { a, v }); return 'inv'; }
+    if (v.st === 'ROPE_HUNG' && d.overRope && m.aux.hungCounter(v, a)) return 'counter';   // L just before the 로프 드롭킥 landed
     if (v.st === 'DODGE' && v.invDodge) {
       const tech = v.char.style === 'tech';
       if (d.chair && a.prop && v.t <= B.counterWindow * 1.4 && (facing || v.dodge.back) && m.phase === 'fight') { m.props.snatch(v, a); return 'counter'; }
@@ -6548,6 +6561,7 @@ class GrappleSystem {
   tryGrab(f, I) {
     const m = this.m, P = m.props;
     if (m.special && m.special.war && m.special.war.grabHook(f, I)) return true;   // a table or a ladder goes up; somebody lying by the apron rolls back in
+    if (m.special && m.special.deck && m.special.deck.haul(f)) return true;   // 붕괴 갑판전: the one at a ladder's head hauled in over the ropes
     if (f.prop) { const gv = this.grabTarget(f); if (gv) { P.drop(f, 'grab', -f.face); return this.beginHold(f, gv); } if (Math.abs(I.mx) > .3) f.face = sgn(I.mx); else f.faceFoe(220); return P.toss(f); }
     const inc = P.incoming(f);
     if (inc) return P.catchProp(f, inc);
@@ -7811,7 +7825,8 @@ class AIController {
     if (f.protect > 0 && f.fsm.is('IDLE', 'MOVE') && !this.wakeRead) { this.wakeRead = true; const w = m.fighters.find(o => f.isFoe(o) && o.finPhase && o.finPhase.stage === 'wait' && o.finPhase.target === f && Math.abs(o.x - f.x) < 130); if (w && this.rng.chance(this.D.dodge * B.finWaitDodge)) { I.mx = sgn(f.x - w.x) || 1; this.tap('dodge'); this.note = '피니셔 피하기'; return; } }
     if (f.protect <= 0) this.wakeRead = false;
     if (f.st === 'DOWN' || f.st === 'STAGGER' || f.st === 'HITSTUN') { this.mash(dt, .55); this.burstCheck(); return; }
-    if (f.st === 'SEATED' || f.st === 'ROPE_HUNG') { this.mash(dt, .7); return; }
+    if (f.st === 'SEATED') { this.mash(dt, .7); return; }
+    if (f.st === 'ROPE_HUNG') { this.hungRead(); return; }
     if (f.autoRun) return;   // the 반동 회전 킥 run drives itself
     if (f.st === 'HANG') { if (this.rng.chance(dt * (2 + this.D.mash * .3))) I.up = true; this.mash(dt, .8); return; }
     if (f.st === 'APRON') {   // springboard onto somebody lying in the ring, or climb back in
@@ -7931,9 +7946,17 @@ class AIController {
     // reversal: press L inside the window if we noticed it in time
     if (!L.rev.tried && !L.committed && !L.noReverse && !L.move.roll) {
       const mv = L.move, lead = mv.revAt ? mv.revAt[0] : B.reversalLead, win = mv.revAt ? mv.revAt[1] - mv.revAt[0] : B.reversalWindow;
-      if (this.revPlanned == null) this.revPlanned = (!mv.revMove || f.fin >= (mv.revCost || 0)) && this.rng.chance(this.D.rev * (L.fin ? .5 : 1) * (f.char.style === 'tech' ? 1.3 : 1) * (mv.revMove ? 1.6 : 1)) ? lead + this.D.react * .4 + this.rng.next() * win * .8 : -1;
+      if (this.revPlanned == null) this.revPlanned = (!mv.revMove || f.fin >= (mv.revCost || 0)) && this.rng.chance(this.D.rev * (L.fin ? .5 : 1) * (f.char.style === 'tech' ? 1.3 : 1) * (mv.revMove && mv.revCost ? 1.6 : 1)) ? lead + this.D.react * .4 + this.rng.next() * win * .8 : -1;
       if (this.revPlanned > 0 && L.t >= this.revPlanned) { this.tap('dodge'); this.revPlanned = null; }
     } else this.revPlanned = null;
+  }
+  // hung on the rope: nothing to mash; somebody running in for the 로프 드롭킥 is met with L now and then (once per run-in,
+  // about as often as reversals)
+  hungRead() {
+    const f = this.f, inc = f.match.aux.incoming(f);
+    if (!inc) { this.braceFor = null; return; }
+    if (this.braceFor !== inc.a) { this.braceFor = inc.a; this.braceGo = this.rng.chance(this.D.rev * (f.char.style === 'tech' ? 1.3 : 1) * 1.2); this.braceAt = .08 + this.rng.next() * .16; }
+    if (this.braceGo && inc.eta <= this.braceAt) { this.tap('dodge'); this.braceGo = false; }
   }
   // the harder the pin (recent and total damage, a finisher just before), the less they kick out; once they mean to, they start
   // early enough to reach it before three (2026-11-30: a late start used to lose a pin they had chosen to kick out of)
@@ -7994,7 +8017,7 @@ class AIController {
     // no count out (the ladder, the cell): still come back in when the fight, the ladder or the case is in the ring
     if (f.side === 'out' && ar.hasRing && m.rules.ringOut === 'none' && !t.entering && (t.side === 'in' || tUp || (m.special && m.special.ladder))) add('return', tUp ? 16 : bothOut ? .4 : 7, null);
     // the foe went out of the ring: go after them (not where leaving the ring eliminates you)
-    if (ar.hasRing && f.side === 'in' && t.side === 'out' && m.rules.ringOut !== 'elim' && m.rules.leave !== false && !t.entering && t.st !== 'ENTER_RING') add('chaseOut', 5, t);
+    if (ar.hasRing && f.side === 'in' && t.side === 'out' && m.rules.ringOut !== 'elim' && m.rules.leave !== false && !t.entering && t.st !== 'ENTER_RING' && !(m.special && m.special.deck)) add('chaseOut', 5, t);   // (the deck: pins count up top only; CollapseDeck.aiChoose)
     if (m.rules.ringOut === 'elim' && ar.hasRing && f.side === 'in') for (const o of m.fighters) {
       if (!f.isFoe(o) || o.eliminated || (o.st !== 'HANG' && o.st !== 'APRON')) continue;
       add('knockOff', 14 - Math.abs(o.x - f.x) * .012, o);
@@ -8484,7 +8507,9 @@ __m["combat/AuxSystem.js"] = (function () {
 //   - 로프에 걸기 (a 보조 기술, free, 8 s between hangs): a foe who is down, staggering, being knocked back, dashing or
 //     coming off the ropes is whipped onto the nearest rope the way they were going and hangs there 3 s (the clock
 //     starts when they are on it). Their stun gauge cannot break while they hang, and nobody hangs them again for 5 s.
-//   - 반동 회전 킥 (I on a hung foe, energy 25, no reversal): the runner goes to the far rope, comes back off it and
+//     No mashing out (2026-12-03, second list): the one way out early is L against a move, like any other reversal:
+//     in the 반동 회전 킥's window, or just before the 로프 드롭킥 lands. Both turn into 로프 반격 래리어트.
+//   - 반동 회전 킥 (I on a hung foe, energy 25; L in its window turns it round): the runner goes to the far rope, comes back off it and
 //     swings through for the 619. The hang clock stops meanwhile; a hit on the runner ends it (the foe gets free, the
 //     energy is gone). The rebound's speed is in the move's damage already and is not added again.
 //   - 반동 작살 (energy 20): coming off your own rope rebound, a low flight of about 170 px; a foe on their feet in the
@@ -8499,7 +8524,6 @@ const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
 const { MOVES } = __m["data/moves.js"];
 const { AUX } = __m["data/auxMoves.js"];
 const { attackMomentum, startAttack, topPick } = __m["combat/CharacterController.js"];
-const { mashJ, pressK } = __m["combat/Mash.js"];
 const { sgn, clamp } = __m["core/util.js"];
 class AuxSystem {
   constructor(m) { this.m = m; }
@@ -8654,7 +8678,7 @@ class AuxSystem {
     if (!ar.hasRing || v.side !== 'in' || ar.open[side] || !v.alive) return false;
     const rope = dir < 0 ? ar.ropeL : ar.ropeR, by = v.whip ? v.whip.by : null;
     v.whip = null;
-    v.ropeHung = { dir, x: rope - dir * B.ropeHangIn, t: 0, mash: 0, pause: false, by };
+    v.ropeHung = { dir, x: rope - dir * B.ropeHangIn, t: 0, pause: false, by, brace: 0, braceCd: 0 };
     v.x = v.ropeHung.x; v.vx = v.vy = 0; v.face = -dir; v.ground = true;
     v.set('ROPE_HUNG', { force: true });
     if (v.st !== 'ROPE_HUNG') { v.ropeHung = null; return false; }
@@ -8670,9 +8694,30 @@ class AuxSystem {
     v.breakGuard = Math.max(v.breakGuard || 0, .1);   // the stun gauge holds at 1 while they hang (the 반동 회전 킥 can still break it)
     ar.press(side, 9 + Math.sin(m.time * 7) * 2);
     if (ar.open[side] || m.phase !== 'fight') { this.unhang(v); return; }
+    // L: braced for a moment against the 로프 드롭킥 (hungCounter); pressed too early, not again for a moment
+    h.brace = Math.max(0, h.brace - dt); h.braceCd = Math.max(0, h.braceCd - dt);
+    if (v.consume('dodge') && h.braceCd <= 0) { h.brace = B.ropeHangBrace; h.braceCd = B.ropeHangBraceCd; }
     if (h.pause) return;   // the 반동 회전 킥 is on its way
-    h.t += dt; h.mash = Math.min(B.ropeHangMash, h.mash + mashJ(v) * pressK(v) * .06);
-    if (h.t + h.mash >= B.ropeHangTime) this.unhang(v);
+    h.t += dt;
+    if (h.t >= B.ropeHangTime) this.unhang(v);
+  }
+  // somebody coming at a hung foe fast (running, or already in the 로프 드롭킥): who, and about how long until a dropkick
+  // would land (it meets the body some 60 px out; the jump itself is under 0.2 s, too quick to answer, so the read is the run-in)
+  incoming(v) {
+    const a = v.nearestFoe(320, o => o.side === v.side && !o.autoRun && Math.abs(o.vx) >= 150 && sgn(v.x - o.x) === sgn(o.vx) && ((o.atk && o.atk.def.overRope && !o.atk.connected) || (o.fsm.is('MOVE', 'IDLE') && (o.running || o.dash || o.boost > 0))));
+    return a ? { a, eta: Math.max(0, Math.abs(v.x - a.x) - 60) / Math.abs(a.vx) } : null;
+  }
+  // the 로프 드롭킥 meets somebody braced (L just before it landed): off the rope into 로프 반격 래리어트
+  hungCounter(v, a) {
+    const m = this.m, h = v.ropeHung;
+    if (!h || !(h.brace > 0) || a.link || !v.alive) return false;
+    v.set('IDLE', { force: true });
+    v.face = sgn(a.x - v.x) || v.face; v.ground = true;
+    v.reversals = (v.reversals || 0) + 1; v.counters++;
+    m.combat.addFin(v, B.finCounter); m.addHype(9); m.hitstop(.16);
+    m.emit('reversal', { f: v, a });
+    m.emit('sCounter', { f: v, a, name: MOVES.ropeLariat.name, kind: 'reverse', cost: 0 });
+    return m.wrestle.begin(v, a, ['ropeLariat'], { noReverse: true, counter: true });
   }
   unhang(v) {
     if (v.st === 'ROPE_HUNG') { v.set('IDLE', { force: true }); v.inv = Math.max(v.inv, .25); v.grabImm = Math.max(v.grabImm, .5); this.m.emit('ropeFree', { v }); }
@@ -8716,7 +8761,7 @@ class AuxSystem {
     const s = f.dims.height / 94 * .75 + .25, gap = 106 * s;
     if (sgn(v.x - f.x) === h.dir && Math.abs(v.x - f.x) <= gap + 6 && f.ground) {
       f.autoRun = null; f.x = v.x - h.dir * gap; f.face = h.dir; f.running = false; f.dash = false; f.vx = 0;
-      if (!m.wrestle.begin(f, v, ['reboundKick'], { noReverse: true })) { f.autoRun = R; this.reboundCancel(f); }
+      if (!m.wrestle.begin(f, v, ['reboundKick'])) { f.autoRun = R; this.reboundCancel(f); }   // the hung foe has its reversal window (revAt)
     }
   }
   reboundCancel(f) {
@@ -9435,6 +9480,10 @@ __m["combat/CollapseDeck.js"] = (function () {
 // one up top can wait at a ladder's head, or go down through the hole after them (in through it, then J: a dive onto the
 // one under it). Walking, strikes, a slam that is dodged or turned round never touch the plates: only a body that hits them.
 // Only a pinfall in the ring wins. Simulation only: DeckRenderer draws the plates, the cracks, the holes, the ladders.
+// 2026-12-03 (second list: hard to finish; getting them up to pin, and a pin that went through the floor): a pin never
+// falls through and the pinner kneels on whole floor (pinSpot); K at a ladder's head hauls the one coming up over the
+// ropes with a suplex into the ring (haul); the computer leaves the ladders to them for a while by waiting in the ring,
+// not by going down after them.
 const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
 const { clamp, sgn } = __m["core/util.js"];
 const { MOVES } = __m["data/moves.js"];
@@ -9458,8 +9507,28 @@ class CollapseDeck {
     const ar = this.m.arena;
     if (f.side === 'out') return ar.floorY;   // below the ring is the lower deck (the apron and the ladders hold one in their own states)
     if (!this.holeAt(f.x)) return g;
+    if (f.st === 'PIN' || f.st === 'PINNED') return g;   // a count under way holds (MatchManager.startPin kneels on whole floor)
     if (f.y >= ar.matY - 1) { f.side = 'out'; f.ground = false; this.through(f); }
     return ar.floorY;
+  }
+  // where the pinner kneels (MatchManager.startPin; the pin's pose keeps them off apart): beside them on whole floor, the
+  // other side if this one is a hole. On a strip of floor between two holes one of them is over an edge: a pin does not
+  // fall through, and settle() puts both back on the floor when it is over
+  pinSpot(v, face, off) {
+    const want = v.x - face * off, other = v.x + face * off;
+    if (!this.holeAt(want) || this.holeAt(other)) return { x: want, face };
+    return { x: other, face: -face };
+  }
+  // a pin over (kicked out, let go, or the bell): whoever is over a hole in the ring steps or rolls back onto the edge of it
+  settle(...fs) {
+    for (const f of fs) {
+      if (!f || f.side !== 'in') continue;
+      if (f.vx && this.holeAt(f.x + sgn(f.vx) * 30)) f.vx = 0;
+      const T = this.holeAt(f.x);
+      if (!T) continue;
+      let x0 = T.x0, x1 = T.x1; for (const U of this.holes) { if (U.x0 === x1) x1 = U.x1; if (U.x1 === x0) x0 = U.x0; }   // holes side by side are one
+      f.x = f.x - x0 < x1 - f.x ? x0 - 1 : x1 + 1;
+    }
   }
   through(f) { if (f.deckFall) return; f.deckFall = { at: this.m.time }; this.m.emit('holeFall', { f, x: f.x, y: this.m.arena.matY }); }
   // a slam's impact (WrestlingMoveSystem): where the body hits the mat, a plate cracks, or (the second time) breaks out
@@ -9506,7 +9575,7 @@ class CollapseDeck {
     if (f.side !== 'out' || !f.ground || f.y < ar.floorY - 6 || m.phase !== 'fight') return false;
     const side = Math.abs(f.x - this.ladderX(-1)) < B.deckLadderR ? -1 : Math.abs(f.x - this.ladderX(1)) < B.deckLadderR ? 1 : 0;
     if (!side || m.fighters.some(o => o !== f && o.st === 'LADDER' && o.climb && o.climb.kind === 'deck' && o.climb.side === side)) return false;
-    f.climb = { kind: 'deck', side, p: 0 };
+    f.climb = { kind: 'deck', side, p: 0 }; f.deckClimbN = (this.climbs = (this.climbs || 0) + 1);   // (the computer at the head decides once per climb)
     f.set('LADDER', { force: true }); this.place(f);
     m.emit('deckClimb', { f, side });
     return true;
@@ -9554,6 +9623,32 @@ class CollapseDeck {
     return false;
   }
 
+  // ---- 끌어올리기: K at a ladder's head with the other one high on it, or coming in over the apron there: the suplex over
+  // the ropes (MOVES.deckHaul), and they are down in the ring where a pin counts
+  haulTarget(f) {
+    const m = this.m, ar = m.arena;
+    if (m.phase !== 'fight' || f.side !== 'in' || !f.ground || f.prop || f.link || !f.fsm.is('IDLE', 'MOVE')) return null;
+    for (const side of [-1, 1]) {
+      if (Math.abs(f.x - this.headX(side)) > B.deckHaulR) continue;
+      const rope = side < 0 ? ar.ropeL : ar.ropeR;
+      const v = m.fighters.find(o => f.isFoe(o) && o.alive && !o.link && o.st !== 'KO' && (o.st === 'LADDER'
+        ? !!o.climb && o.climb.kind === 'deck' && o.climb.side === side && o.climb.p >= B.deckClimbHitP
+        : (o.st === 'APRON' || o.st === 'ENTER_RING') && sgn(o.x - ar.mid) === side && Math.abs(o.x - rope) < 50));
+      if (v) return { v, side };
+    }
+    return null;
+  }
+  haul(f) {
+    const H = this.haulTarget(f);
+    if (!H) return false;
+    const { v, side } = H, m = this.m;
+    f.face = side;
+    if (!m.wrestle.begin(f, v, ['deckHaul'], { noReverse: true })) return false;
+    v.climb = null; v.enter = null;
+    m.emit('deckHaul', { a: f, v, side, x: f.x + side * 16, y: m.arena.matY });
+    return true;
+  }
+
   // ---- the computer
   // a step toward x in the ring with a hole on the way: up to its edge, then a jump across (true: it moved them)
   aiStep(ai, to) {
@@ -9593,7 +9688,7 @@ class CollapseDeck {
     // the other one below: wait at the head of the ladder they will come up, or go down through a hole after them. Not for
     // ever: after deckGuardMax s, or two of their climbs knocked back, it leaves the ladders to them for a while
     if (t.side !== 'out') { ai.deckBelowAt = null; ai.deckOffs0 = this.offs || 0; }
-    if (t.side === 'out' && t.alive && m.time < (ai.deckNoGuard || 0)) return false;
+    if (t.side === 'out' && t.alive && m.time < (ai.deckNoGuard || 0)) return set({ name: 'deckWait', data: t, note: '올라오길 기다리기' });
     if (t.side === 'out' && t.alive) {
       if (ai.deckBelowAt == null) { ai.deckBelowAt = m.time; ai.deckOffs0 = this.offs || 0; }
       if (m.time - ai.deckBelowAt > B.deckGuardMax || (this.offs || 0) - (ai.deckOffs0 || 0) >= 2) { ai.deckNoGuard = m.time + B.deckGuardRest; ai.deckBelowAt = null; return false; }
@@ -9627,7 +9722,21 @@ class CollapseDeck {
         if (Math.abs(f.x - spot) > 8 && !(t.st === 'ENTER_RING' && Math.abs(t.x - f.x) < 60)) { ai.move(spot, 6, Math.abs(f.x - spot) > 140); return; }
         f.face = side;
         const up = t.st === 'LADDER' && t.climb && t.climb.p > .55 || t.st === 'ENTER_RING';
-        if (up && ai.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) { ai.tap('atk'); ai.wait = .26; }
+        // this climb: haul them in (K) or knock them back (J), decided once as they start up
+        if (g.haulFor !== t.deckClimbN) { g.haulFor = t.deckClimbN; const worn = clamp(t.dmgTaken / Math.max(1, t.maxHp), 0, 1); g.haul = ai.rng.chance(clamp(B.deckHaulAi + .45 * worn + B.deckHaulAiPer * ((this.offs || 0) - (ai.deckOffs0 || 0)), 0, .92)); }
+        if (up && ai.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) {
+          if (!g.haul) { ai.tap('atk'); ai.wait = .26; }
+          else if (this.haulTarget(f)) { ai.tap('grab'); ai.wait = .5; }
+        }
+        if (g.t > 10) ai.planT = 0;
+        return;
+      }
+      case 'deckWait': {   // leaving the ladders to them a while: back from the heads on whole floor, facing their way
+        const t = g.data;
+        if (!t || (t.side === 'in' && t.st !== 'ENTER_RING') || m.time >= (ai.deckNoGuard || 0)) { ai.planT = 0; ai.goal = null; return; }
+        const side = t.st === 'LADDER' && t.climb ? t.climb.side : this.guardSide(t), spot = ar.mid + side * 150;
+        if (Math.abs(f.x - spot) > 10) { ai.move(spot, 6, Math.abs(f.x - spot) > 140); return; }
+        f.face = side;
         if (g.t > 10) ai.planT = 0;
         return;
       }
@@ -10629,6 +10738,7 @@ class MatchManager extends Emitter {
     a.gettingUp = null;
     v.set('PINNED', { force: true });
     a.face = sgn(v.x - a.x) || a.face; a.x = v.x - a.face * 34; a.vx = 0;
+    if (this.arena.deck) { const s = this.arena.deck.pinSpot(v, a.face, 34); a.x = s.x; a.face = s.face; }   // the collapsing deck: never over a hole
     v.pinTries = (v.pinTries || 0) + 1;
     // how hard it is to kick out: the damage of the last five seconds, all the damage taken so far, and a finisher or a
     // chain landed just before (a roll-up or a small package on a fresh foe is a gamble, not a sure thing)
@@ -10673,6 +10783,7 @@ class MatchManager extends Emitter {
     if (!p) return;
     this.pin = null; p.a.pin = p.v.pin = null;
     this.ref.act = 'watch'; this.ref.target = null;
+    if (this.arena.deck) this.arena.deck.settle(p.a, p.v);   // the collapsing deck: off the edge of a hole, back onto the floor
     if (this.phase === 'end') return;
     const { a, v } = p;
     if (v.alive && v.st === 'PINNED') {
@@ -10683,6 +10794,7 @@ class MatchManager extends Emitter {
       v.set('DOWN', { force: true }); v.grabImm = 60; v.postMove = true;
     }
     if (a.alive && a.st === 'PIN') { a.lieClip = 'downProne'; standUp(a, 0, 'downProne'); a.inv = .3; if (why === 'kickout') a.vx = -a.face * 40; }
+    if (this.arena.deck) this.arena.deck.settle(a, v);   // (nor shoved off the edge by the kick-out)
     this.emit('pinBreak', { a, v, why });
   }
   // ---- tag team ----
@@ -13896,7 +14008,7 @@ class HUD {
       // player marker
       if (f.ctrl === 'human' && m.fighters.length > 1) { const y = hy - 8 + Math.round(Math.sin(this.t * 5)); rect(g, '#05060f', hx - 4, y - 1, 9, 6); rect(g, '#ffd65a', hx - 3, y, 7, 2); rect(g, '#ffd65a', hx - 2, y + 2, 5, 1); rect(g, '#ffd65a', hx - 1, y + 3, 3, 1); }
       if (f.st === 'HANG' && f.ctrl !== 'human') drawText(g, '매달림!', hx, hy - 4, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' });
-      if (f.st === 'ROPE_HUNG' && f.ropeHung) { const h = f.ropeHung; drawText(g, '로프에 걸림!', hx, hy - 10, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' }); gauge(g, hx - 18, hy + 4, 36, 3, h.pause ? 1 : 1 - (h.t + h.mash) / B.ropeHangTime, 'fin', { col: '#ff8a2b', colD: '#3a2010' }); }
+      if (f.st === 'ROPE_HUNG' && f.ropeHung) { const h = f.ropeHung; drawText(g, '로프에 걸림!', hx, hy - 10, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' }); gauge(g, hx - 18, hy + 4, 36, 3, h.pause ? 1 : 1 - h.t / B.ropeHangTime, 'fin', { col: '#ff8a2b', colD: '#3a2010' }); }
       if (m.props.threat(f) && Math.floor(this.t * 8) % 2) drawText(g, '!', hx, hy - 30, { scale: 2, align: 'c', color: '#ff5b5b', bold: true, outline: '#05060f' });
       if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount >= 1 && m.phase === 'fight') drawText(g, String(Math.floor(f.outCount)), hx, hy - 16, { scale: 2, align: 'c', color: f.outCount > 7 ? '#ff5b5b' : '#ffd65a', bold: true, outline: '#05060f' });
     }
@@ -13938,6 +14050,15 @@ class HUD {
       }
       return;
     }
+    // hung on the rope with a 로프 드롭킥 coming: L! in the last moment before it lands (the 619's own window is the move cue above)
+    if (f.st === 'ROPE_HUNG' && f.ropeHung) {
+      const inc = m.aux.incoming(f);
+      if (inc && inc.eta <= B.ropeHangBrace && !(f.ropeHung.braceCd > 0)) {
+        const x = Math.round(f.x - camX), yy = f.y - 118;
+        rect(g, '#05060f', x - 13, yy - 3, 26, 22); rect(g, '#ff5fa2', x - 12, yy - 2, 24, 20); drawText(g, inp.label('dodge') + '!', x, yy + 1, { scale: 1, align: 'c', color: '#ffffff', bold: true });
+        drawText(g, '반격', x + 17, yy + 3, { size: 11, color: '#ffd65a', outline: '#05060f' });   // beside the key: under it sits 로프에 걸림!
+      }
+    }
     if (m.pin && m.pin.v === f) { const x = Math.round(f.x - camX); this.mashKey(g, f, x, f.y - 84, '연타! 어깨를 들어라!'); gauge(g, x - 34, f.y - 56, 68, 5, m.pin.kick / m.pin.need, 'stun', { col: '#6be38a' }); return; }
     if (m.pin && m.pin.a === f) { prompt(g, [inp.label('dodge')], '핀 풀기', 320, 336, { align: 'c', bg: 1 }); return; }
     // contextual prompts
@@ -13967,7 +14088,7 @@ class HUD {
     const sv = !f.link && f.side === 'in' ? m.combo.seatedFoe(f) : null;
     if (sv) P.push([[inp.label('grab')], '턴버클 백드롭'], [[inp.label('fin')], f.fin >= SPECIALS.superGerman ? `슈퍼 저먼 (에너지 ${SPECIALS.superGerman})` : `슈퍼 저먼: 에너지 ${SPECIALS.superGerman} 필요`], [[inp.label('atk')], '밀어 떨어뜨리기']);
     if (f.st === 'SEATED') P.push([[inp.label('atk')], '연타해서 내려오기']);
-    if (f.st === 'ROPE_HUNG') P.push([[inp.label('atk')], '연타해서 빠져나오기']);
+    if (f.st === 'ROPE_HUNG') P.push([[inp.label('dodge')], '기술이 닿기 직전: 반격']);
     else if (!f.link && f.side === 'in' && f.nearestFoe(600, o => o.st === 'ROPE_HUNG' && o.side === f.side)) P.push([[inp.label('atk')], '달려들며: 로프 드롭킥']);
     const SP = m.special;
     if (SP && SP.war) this.warPrompts(g, m, f, P, camX, inp);   // the weapon war: stores, tables, rolling somebody back in
@@ -14087,7 +14208,11 @@ class HUD {
   deckPrompts(m, f, P, inp) {
     const D = m.special.deck, c = f.climb;
     if (f.st === 'LADDER' && c && c.kind === 'deck') { P.push([[inp.label('up')], '오르기'], [[inp.label('down')], '내려가기']); if (c.p >= B.deckClimbHitP) P.push([[inp.label('atk')], '머리 위 상대 다리 치기']); return; }
-    if (f.side === 'out' && f.ground && f.fsm.is('IDLE', 'MOVE') && [-1, 1].some(s => Math.abs(f.x - D.ladderX(s)) < B.deckLadderR)) P.push([[inp.label('up')], '사다리 오르기']);
+    if (D.haulTarget(f)) { P.push([[inp.label('grab')], '끌어올려 메치기'], [[inp.label('atk')], '떨어뜨리기']); return; }
+    if (f.side === 'out' && f.ground && f.fsm.is('IDLE', 'MOVE')) {
+      if ([-1, 1].some(s => Math.abs(f.x - D.ladderX(s)) < B.deckLadderR)) P.push([[inp.label('up')], '사다리 오르기']);
+      else P.push([[], '핀폴은 링 위에서만 · 양쪽 끝 사다리로']);
+    }
   }
   wavePrompts(m, f, P, inp) {
     const W = m.special.wave, ar = m.arena;
@@ -17134,7 +17259,9 @@ class MatchScene {
     m.on('deckCollapse', e => { A.sfx('crack', { p: 1.6 }); A.sfx('slam'); A.sfx('crowdBoom'); S.shake(1.2); S.flash(.8, .8, 1, .3); fx.dust(e.x, e.y, 2.6, '#8a96b8'); fx.spark(e.x, e.y, 1.6, '#c9d4ff'); fx.word('바닥이 무너졌다!', e.x, e.y - 110, '#c9d4ff', 3); cheer(2); });
     m.on('holeFall', e => { fx.word('추락!', e.x, e.y - 60, '#ffb347', 1.8); });
     m.on('deckLand', e => { A.sfx('thud', { p: .9 }); S.shake(.35); fx.dust(e.x, e.y, 1.4); if (isH(e.f) && !this.deckTip) { this.deckTip = 1; hud.toast('아래층 갑판 — 링 양쪽 끝 사다리 앞에서 W: 올라간다 (S: 내려가기 · 위쪽에서 J: 머리 위 상대 다리 치기)', '#c9d4ff'); } });
-    m.on('deckClimb', () => A.sfx('step'));
+    m.on('deckClimb', e => { A.sfx('step'); if (!isH(e.f) && !this.haulTip && m.fighters.some(o => isH(o) && o.side === 'in')) { this.haulTip = 1; hud.toast(`상대가 사다리를 오른다 — 사다리 끝에서 ${this.game.input.label('grab')}: 끌어올려 링 위에 메친다 (${this.game.input.label('atk')}: 떨어뜨리기)`, '#c9d4ff'); } });
+    m.on('deckHaul', e => fx.word('끌어올리기!', e.x, e.y - 96, '#ffd65a', 2));
+    m.on('moveEnd', e => { if (e.move.id === 'deckHaul' && isH(e.a) && !this.haulDone) { this.haulDone = 1; hud.toast(`링 위로 끌어올렸다! 쓰러진 상대 옆에서 ${this.game.input.label('down')}: 핀폴`, '#ffd65a'); } });   // (when they are down: the tip before it is still up during the throw)
     m.on('deckClimbHit', e => { A.sfx('punch2'); fx.spark(e.x, e.y, 1, '#fff3b0'); fx.word('발목!', e.x, e.y - 20, '#ffd65a', 1.4); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });
     m.on('upgrade', e => { A.sfx('charge'); fx.word(e.o.name, e.a.x, e.a.y - 118, e.o.cost ? '#ff8a2b' : '#ffd65a', 3); cheer(e.o.cost ? 1.2 : .7); if (e.o.cost) this.ar.setScreen(e.o.name.replace('!', ''), e.a.name, '#ff8a2b', true); });
@@ -17146,7 +17273,7 @@ class MatchScene {
     m.on('rollAway', e => { A.sfx('whoosh'); fx.word('피했다!', e.v.x, e.v.y - 50, '#6be38a', 2); fx.dust(e.a.x, e.a.y, .8); cheer(.8); });
     m.on('subEscape', e => { A.sfx('good'); fx.word('빠져나왔다!', e.v.x, e.v.y - 50, '#6be38a', 2); cheer(.6); });
     m.on('seated', e => { A.sfx('rope'); if (isH(e.a)) hud.toast(`코너 위에 앉혔다! K 턴버클 백드롭 · Space 슈퍼 저먼(에너지 ${SPECIALS.superGerman}) · J 밀어 떨어뜨리기`, '#ffd65a'); });
-    m.on('ropeHung', e => { A.sfx('rope'); fx.word('로프에 걸렸다!', e.v.x, e.v.y - 112, '#ff8a2b', 2); cheer(.8); if (isH(e.a)) hud.toast(`로프에 걸었다! 달려들며 ${this.game.input.label('atk')} 로프 드롭킥 · ${this.game.input.label('aux')} 반동 회전 킥(에너지 ${B.reboundKickCost})`, '#ffd65a'); });
+    m.on('ropeHung', e => { A.sfx('rope'); fx.word('로프에 걸렸다!', e.v.x, e.v.y - 112, '#ff8a2b', 2); cheer(.8); if (isH(e.a)) hud.toast(`로프에 걸었다! 달려들며 ${this.game.input.label('atk')} 로프 드롭킥 · ${this.game.input.label('aux')} 반동 회전 킥(에너지 ${B.reboundKickCost})`, '#ffd65a'); else if (isH(e.v)) hud.toast(`로프에 걸렸다! 3초 동안 못 움직인다. 상대 기술이 닿기 직전 ${this.game.input.label('dodge')}: 반격`, '#ff8a2b'); });
     m.on('reboundStart', e => { A.sfx('charge'); fx.word('반동!', e.a.x, e.a.y - 110, '#49d6ff', 2); cheer(1); });
     m.on('auxStart', e => { A.sfx('whoosh'); });
     m.on('auxHit', e => { A.sfx('charge'); fx.word(e.name + '!', e.a.x, e.a.y - 112, '#ffd65a', 3); cheer(1.1); this.ar.setScreen(e.name, e.a.name, '#ffd65a', true); });

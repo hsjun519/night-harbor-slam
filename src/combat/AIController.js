@@ -52,7 +52,8 @@ export class AIController {
     if (f.protect > 0 && f.fsm.is('IDLE', 'MOVE') && !this.wakeRead) { this.wakeRead = true; const w = m.fighters.find(o => f.isFoe(o) && o.finPhase && o.finPhase.stage === 'wait' && o.finPhase.target === f && Math.abs(o.x - f.x) < 130); if (w && this.rng.chance(this.D.dodge * B.finWaitDodge)) { I.mx = sgn(f.x - w.x) || 1; this.tap('dodge'); this.note = '피니셔 피하기'; return; } }
     if (f.protect <= 0) this.wakeRead = false;
     if (f.st === 'DOWN' || f.st === 'STAGGER' || f.st === 'HITSTUN') { this.mash(dt, .55); this.burstCheck(); return; }
-    if (f.st === 'SEATED' || f.st === 'ROPE_HUNG') { this.mash(dt, .7); return; }
+    if (f.st === 'SEATED') { this.mash(dt, .7); return; }
+    if (f.st === 'ROPE_HUNG') { this.hungRead(); return; }
     if (f.autoRun) return;   // the 반동 회전 킥 run drives itself
     if (f.st === 'HANG') { if (this.rng.chance(dt * (2 + this.D.mash * .3))) I.up = true; this.mash(dt, .8); return; }
     if (f.st === 'APRON') {   // springboard onto somebody lying in the ring, or climb back in
@@ -172,9 +173,17 @@ export class AIController {
     // reversal: press L inside the window if we noticed it in time
     if (!L.rev.tried && !L.committed && !L.noReverse && !L.move.roll) {
       const mv = L.move, lead = mv.revAt ? mv.revAt[0] : B.reversalLead, win = mv.revAt ? mv.revAt[1] - mv.revAt[0] : B.reversalWindow;
-      if (this.revPlanned == null) this.revPlanned = (!mv.revMove || f.fin >= (mv.revCost || 0)) && this.rng.chance(this.D.rev * (L.fin ? .5 : 1) * (f.char.style === 'tech' ? 1.3 : 1) * (mv.revMove ? 1.6 : 1)) ? lead + this.D.react * .4 + this.rng.next() * win * .8 : -1;
+      if (this.revPlanned == null) this.revPlanned = (!mv.revMove || f.fin >= (mv.revCost || 0)) && this.rng.chance(this.D.rev * (L.fin ? .5 : 1) * (f.char.style === 'tech' ? 1.3 : 1) * (mv.revMove && mv.revCost ? 1.6 : 1)) ? lead + this.D.react * .4 + this.rng.next() * win * .8 : -1;
       if (this.revPlanned > 0 && L.t >= this.revPlanned) { this.tap('dodge'); this.revPlanned = null; }
     } else this.revPlanned = null;
+  }
+  // hung on the rope: nothing to mash; somebody running in for the 로프 드롭킥 is met with L now and then (once per run-in,
+  // about as often as reversals)
+  hungRead() {
+    const f = this.f, inc = f.match.aux.incoming(f);
+    if (!inc) { this.braceFor = null; return; }
+    if (this.braceFor !== inc.a) { this.braceFor = inc.a; this.braceGo = this.rng.chance(this.D.rev * (f.char.style === 'tech' ? 1.3 : 1) * 1.2); this.braceAt = .08 + this.rng.next() * .16; }
+    if (this.braceGo && inc.eta <= this.braceAt) { this.tap('dodge'); this.braceGo = false; }
   }
   // the harder the pin (recent and total damage, a finisher just before), the less they kick out; once they mean to, they start
   // early enough to reach it before three (2026-11-30: a late start used to lose a pin they had chosen to kick out of)
@@ -235,7 +244,7 @@ export class AIController {
     // no count out (the ladder, the cell): still come back in when the fight, the ladder or the case is in the ring
     if (f.side === 'out' && ar.hasRing && m.rules.ringOut === 'none' && !t.entering && (t.side === 'in' || tUp || (m.special && m.special.ladder))) add('return', tUp ? 16 : bothOut ? .4 : 7, null);
     // the foe went out of the ring: go after them (not where leaving the ring eliminates you)
-    if (ar.hasRing && f.side === 'in' && t.side === 'out' && m.rules.ringOut !== 'elim' && m.rules.leave !== false && !t.entering && t.st !== 'ENTER_RING') add('chaseOut', 5, t);
+    if (ar.hasRing && f.side === 'in' && t.side === 'out' && m.rules.ringOut !== 'elim' && m.rules.leave !== false && !t.entering && t.st !== 'ENTER_RING' && !(m.special && m.special.deck)) add('chaseOut', 5, t);   // (the deck: pins count up top only; CollapseDeck.aiChoose)
     if (m.rules.ringOut === 'elim' && ar.hasRing && f.side === 'in') for (const o of m.fighters) {
       if (!f.isFoe(o) || o.eliminated || (o.st !== 'HANG' && o.st !== 'APRON')) continue;
       add('knockOff', 14 - Math.abs(o.x - f.x) * .012, o);

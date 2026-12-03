@@ -151,7 +151,7 @@ export class HUD {
       // player marker
       if (f.ctrl === 'human' && m.fighters.length > 1) { const y = hy - 8 + Math.round(Math.sin(this.t * 5)); rect(g, '#05060f', hx - 4, y - 1, 9, 6); rect(g, '#ffd65a', hx - 3, y, 7, 2); rect(g, '#ffd65a', hx - 2, y + 2, 5, 1); rect(g, '#ffd65a', hx - 1, y + 3, 3, 1); }
       if (f.st === 'HANG' && f.ctrl !== 'human') drawText(g, '매달림!', hx, hy - 4, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' });
-      if (f.st === 'ROPE_HUNG' && f.ropeHung) { const h = f.ropeHung; drawText(g, '로프에 걸림!', hx, hy - 10, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' }); gauge(g, hx - 18, hy + 4, 36, 3, h.pause ? 1 : 1 - (h.t + h.mash) / B.ropeHangTime, 'fin', { col: '#ff8a2b', colD: '#3a2010' }); }
+      if (f.st === 'ROPE_HUNG' && f.ropeHung) { const h = f.ropeHung; drawText(g, '로프에 걸림!', hx, hy - 10, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' }); gauge(g, hx - 18, hy + 4, 36, 3, h.pause ? 1 : 1 - h.t / B.ropeHangTime, 'fin', { col: '#ff8a2b', colD: '#3a2010' }); }
       if (m.props.threat(f) && Math.floor(this.t * 8) % 2) drawText(g, '!', hx, hy - 30, { scale: 2, align: 'c', color: '#ff5b5b', bold: true, outline: '#05060f' });
       if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount >= 1 && m.phase === 'fight') drawText(g, String(Math.floor(f.outCount)), hx, hy - 16, { scale: 2, align: 'c', color: f.outCount > 7 ? '#ff5b5b' : '#ffd65a', bold: true, outline: '#05060f' });
     }
@@ -193,6 +193,15 @@ export class HUD {
       }
       return;
     }
+    // hung on the rope with a 로프 드롭킥 coming: L! in the last moment before it lands (the 619's own window is the move cue above)
+    if (f.st === 'ROPE_HUNG' && f.ropeHung) {
+      const inc = m.aux.incoming(f);
+      if (inc && inc.eta <= B.ropeHangBrace && !(f.ropeHung.braceCd > 0)) {
+        const x = Math.round(f.x - camX), yy = f.y - 118;
+        rect(g, '#05060f', x - 13, yy - 3, 26, 22); rect(g, '#ff5fa2', x - 12, yy - 2, 24, 20); drawText(g, inp.label('dodge') + '!', x, yy + 1, { scale: 1, align: 'c', color: '#ffffff', bold: true });
+        drawText(g, '반격', x + 17, yy + 3, { size: 11, color: '#ffd65a', outline: '#05060f' });   // beside the key: under it sits 로프에 걸림!
+      }
+    }
     if (m.pin && m.pin.v === f) { const x = Math.round(f.x - camX); this.mashKey(g, f, x, f.y - 84, '연타! 어깨를 들어라!'); gauge(g, x - 34, f.y - 56, 68, 5, m.pin.kick / m.pin.need, 'stun', { col: '#6be38a' }); return; }
     if (m.pin && m.pin.a === f) { prompt(g, [inp.label('dodge')], '핀 풀기', 320, 336, { align: 'c', bg: 1 }); return; }
     // contextual prompts
@@ -222,7 +231,7 @@ export class HUD {
     const sv = !f.link && f.side === 'in' ? m.combo.seatedFoe(f) : null;
     if (sv) P.push([[inp.label('grab')], '턴버클 백드롭'], [[inp.label('fin')], f.fin >= SPECIALS.superGerman ? `슈퍼 저먼 (에너지 ${SPECIALS.superGerman})` : `슈퍼 저먼: 에너지 ${SPECIALS.superGerman} 필요`], [[inp.label('atk')], '밀어 떨어뜨리기']);
     if (f.st === 'SEATED') P.push([[inp.label('atk')], '연타해서 내려오기']);
-    if (f.st === 'ROPE_HUNG') P.push([[inp.label('atk')], '연타해서 빠져나오기']);
+    if (f.st === 'ROPE_HUNG') P.push([[inp.label('dodge')], '기술이 닿기 직전: 반격']);
     else if (!f.link && f.side === 'in' && f.nearestFoe(600, o => o.st === 'ROPE_HUNG' && o.side === f.side)) P.push([[inp.label('atk')], '달려들며: 로프 드롭킥']);
     const SP = m.special;
     if (SP && SP.war) this.warPrompts(g, m, f, P, camX, inp);   // the weapon war: stores, tables, rolling somebody back in
@@ -342,7 +351,11 @@ export class HUD {
   deckPrompts(m, f, P, inp) {
     const D = m.special.deck, c = f.climb;
     if (f.st === 'LADDER' && c && c.kind === 'deck') { P.push([[inp.label('up')], '오르기'], [[inp.label('down')], '내려가기']); if (c.p >= B.deckClimbHitP) P.push([[inp.label('atk')], '머리 위 상대 다리 치기']); return; }
-    if (f.side === 'out' && f.ground && f.fsm.is('IDLE', 'MOVE') && [-1, 1].some(s => Math.abs(f.x - D.ladderX(s)) < B.deckLadderR)) P.push([[inp.label('up')], '사다리 오르기']);
+    if (D.haulTarget(f)) { P.push([[inp.label('grab')], '끌어올려 메치기'], [[inp.label('atk')], '떨어뜨리기']); return; }
+    if (f.side === 'out' && f.ground && f.fsm.is('IDLE', 'MOVE')) {
+      if ([-1, 1].some(s => Math.abs(f.x - D.ladderX(s)) < B.deckLadderR)) P.push([[inp.label('up')], '사다리 오르기']);
+      else P.push([[], '핀폴은 링 위에서만 · 양쪽 끝 사다리로']);
+    }
   }
   wavePrompts(m, f, P, inp) {
     const W = m.special.wave, ar = m.arena;

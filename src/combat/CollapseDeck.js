@@ -6,6 +6,10 @@
 // one up top can wait at a ladder's head, or go down through the hole after them (in through it, then J: a dive onto the
 // one under it). Walking, strikes, a slam that is dodged or turned round never touch the plates: only a body that hits them.
 // Only a pinfall in the ring wins. Simulation only: DeckRenderer draws the plates, the cracks, the holes, the ladders.
+// 2026-12-03 (second list: hard to finish; getting them up to pin, and a pin that went through the floor): a pin never
+// falls through and the pinner kneels on whole floor (pinSpot); K at a ladder's head hauls the one coming up over the
+// ropes with a suplex into the ring (haul); the computer leaves the ladders to them for a while by waiting in the ring,
+// not by going down after them.
 import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { clamp, sgn } from '../core/util.js';
 import { MOVES } from '../data/moves.js';
@@ -30,8 +34,28 @@ export class CollapseDeck {
     const ar = this.m.arena;
     if (f.side === 'out') return ar.floorY;   // below the ring is the lower deck (the apron and the ladders hold one in their own states)
     if (!this.holeAt(f.x)) return g;
+    if (f.st === 'PIN' || f.st === 'PINNED') return g;   // a count under way holds (MatchManager.startPin kneels on whole floor)
     if (f.y >= ar.matY - 1) { f.side = 'out'; f.ground = false; this.through(f); }
     return ar.floorY;
+  }
+  // where the pinner kneels (MatchManager.startPin; the pin's pose keeps them off apart): beside them on whole floor, the
+  // other side if this one is a hole. On a strip of floor between two holes one of them is over an edge: a pin does not
+  // fall through, and settle() puts both back on the floor when it is over
+  pinSpot(v, face, off) {
+    const want = v.x - face * off, other = v.x + face * off;
+    if (!this.holeAt(want) || this.holeAt(other)) return { x: want, face };
+    return { x: other, face: -face };
+  }
+  // a pin over (kicked out, let go, or the bell): whoever is over a hole in the ring steps or rolls back onto the edge of it
+  settle(...fs) {
+    for (const f of fs) {
+      if (!f || f.side !== 'in') continue;
+      if (f.vx && this.holeAt(f.x + sgn(f.vx) * 30)) f.vx = 0;
+      const T = this.holeAt(f.x);
+      if (!T) continue;
+      let x0 = T.x0, x1 = T.x1; for (const U of this.holes) { if (U.x0 === x1) x1 = U.x1; if (U.x1 === x0) x0 = U.x0; }   // holes side by side are one
+      f.x = f.x - x0 < x1 - f.x ? x0 - 1 : x1 + 1;
+    }
   }
   through(f) { if (f.deckFall) return; f.deckFall = { at: this.m.time }; this.m.emit('holeFall', { f, x: f.x, y: this.m.arena.matY }); }
   // a slam's impact (WrestlingMoveSystem): where the body hits the mat, a plate cracks, or (the second time) breaks out
@@ -78,7 +102,7 @@ export class CollapseDeck {
     if (f.side !== 'out' || !f.ground || f.y < ar.floorY - 6 || m.phase !== 'fight') return false;
     const side = Math.abs(f.x - this.ladderX(-1)) < B.deckLadderR ? -1 : Math.abs(f.x - this.ladderX(1)) < B.deckLadderR ? 1 : 0;
     if (!side || m.fighters.some(o => o !== f && o.st === 'LADDER' && o.climb && o.climb.kind === 'deck' && o.climb.side === side)) return false;
-    f.climb = { kind: 'deck', side, p: 0 };
+    f.climb = { kind: 'deck', side, p: 0 }; f.deckClimbN = (this.climbs = (this.climbs || 0) + 1);   // (the computer at the head decides once per climb)
     f.set('LADDER', { force: true }); this.place(f);
     m.emit('deckClimb', { f, side });
     return true;
@@ -126,6 +150,32 @@ export class CollapseDeck {
     return false;
   }
 
+  // ---- 끌어올리기: K at a ladder's head with the other one high on it, or coming in over the apron there: the suplex over
+  // the ropes (MOVES.deckHaul), and they are down in the ring where a pin counts
+  haulTarget(f) {
+    const m = this.m, ar = m.arena;
+    if (m.phase !== 'fight' || f.side !== 'in' || !f.ground || f.prop || f.link || !f.fsm.is('IDLE', 'MOVE')) return null;
+    for (const side of [-1, 1]) {
+      if (Math.abs(f.x - this.headX(side)) > B.deckHaulR) continue;
+      const rope = side < 0 ? ar.ropeL : ar.ropeR;
+      const v = m.fighters.find(o => f.isFoe(o) && o.alive && !o.link && o.st !== 'KO' && (o.st === 'LADDER'
+        ? !!o.climb && o.climb.kind === 'deck' && o.climb.side === side && o.climb.p >= B.deckClimbHitP
+        : (o.st === 'APRON' || o.st === 'ENTER_RING') && sgn(o.x - ar.mid) === side && Math.abs(o.x - rope) < 50));
+      if (v) return { v, side };
+    }
+    return null;
+  }
+  haul(f) {
+    const H = this.haulTarget(f);
+    if (!H) return false;
+    const { v, side } = H, m = this.m;
+    f.face = side;
+    if (!m.wrestle.begin(f, v, ['deckHaul'], { noReverse: true })) return false;
+    v.climb = null; v.enter = null;
+    m.emit('deckHaul', { a: f, v, side, x: f.x + side * 16, y: m.arena.matY });
+    return true;
+  }
+
   // ---- the computer
   // a step toward x in the ring with a hole on the way: up to its edge, then a jump across (true: it moved them)
   aiStep(ai, to) {
@@ -165,7 +215,7 @@ export class CollapseDeck {
     // the other one below: wait at the head of the ladder they will come up, or go down through a hole after them. Not for
     // ever: after deckGuardMax s, or two of their climbs knocked back, it leaves the ladders to them for a while
     if (t.side !== 'out') { ai.deckBelowAt = null; ai.deckOffs0 = this.offs || 0; }
-    if (t.side === 'out' && t.alive && m.time < (ai.deckNoGuard || 0)) return false;
+    if (t.side === 'out' && t.alive && m.time < (ai.deckNoGuard || 0)) return set({ name: 'deckWait', data: t, note: '올라오길 기다리기' });
     if (t.side === 'out' && t.alive) {
       if (ai.deckBelowAt == null) { ai.deckBelowAt = m.time; ai.deckOffs0 = this.offs || 0; }
       if (m.time - ai.deckBelowAt > B.deckGuardMax || (this.offs || 0) - (ai.deckOffs0 || 0) >= 2) { ai.deckNoGuard = m.time + B.deckGuardRest; ai.deckBelowAt = null; return false; }
@@ -199,7 +249,21 @@ export class CollapseDeck {
         if (Math.abs(f.x - spot) > 8 && !(t.st === 'ENTER_RING' && Math.abs(t.x - f.x) < 60)) { ai.move(spot, 6, Math.abs(f.x - spot) > 140); return; }
         f.face = side;
         const up = t.st === 'LADDER' && t.climb && t.climb.p > .55 || t.st === 'ENTER_RING';
-        if (up && ai.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) { ai.tap('atk'); ai.wait = .26; }
+        // this climb: haul them in (K) or knock them back (J), decided once as they start up
+        if (g.haulFor !== t.deckClimbN) { g.haulFor = t.deckClimbN; const worn = clamp(t.dmgTaken / Math.max(1, t.maxHp), 0, 1); g.haul = ai.rng.chance(clamp(B.deckHaulAi + .45 * worn + B.deckHaulAiPer * ((this.offs || 0) - (ai.deckOffs0 || 0)), 0, .92)); }
+        if (up && ai.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) {
+          if (!g.haul) { ai.tap('atk'); ai.wait = .26; }
+          else if (this.haulTarget(f)) { ai.tap('grab'); ai.wait = .5; }
+        }
+        if (g.t > 10) ai.planT = 0;
+        return;
+      }
+      case 'deckWait': {   // leaving the ladders to them a while: back from the heads on whole floor, facing their way
+        const t = g.data;
+        if (!t || (t.side === 'in' && t.st !== 'ENTER_RING') || m.time >= (ai.deckNoGuard || 0)) { ai.planT = 0; ai.goal = null; return; }
+        const side = t.st === 'LADDER' && t.climb ? t.climb.side : this.guardSide(t), spot = ar.mid + side * 150;
+        if (Math.abs(f.x - spot) > 10) { ai.move(spot, 6, Math.abs(f.x - spot) > 140); return; }
+        f.face = side;
         if (g.t > 10) ai.planT = 0;
         return;
       }

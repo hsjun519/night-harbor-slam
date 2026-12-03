@@ -10,7 +10,7 @@ export const BALANCE = {
   dash: 272, dashSigCost: 15, dashSigCd: 6,
   // 로프에 걸기 (I, 2026-12-03): hung 3 s (J mashing takes up to 1 s off), 8 s between hangs, 5 s before the same foe can be
   // hung again; how far in from the rope the hung body stands; 반동 회전 킥: its energy and how long the run may take
-  ropeHangTime: 3, ropeHangMash: 1, ropeHangCd: 8, ropeHangImm: 5, ropeHangRange: 66, ropeHangIn: 13, reboundKickCost: 25, reboundKickMax: 6,
+  ropeHangTime: 3, ropeHangBrace: .3, ropeHangBraceCd: .7, ropeHangCd: 8, ropeHangImm: 5, ropeHangRange: 66, ropeHangIn: 13, reboundKickCost: 25, reboundKickMax: 6,
   // 반동 작살 (I coming off your own rope rebound) and 역습 커터 (I on somebody running at you; shares the dash move's 6 s)
   ropeSpearCost: 20, cutterCounterCost: 15, cutterCounterRange: 170,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after
@@ -87,12 +87,17 @@ export const BALANCE = {
   // deckCrackP or more (a body slam and up) on one cracks it, a second breaks it out. Through it: deckFallHp, deckFallStun and
   // deckFallDown s down on the lower deck. The ladders stand deckLadderOut px out from the aprons, taken within deckLadderR px,
   // climbed in deckClimb s. The computer goes for a pin rather than the plates below deckPinAt of the most health.
-  deckTiles: 3, deckTileW: 56, deckTileGap: 34, deckCrackP: 1, deckFallHp: 6, deckFallStun: 16, deckFallDown: 1.2, deckLadderOut: 14, deckLadderR: 22, deckClimb: 1.5, deckPinAt: .35,
+  deckTiles: 3, deckTileW: 56, deckTileGap: 34, deckCrackP: 1, deckFallHp: 10, deckFallStun: 20, deckFallDown: 1.2, deckLadderOut: 14, deckLadderR: 22, deckClimb: 1.5, deckPinAt: .35,
   // on the ladder: a blow from above slips one deckSlip of the way down (off: low on it, a big blow, or three in 1.6 s);
   // from deckClimbHitP of the way up, J hits the legs of whoever stands within deckHeadR px of its head (stagger
   // deckHeadStagger s). The computer guards a ladder's head deckGuardMax s at most (or two climbs knocked back), then
   // leaves it deckGuardRest s.
   deckSlip: .3, deckClimbHitP: .55, deckHeadR: 46, deckHeadStagger: .7, deckGuardMax: 12, deckGuardRest: 8,
+  // 끌어올리기 (2026-12-03, second list): K within deckHaulR px of a ladder's head, the other one high on it (from
+  // deckClimbHitP of the way up) or coming in over the apron there: a suplex over the ropes into the ring, where a pin
+  // counts. The computer at the head hauls rather than knocks back deckHaulAi of the climbs, more the more worn the
+  // climber (up to +.45), and deckHaulAiPer more for each climb it has knocked back already.
+  deckHaulR: 46, deckHaulAi: .3, deckHaulAiPer: .25,
   // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
   // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
   // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a

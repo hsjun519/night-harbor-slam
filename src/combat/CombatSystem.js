@@ -53,6 +53,7 @@ export class CombatSystem {
   resolve(a, v, d, hx, hy) {
     const m = this.m, dir = sgn(v.x - a.x) || a.face, facing = v.face === -dir;
     if (v.inv > 0) { m.emit('immune', { a, v }); return 'inv'; }
+    if (v.st === 'ROPE_HUNG' && d.overRope && m.aux.hungCounter(v, a)) return 'counter';   // L just before the 로프 드롭킥 landed
     if (v.st === 'DODGE' && v.invDodge) {
       const tech = v.char.style === 'tech';
       if (d.chair && a.prop && v.t <= B.counterWindow * 1.4 && (facing || v.dodge.back) && m.phase === 'fight') { m.props.snatch(v, a); return 'counter'; }
