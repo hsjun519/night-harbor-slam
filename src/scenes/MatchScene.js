@@ -220,6 +220,7 @@ export class MatchScene {
     m.on('deckLand', e => { A.sfx('thud', { p: .9 }); S.shake(.35); fx.dust(e.x, e.y, 1.4); if (isH(e.f) && !this.deckTip) { this.deckTip = 1; hud.toast('아래층 갑판 — 링 양쪽 끝 사다리 앞에서 W: 올라간다 (S: 내려가기 · 위쪽에서 J: 머리 위 상대 다리 치기)', '#c9d4ff'); } });
     m.on('deckClimb', e => { A.sfx('step'); if (!isH(e.f) && !this.haulTip && m.fighters.some(o => isH(o) && o.side === 'in')) { this.haulTip = 1; hud.toast(`상대가 사다리를 오른다 — 사다리 끝에서 ${this.game.input.label('grab')}: 끌어올려 링 위에 메친다 (${this.game.input.label('atk')}: 떨어뜨리기)`, '#c9d4ff'); } });
     m.on('deckHaul', e => fx.word('끌어올리기!', e.x, e.y - 96, '#ffd65a', 2));
+    m.on('airCatch', e => { A.sfx('counter'); S.flash(1, .9, .7, .2); fx.word('낚아챘다!', e.a.x, e.a.y - 110, '#ff8a2b', 2.4); cheer(1.2); if (isH(e.v) && !this.catchTip) { this.catchTip = 1; hud.toast('강한 보스는 점프 공격을 낚아챈다 — 같은 공격을 되풀이할수록 더 자주 잡힌다', '#ff8a2b'); } });
     m.on('moveEnd', e => { if (e.move.id === 'deckHaul' && isH(e.a) && !this.haulDone) { this.haulDone = 1; hud.toast(`링 위로 끌어올렸다! 쓰러진 상대 옆에서 ${this.game.input.label('down')}: 핀폴`, '#ffd65a'); } });   // (when they are down: the tip before it is still up during the throw)
     m.on('deckClimbHit', e => { A.sfx('punch2'); fx.spark(e.x, e.y, 1, '#fff3b0'); fx.word('발목!', e.x, e.y - 20, '#ffd65a', 1.4); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });

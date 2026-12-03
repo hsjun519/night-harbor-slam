@@ -3064,6 +3064,11 @@ const BALANCE = {
   // 로프에 걸기 (I, 2026-12-03): hung 3 s (J mashing takes up to 1 s off), 8 s between hangs, 5 s before the same foe can be
   // hung again; how far in from the rope the hung body stands; 반동 회전 킥: its energy and how long the run may take
   ropeHangTime: 3, ropeHangBrace: .3, ropeHangBraceCd: .7, ropeHangCd: 8, ropeHangImm: 5, ropeHangRange: 66, ropeHangIn: 13, reboundKickCost: 25, reboundKickMax: 6,
+  // 공중 낚아채기 (2026-12-03, second list: 로프 반동 + 점프 + 드롭킥 beat the bosses too easily): a boss (f.boss, the computer)
+  // on its feet and facing a jumping attack (not a dive from the corner) catches it airCatchBase of the time, airCatchPer
+  // more for each one it has met in the last airCatchMemory s, airCatchRun more off a run or the ropes, airCatchMax at most;
+  // times .6 + .6 x its difficulty's pick (expert about 1.18). Then a spinebuster.
+  airCatchBase: .15, airCatchPer: .12, airCatchRun: .08, airCatchMax: .55, airCatchMemory: 25,
   // 반동 작살 (I coming off your own rope rebound) and 역습 커터 (I on somebody running at you; shares the dash move's 6 s)
   ropeSpearCost: 20, cutterCounterCost: 15, cutterCounterRange: 170,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after
@@ -5188,6 +5193,8 @@ for (const [id, base, o] of [
   ['wavePopMove', 'rollUp', { name: '파도 굴리기', hp: 12, stun: 40, gain: 10, toPin: 1, autoPin: 1.4, desc: '코너 위에서 뛰어내리며 상대를 감아 굴려 그대로 누른다.',
     ax: [[0, -18, 40], [.25, 0, 0, 'in'], [.8, 0, 0]], ev: [[.1, 'grunt'], [.45, 'whoosh'], [.78, 'impact', { p: 1.1, d: 1, word: '철썩!' }]] }],
 ]) MOVES[id] = { ...MOVES[base], ...o, id, pos: 'aux', sig: 0, evo: undefined };
+// a boss's 공중 낚아채기 (GrappleSystem.airCatch): the 스파인버스터 on somebody caught in the middle of a jumping attack
+MOVES.airCatch = { ...MOVES.spinebuster, id: 'airCatch', name: '공중 낚아채기', pos: 'boss', hp: 14, stun: 26, gain: 10, sig: 0, evo: undefined, desc: '날아드는 점프 공격을 허공에서 끌어안아 그대로 매트에 메다꽂는다.' };
 // 붕괴 갑판전's 끌어올리기 (CollapseDeck.haul): the 수플렉스 on somebody at the head of a ladder, over the ropes into the ring
 MOVES.deckHaul = { ...MOVES.suplex, id: 'deckHaul', name: '갑판 끌어올리기', pos: 'deck', hp: 9, stun: 18, gain: 8, sig: 0, evo: undefined, desc: '사다리 끝까지 올라온 상대를 붙잡아 로프 너머 링 위로 넘겨 메친다.' };
 
@@ -6339,6 +6346,7 @@ class CombatSystem {
     }
     if (d.chair) return this.chairHit(a, v, d, dir, facing, hx, hy);
     if (d.auxGrab) return m.aux.grabHit(a, v, d, dir, facing, hx, hy) || 'pass';   // 반동 작살 · 역습 커터 · 파도 굴리기: a move, not a blow
+    if (d.air && m.grapple.airCatch(a, v, d)) return 'counter';   // a boss catches the jumping attack: 공중 낚아채기
     const boost = a.atk ? a.atk.boost : 1;
     if (v.st === 'FINISHER' && v.finPhase?.stage === 'stance' && (!v.finPhase.locked || v.finPhase.target === a) && facing && !d.air && a.ground) { m.finisher.connect(v, a, v.finPhase.F, false); return 'stance'; }
     if (d.shove && v.st === 'GUARD') {
@@ -6609,6 +6617,21 @@ class GrappleSystem {
     f.face = sgn(run.x - f.x) || f.face; f.catchHold = 0; f.catchI = null;
     const S = this.catchSynergy(f, run, I), id = S ? SYNERGY[S].b : f.moves.catch || 'backBody';
     return m.wrestle.start(f, run, id, { noReverse: true, whipCatch: true, synergy: S, power: S ? SYNERGY[S].power : 1 });
+  }
+  // a boss catches a jumping attack now and then (CombatSystem.resolve): more often the more it has met them lately, and
+  // off a run or the ropes. On its feet, facing it, not busy; never a dive from the corner, a 보조 기술 or the rope dropkick
+  airCatch(a, v, d) {
+    const m = this.m;
+    if (!v.boss || !v.ai || !d.air || d.dive || d.auxGrab || d.overRope || a.st !== 'AIR_ATTACK' || a.link || v.link || m.phase !== 'fight') return false;
+    if (!v.alive || !v.ground || v.side !== a.side || !v.fsm.is('IDLE', 'MOVE', 'GUARD', 'TAUNT') || sgn(a.x - v.x) !== v.face) return false;
+    const seen = (v.airSeen || []).filter(t => m.time - t < B.airCatchMemory); seen.push(m.time); v.airSeen = seen;
+    const run = a.boost > 0 || a.running || Math.abs(a.vx) > B.run * 1.1;
+    const p = Math.min(B.airCatchMax, (B.airCatchBase + B.airCatchPer * (seen.length - 1) + (run ? B.airCatchRun : 0)) * (.6 + .6 * (v.ai.D ? v.ai.D.pick : .7)));
+    if (!m.rng.chance(p) || !this.check(v, a, MOVES.airCatch).ok) return false;
+    if (!m.wrestle.begin(v, a, ['airCatch'], { noReverse: true, counter: true, noCrit: true })) return false;   // (a punishment for the repeat, not a gamble on top)
+    v.counters++;
+    m.emit('airCatch', { a: v, v: a, p, n: seen.length });
+    return true;
   }
   whipTarget(f, range = B.catchRange) {
     return f.nearestFoe(range, o => o.side === f.side && o.st === 'WHIPPED' && o.whip?.back && o.inv <= 0 && sgn(f.x - o.x) === o.whip.dir);
@@ -17267,6 +17290,7 @@ class MatchScene {
     m.on('deckLand', e => { A.sfx('thud', { p: .9 }); S.shake(.35); fx.dust(e.x, e.y, 1.4); if (isH(e.f) && !this.deckTip) { this.deckTip = 1; hud.toast('아래층 갑판 — 링 양쪽 끝 사다리 앞에서 W: 올라간다 (S: 내려가기 · 위쪽에서 J: 머리 위 상대 다리 치기)', '#c9d4ff'); } });
     m.on('deckClimb', e => { A.sfx('step'); if (!isH(e.f) && !this.haulTip && m.fighters.some(o => isH(o) && o.side === 'in')) { this.haulTip = 1; hud.toast(`상대가 사다리를 오른다 — 사다리 끝에서 ${this.game.input.label('grab')}: 끌어올려 링 위에 메친다 (${this.game.input.label('atk')}: 떨어뜨리기)`, '#c9d4ff'); } });
     m.on('deckHaul', e => fx.word('끌어올리기!', e.x, e.y - 96, '#ffd65a', 2));
+    m.on('airCatch', e => { A.sfx('counter'); S.flash(1, .9, .7, .2); fx.word('낚아챘다!', e.a.x, e.a.y - 110, '#ff8a2b', 2.4); cheer(1.2); if (isH(e.v) && !this.catchTip) { this.catchTip = 1; hud.toast('강한 보스는 점프 공격을 낚아챈다 — 같은 공격을 되풀이할수록 더 자주 잡힌다', '#ff8a2b'); } });
     m.on('moveEnd', e => { if (e.move.id === 'deckHaul' && isH(e.a) && !this.haulDone) { this.haulDone = 1; hud.toast(`링 위로 끌어올렸다! 쓰러진 상대 옆에서 ${this.game.input.label('down')}: 핀폴`, '#ffd65a'); } });   // (when they are down: the tip before it is still up during the throw)
     m.on('deckClimbHit', e => { A.sfx('punch2'); fx.spark(e.x, e.y, 1, '#fff3b0'); fx.word('발목!', e.x, e.y - 20, '#ffd65a', 1.4); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });

@@ -68,6 +68,21 @@ export class GrappleSystem {
     const S = this.catchSynergy(f, run, I), id = S ? SYNERGY[S].b : f.moves.catch || 'backBody';
     return m.wrestle.start(f, run, id, { noReverse: true, whipCatch: true, synergy: S, power: S ? SYNERGY[S].power : 1 });
   }
+  // a boss catches a jumping attack now and then (CombatSystem.resolve): more often the more it has met them lately, and
+  // off a run or the ropes. On its feet, facing it, not busy; never a dive from the corner, a 보조 기술 or the rope dropkick
+  airCatch(a, v, d) {
+    const m = this.m;
+    if (!v.boss || !v.ai || !d.air || d.dive || d.auxGrab || d.overRope || a.st !== 'AIR_ATTACK' || a.link || v.link || m.phase !== 'fight') return false;
+    if (!v.alive || !v.ground || v.side !== a.side || !v.fsm.is('IDLE', 'MOVE', 'GUARD', 'TAUNT') || sgn(a.x - v.x) !== v.face) return false;
+    const seen = (v.airSeen || []).filter(t => m.time - t < B.airCatchMemory); seen.push(m.time); v.airSeen = seen;
+    const run = a.boost > 0 || a.running || Math.abs(a.vx) > B.run * 1.1;
+    const p = Math.min(B.airCatchMax, (B.airCatchBase + B.airCatchPer * (seen.length - 1) + (run ? B.airCatchRun : 0)) * (.6 + .6 * (v.ai.D ? v.ai.D.pick : .7)));
+    if (!m.rng.chance(p) || !this.check(v, a, MOVES.airCatch).ok) return false;
+    if (!m.wrestle.begin(v, a, ['airCatch'], { noReverse: true, counter: true, noCrit: true })) return false;   // (a punishment for the repeat, not a gamble on top)
+    v.counters++;
+    m.emit('airCatch', { a: v, v: a, p, n: seen.length });
+    return true;
+  }
   whipTarget(f, range = B.catchRange) {
     return f.nearestFoe(range, o => o.side === f.side && o.st === 'WHIPPED' && o.whip?.back && o.inv <= 0 && sgn(f.x - o.x) === o.whip.dir);
   }

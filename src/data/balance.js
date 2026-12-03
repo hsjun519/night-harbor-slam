@@ -11,6 +11,11 @@ export const BALANCE = {
   // 로프에 걸기 (I, 2026-12-03): hung 3 s (J mashing takes up to 1 s off), 8 s between hangs, 5 s before the same foe can be
   // hung again; how far in from the rope the hung body stands; 반동 회전 킥: its energy and how long the run may take
   ropeHangTime: 3, ropeHangBrace: .3, ropeHangBraceCd: .7, ropeHangCd: 8, ropeHangImm: 5, ropeHangRange: 66, ropeHangIn: 13, reboundKickCost: 25, reboundKickMax: 6,
+  // 공중 낚아채기 (2026-12-03, second list: 로프 반동 + 점프 + 드롭킥 beat the bosses too easily): a boss (f.boss, the computer)
+  // on its feet and facing a jumping attack (not a dive from the corner) catches it airCatchBase of the time, airCatchPer
+  // more for each one it has met in the last airCatchMemory s, airCatchRun more off a run or the ropes, airCatchMax at most;
+  // times .6 + .6 x its difficulty's pick (expert about 1.18). Then a spinebuster.
+  airCatchBase: .15, airCatchPer: .12, airCatchRun: .08, airCatchMax: .55, airCatchMemory: 25,
   // 반동 작살 (I coming off your own rope rebound) and 역습 커터 (I on somebody running at you; shares the dash move's 6 s)
   ropeSpearCost: 20, cutterCounterCost: 15, cutterCounterRange: 170,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after

@@ -277,5 +277,7 @@ for (const [id, base, o] of [
   ['wavePopMove', 'rollUp', { name: '파도 굴리기', hp: 12, stun: 40, gain: 10, toPin: 1, autoPin: 1.4, desc: '코너 위에서 뛰어내리며 상대를 감아 굴려 그대로 누른다.',
     ax: [[0, -18, 40], [.25, 0, 0, 'in'], [.8, 0, 0]], ev: [[.1, 'grunt'], [.45, 'whoosh'], [.78, 'impact', { p: 1.1, d: 1, word: '철썩!' }]] }],
 ]) MOVES[id] = { ...MOVES[base], ...o, id, pos: 'aux', sig: 0, evo: undefined };
+// a boss's 공중 낚아채기 (GrappleSystem.airCatch): the 스파인버스터 on somebody caught in the middle of a jumping attack
+MOVES.airCatch = { ...MOVES.spinebuster, id: 'airCatch', name: '공중 낚아채기', pos: 'boss', hp: 14, stun: 26, gain: 10, sig: 0, evo: undefined, desc: '날아드는 점프 공격을 허공에서 끌어안아 그대로 매트에 메다꽂는다.' };
 // 붕괴 갑판전's 끌어올리기 (CollapseDeck.haul): the 수플렉스 on somebody at the head of a ladder, over the ropes into the ring
 MOVES.deckHaul = { ...MOVES.suplex, id: 'deckHaul', name: '갑판 끌어올리기', pos: 'deck', hp: 9, stun: 18, gain: 8, sig: 0, evo: undefined, desc: '사다리 끝까지 올라온 상대를 붙잡아 로프 너머 링 위로 넘겨 메친다.' };

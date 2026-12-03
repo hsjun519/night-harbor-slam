@@ -649,5 +649,53 @@ const dropkickIn = (m, h, v, I, each) => {   // h dashes at the hung foe and jum
   check(rDrop >= 1 && rDrop <= nDrop - 2, `and meets the rope dropkick sometimes (${rDrop}/${nDrop})`, rDrop);
 }
 
+
+// ---- 공중 낚아채기 (2026-12-03, second list): a strong boss catches a jumping attack now and then, more often the more it
+// is repeated (로프 반동 + 점프 + 드롭킥 beat 고동 too easily)
+{
+  const { ATTACKS } = await import('../src/data/balance.js');
+  const bossMatch = (seed, boss = true, foe = 'godong') => {
+    const m = new MatchManager({ mode: 'single', arena: 'hall', seed, skipIntro: true, entrants: [{ char: 'haneul', ctrl: 'human' }, { char: foe, ctrl: 'dummy', difficulty: 'expert', boss }] });
+    for (let i = 0; i < 30; i++) m.update(1 / 60);
+    const h = m.fighters[0], v = m.fighters[1]; v.ai.behavior = 'idle';
+    return { m, h, v, I: h.intent };
+  };
+  // one jumping dropkick at the boss (from a run when `fast`): the result is read off the events
+  const jumpKick = (m, h, v, I, fast) => {
+    const ar = m.arena;
+    v.set('IDLE', { force: true }); v.x = ar.mid + 60; v.face = -1; v.vx = 0;
+    h.set('IDLE', { force: true }); h.x = v.x - (fast ? 200 : 92); h.face = 1; h.vx = 0; h.hp = h.maxHp; h.stun = h.maxStun; v.hp = v.maxHp; v.stun = v.maxStun;
+    if (fast) { h.running = true; h.prevMx = 1; h.vx = B.run * h.stats.spd; for (let i = 0; i < 12; i++) { blank(I); I.mx = 1; m.update(1 / 60); } }
+    blank(I); I.mx = 1; I.jump = true; m.update(1 / 60);
+    for (let i = 0; i < 40 && h.st !== 'AIR_ATTACK' && !h.link; i++) { blank(I); I.mx = 1; if (i === 5) I.atk = true; m.update(1 / 60); }
+    for (let i = 0; i < 60 && (h.st === 'AIR_ATTACK' || h.st === 'JUMP' || h.st === 'FALL'); i++) { blank(I); I.mx = 1; m.update(1 / 60); }
+    run(m, 120, () => blank(I));
+  };
+  const tally = (boss, fast) => {
+    let first = 0, within = 0, n = 0, slams = 0, hits = 0;
+    for (let seed = 1; seed <= 16; seed++) {
+      const { m, h, v, I } = bossMatch(seed, boss);
+      let caughtAt = 0, k = 0, hp0 = 0, landed = false;
+      m.on('airCatch', e => { if (e.v === h && !caughtAt) { caughtAt = k; hp0 = h.hp; } });
+      m.on('hit', e => { if (e.a === h && e.v === v) hits++; });
+      m.on('moveEnd', e => { if (e.a === v && e.move.id === 'airCatch') landed = true; });
+      for (k = 1; k <= 5 && !caughtAt; k++) { jumpKick(m, h, v, I, fast); if (caughtAt) break; }
+      n++; if (caughtAt === 1) first++; if (caughtAt) within++; if (caughtAt && landed && h.dmgTaken > 0) slams++;
+    }
+    return { n, first, within, slams, hits };
+  };
+  const B1 = tally(true, false);
+  check(B1.hits >= 10 && B1.first <= 6 && B1.within >= 8 && B1.slams === B1.within, `a boss catches a jumping dropkick now and then, more often when it is repeated: on the first try ${B1.first}/${B1.n}, within five ${B1.within}/${B1.n}, each one slammed`, JSON.stringify(B1));
+  const B2 = tally(true, true);
+  check(B2.within >= B1.within - 2 && B2.within >= 8, `off a run too (within five ${B2.within}/${B2.n}, first try ${B2.first}/${B2.n})`, JSON.stringify(B2));
+  const B3 = tally(false, false);
+  check(B3.within === 0 && B3.hits >= 40, `the same fighter not as a boss never catches it (${B3.hits} kicks landed)`, JSON.stringify(B3));
+  // never a dive from the corner, a 보조 기술 flight or the rope dropkick
+  const { m, h, v } = bossMatch(3);
+  h.set('AIR_ATTACK', { force: true }); h.x = v.x - 40; h.face = 1; v.face = -1; v.set('IDLE', { force: true });
+  let any = false; for (let i = 0; i < 60; i++) for (const id of ['missileDropkick', 'ropeSpear', 'ropeDropkick']) if (m.grapple.airCatch(h, v, ATTACKS[id])) any = true;
+  check(!any, 'never a dive from the corner, a 보조 기술 flight or the rope dropkick');
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');
 process.exit(fails ? 1 : 0);
