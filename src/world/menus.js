@@ -604,7 +604,9 @@ function infoPane(u, x, y, w, h, col) {
   return P;
 }
 export class InfoMenu extends Menu {
-  constructor(W, tab = 1) { super(W); this.tab = tab; this.pick = null; this.closeOnPause = true; this.top = 0; }
+  constructor(W, tab = 1) { super(W); this.tab = tab; this.pick = null; this.closeOnPause = true; this.top = 0; this.news = JSON.parse(JSON.stringify(this.c.d.tabNew || {})); }
+  // new since Tab was last looked at (kept for this visit, so the '새' marks stay while the page is open)
+  isNew(id) { const N = this.news; return !!((N.moves && N.moves.includes(id)) || (N.evo && N.evo.includes(id))); }
   rows() {
     const d = this.c.d;
     if (this.tab === 0) return Object.keys(STAT_GROWTH);
@@ -662,6 +664,7 @@ export class InfoMenu extends Menu {
   }
   draw(u) {
     const T = this.tab, col = INFO_TABS[T][1];
+    this.c.seenTab(T);   // the page is open: what was new on it has been seen
     fade(u, .6);
     panel(u, 12, 10, 616, 340, { accent: col });
     this.drawTabs(u);
@@ -674,7 +677,7 @@ export class InfoMenu extends Menu {
   drawTabs(u) {
     const d = this.c.d, ready = d.synBook ? synRows(d).filter(id => synStatus(d, id) === 'ready').length : 0;
     INFO_TABS.forEach(([name, col], i) => {
-      const x = 20 + i * 120, on = i === this.tab, badge = i === 0 && d.points > 0 ? d.points : i === 4 ? ready : 0;
+      const x = 20 + i * 120, on = i === this.tab, badge = i === 0 && d.points > 0 ? d.points : i === 2 ? this.c.newCount('moves') + this.c.newCount('evo') : i === 4 ? ready + this.c.newCount('syn') : 0;
       rect(u, on ? '#26315f' : '#111735', x, 16, 116, 20);
       if (on) rect(u, col, x, 34, 116, 2);
       const tw = textWidth(name, 14, 1, on), bw = badge ? textWidth(String(badge), 11) + 8 : 0, tx = x + 58 - (tw + (badge ? bw + 4 : 0)) / 2;
@@ -760,6 +763,9 @@ export class InfoMenu extends Menu {
   // ---- 기술: the slots in three groups on the left; the move, its mastery and evolution on the right
   drawMoves(u, col) {
     const c = this.c, d = c.d, R = this.rows(), ys = {};
+    // learned since Tab was last opened (a move not in any slot shows nowhere else on this page)
+    const fresh = [...(this.news.moves || []), ...(this.news.evo || [])].filter(id => MOVES[id]);
+    if (fresh.length) drawText(u, fitText('새로 배움: ' + fresh.map(id => MOVES[id].name).join(' · '), 180), 360, 56, { size: 11, color: '#ff8a2b' });
     let y = 78;
     for (const [name, note, gc, keys] of [['기본 잡기', '정면에서 잡은 뒤 입력', '#ffd65a', ['n', 'f', 'b', 'u', 'd']], ['추가 칸', 'Q·E·R·F + K', '#49d6ff', ['q', 'e', 'r', 'fk']], ['특수', '잡지 않고 거는 기술', '#ff9ad5', ['catch', 'counter']]]) {
       infoHead(u, name, 24, y, gc, note); y += 14;
@@ -773,7 +779,9 @@ export class InfoMenu extends Menu {
       if (sp) drawText(u, r.pos === 'catch' ? '받아치기' : '반격', 28, y0 + 2, { size: 11, color: '#ff9ad5' });
       else keycap(u, SLOT_KEYS[r.s], 27, y0 + 1);
       if (!open) { drawText(u, r.s === 'fk' ? '잠김 · 웨이브 상회에서 산다' : `잠김 · 레벨 ${SLOT_UNLOCK[r.s]}에 열린다`, 82, y0 + 2, { size: 11, color: UI.faint }); return; }
-      drawText(u, fitText(m ? m.name : '비어 있음', 166), 82, y0 + 2, { size: 11, color: on ? '#ffffff' : !m ? UI.faint : m.evo ? '#ffd65a' : '#c9d4ff' });
+      const nw = m && this.isNew(id);
+      if (nw) drawText(u, '새', 82, y0 + 2, { size: 11, color: '#ff8a2b', bold: true });
+      drawText(u, fitText(m ? m.name : '비어 있음', nw ? 150 : 166), nw ? 98 : 82, y0 + 2, { size: 11, color: on ? '#ffffff' : !m ? UI.faint : m.evo ? '#ffd65a' : '#c9d4ff' });
       if (!m) return;
       if (m.pos === 'rear') { rect(u, '#2a3160', 252, y0 + 2, 38, 12); drawText(u, '뒤에서', 271, y0 + 2, { size: 11, align: 'c', color: '#9be3ff' }); }
       const I = masteryInfo(c.masteryOf(id));
@@ -854,7 +862,9 @@ export class InfoMenu extends Menu {
       const S = SYNERGY[L.id], on = L.i === this.sel;
       infoRow(u, 22, y, 370, 16, on, col);
       rect(u, SYN_COL[L.st], 28, y + 5, 6, 6);
-      drawText(u, fitText(S.name, 260, 11, L.st === 'ready'), 40, y + 2, { size: 11, color: on ? '#ffffff' : SYN_COL[L.st], bold: L.st === 'ready' });
+      const nw = this.news.syn && this.news.syn.includes(L.id);
+      if (nw) drawText(u, '새', 40, y + 2, { size: 11, color: '#ff8a2b', bold: true });
+      drawText(u, fitText(S.name, nw ? 244 : 260, 11, L.st === 'ready'), nw ? 56 : 40, y + 2, { size: 11, color: on ? '#ffffff' : SYN_COL[L.st], bold: L.st === 'ready' });
       drawText(u, SYN_KIND[S.kind], 386, y + 2, { size: 11, align: 'r', color: UI.faint });
     });
     if (lines.length > VIS) drawText(u, `${this.sel + 1} / ${R.length}`, 386, 315, { size: 11, align: 'r', color: UI.faint });
@@ -886,7 +896,9 @@ export class InfoMenu extends Menu {
     P.list.slice(top, top + 8).forEach((id, j) => {
       const i = top + j, on = i === P.i, y = 112 + j * 18;
       infoRow(u, 130, y, 200, 16, on, '#ffd65a');
-      drawText(u, fitText(MOVES[id].name, 140), 136, y + 2, { size: 11, color: on ? '#ffffff' : MOVES[id].evo ? '#ffd65a' : '#c9d4ff' });
+      const nw = this.isNew(id);
+      if (nw) drawText(u, '새', 136, y + 2, { size: 11, color: '#ff8a2b', bold: true });
+      drawText(u, fitText(MOVES[id].name, nw ? 124 : 140), nw ? 152 : 136, y + 2, { size: 11, color: on ? '#ffffff' : MOVES[id].evo ? '#ffd65a' : '#c9d4ff' });
       if (id === cur) rect(u, '#6be38a', 286, y + 6, 5, 5);
       drawText(u, lvText(masteryInfo(c.masteryOf(id)).lv), 326, y + 2, { size: 11, align: 'r', color: UI.dim });
     });

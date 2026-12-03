@@ -1280,8 +1280,15 @@ export class WorldScene {
       drawText(u, G.ob.text + where + arrow, 36, ly, { size: 11, color: G.ob.col || '#ffe9a8', outline: '#05060f' });
       ly += 13;
     }
+    // something waiting in Tab (2026-12-03): stat points to spend, a new move, a new 시너지, an evolved move
+    const news = c.tabNews();
+    if (news.length && !busy) {
+      const kl = inp.label('info'), kw = textWidth(kl, 11) + 8, on = Math.floor(t * 2) % 2;
+      rect(u, '#05060f', 5, ly - 2, kw + 2, 15); rect(u, on ? '#6be38a' : '#48b866', 6, ly - 1, kw, 13); drawText(u, kl, 6 + kw / 2, ly, { size: 11, align: 'c', color: '#141a36' });
+      drawText(u, '확인 — ' + news.join(' · '), kw + 11, ly, { size: 11, color: '#6be38a', outline: '#05060f' });
+      ly += 13;
+    }
     if (!busy && d.contract && !(G && G.ob.contract)) { drawText(u, `계약: ${d.contract.oppName} (~${d.contract.day}일)`, 8, ly, { size: 11, color: d.contract.day <= d.day ? '#ffb347' : '#c9d4ff', outline: '#05060f' }); ly += 13; }
-    if (d.points > 0 && !busy) { drawText(u, `능력치 포인트 ${d.points} (${inp.label('info')})`, 8, ly, { size: 11, color: '#6be38a', outline: '#05060f' }); ly += 13; }
     const bf = Object.keys(d.buffs || {}).map(k => BUFF_NAMES[k] || k);
     if (bf.length && !busy) drawText(u, '다음 경기: ' + bf.join(' · '), 8, ly, { size: 11, color: '#ffd65a', outline: '#05060f' });
     drawText(u, `${inp.label('left')}·${inp.label('right')} 두 번: 달리기`, 8, 348, { size: 11, color: this.player.running ? '#ffd65a' : UI.faint, outline: '#05060f' });

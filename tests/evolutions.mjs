@@ -258,3 +258,29 @@ function weaponSlam(id, withTable) {
   assert.equal(saved.d.moves.front.u, 'powerbomb');
   console.log('ok fresh mastery and old saves unlock the moves, with corner powerbomb manually equipped');
 }
+
+{
+  // the town screen points at Tab (2026-12-03): stat points, a new move, a new 시너지, an evolved move; looking clears them
+  const c = Career.create(2, { name: 'Tab news test', style: 'all' });
+  c.d.points = 0; c.d.tabNew = null;
+  assert.deepEqual(c.tabNews(), []);
+  c.d.points = 2;
+  assert.ok(!c.d.known.includes('piledriver'));
+  c.learn('piledriver');
+  const sk = Object.keys(SYNERGY).find(k => !c.d.syn.includes(k));
+  c.learnSynergy(sk);
+  c.d.mastery.powerbomb = MASTERY.levels[MAX_LV] - 1;
+  c.gainMastery({ powerbomb: 1 });
+  assert.deepEqual(c.tabNews(), ['능력치 포인트 2', '새 기술 1', '새 시너지 1', '기술 진화 1']);
+  c.learn('piledriver'); c.learnSynergy(sk);   // the same again counts once
+  assert.equal(c.newCount('moves') + c.newCount('syn'), 2);
+  c.seenTab(1);   // the career page shows none of them
+  assert.equal(c.tabNews().length, 4);
+  c.seenTab(2);   // the 기술 page: the new move and the evolution have been seen
+  assert.deepEqual(c.tabNews(), ['능력치 포인트 2', '새 시너지 1']);
+  c.seenTab(4);
+  assert.deepEqual(c.tabNews(), ['능력치 포인트 2']);   // stat points stay until spent
+  c.d.points = 0;
+  assert.deepEqual(c.tabNews(), []);
+  console.log('ok the town screen points at Tab for stat points, new moves, 시너지 and evolutions until the page is seen');
+}

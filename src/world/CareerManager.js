@@ -770,10 +770,24 @@ export class Career {
     const d = this.d;
     if (d.known.includes(id)) return;
     d.known.push(id);
+    this.markNew('moves', id);
     // a move that completes a 시너지 (both moves now owned): news for the town
     for (const k in SYNERGY) { const S = SYNERGY[k]; if (!(d.syn || []).includes(k) && needMoves(S).includes(id) && synReady(d.known, S) && (S.kind === 'syn' || d.synText)) (d.synNews || (d.synNews = [])).push(k); }
   }
-  learnSynergy(id) { const d = this.d; if (SYNERGY[id] && !d.syn.includes(id)) d.syn.push(id); }
+  learnSynergy(id) { const d = this.d; if (SYNERGY[id] && !d.syn.includes(id)) { d.syn.push(id); this.markNew('syn', id); } }
+  // new in Tab (2026-12-03): moves, 시너지 and evolutions not looked at yet. The town screen points at Tab under the goal
+  // until the 기술 / 시너지 page has been opened; unspent stat points stay on it until they are spent.
+  markNew(kind, id) { const N = this.d.tabNew || (this.d.tabNew = { moves: [], syn: [], evo: [] }); if (!N[kind]) N[kind] = []; if (!N[kind].includes(id)) N[kind].push(id); }
+  newCount(kind) { const N = this.d.tabNew; return N && N[kind] ? N[kind].length : 0; }
+  tabNews() {
+    const d = this.d, out = [];
+    if (d.points > 0) out.push(`능력치 포인트 ${d.points}`);
+    if (this.newCount('moves')) out.push(`새 기술 ${this.newCount('moves')}`);
+    if (this.newCount('syn')) out.push(`새 시너지 ${this.newCount('syn')}`);
+    if (this.newCount('evo')) out.push(`기술 진화 ${this.newCount('evo')}`);
+    return out;
+  }
+  seenTab(tab) { const N = this.d.tabNew; if (!N) return; if (tab === 2) { N.moves = []; N.evo = []; } else if (tab === 4) N.syn = []; }
   synergyState(id) { const d = this.d, S = SYNERGY[id]; return d.syn.includes(id) ? 'learned' : synReady(d.known, S) ? 'ready' : 'missing'; }
   weeklyOffer() {
     const d = this.d, key = 'wf' + d.season + '_' + d.day;
@@ -840,6 +854,7 @@ export class Career {
     const to = EVOLVE[from], known = this.d.known;
     if (!MOVES[to] || known.includes(to)) return null;
     known.push(to);
+    this.markNew('evo', to);
     if (MOVES[to].autoEquip !== false) this.swapMove(from, to);
     return to;
   }
