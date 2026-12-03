@@ -26,7 +26,7 @@ export const BALANCE = {
   // injury taken from a match is multiplied by this (raised 20% on 2026-11-26; treatment got cheaper and stronger)
   injuryRate: 1.2,
   // attack bookkeeping
-  inputBuffer: .16, comboWindow: 1.0, comboStep: .09, comboMin: .5, comboBreak: 10, staleMemory: 6, staleStep: .1, staleMin: .6, counterHit: 1.25, repeatRecover: 1.25,
+  inputBuffer: .16, comboWindow: 1.0, comboStep: .09, comboMin: .5, comboBreak: 10, staleMemory: 6, staleStep: .1, staleMin: .5, moveStaleStep: .12, moveStaleMin: .5, counterHit: 1.25, repeatRecover: 1.25,
   hitstunScale: .94, strikeStun: 1.45,
   // guard, dodge, counter
   guardHp: .18, guardStun: .44, guardPush: .75, perfectGuard: .13, guardBreakStagger: .9, chipMin: 1,

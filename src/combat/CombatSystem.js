@@ -101,6 +101,7 @@ export class CombatSystem {
     // Long strings lose health damage fast but keep most of their stun damage: the stun gauge is the road to a grab.
     const scale = Math.max(B.comboMin, 1 - B.comboStep * (v.combo.n - 1)), stunScale = Math.max(.72, 1 - .035 * (v.combo.n - 1));
     const stale = this.stale(a, d.id);
+    if (stale < 1) m.emit('stale', { f: a, k: stale, id: d.id });
     const down = v.st === 'DOWN' || v.st === 'PINNED';
     const k = stale * (counterHit ? B.counterHit : 1) * (down && !d.dive ? .85 : 1);
     const hpBoost = d.dive ? B.diveHp * Math.min(B.diveHpCap, (a.atk?.outDive ? B.diveOutHp : 1) * (down ? B.diveDownHp : 1) * boost) : boost;

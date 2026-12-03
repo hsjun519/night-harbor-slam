@@ -39,12 +39,14 @@ export class WrestlingMoveSystem {
     if (mv.need === 'rope' || mv.toRope) { const nr = m.arena.nearRope(a.x); a.face = nr.dir; }
     this.faceFor(a, v, mv);
     const stale = this.stale(a, parts[parts.length - 1], o.fin);
+    if (stale < 1) m.emit('stale', { f: a, k: stale, id: parts[parts.length - 1] });   // shown over the head: the same move again is weaker
     const L = {
       kind: 'move', a, v, dV: v.dims, vName: v.name, move: mv, parts: parts.slice(), part: 0, t: 0, evI: 0, committed: !!o.noReverse, noReverse: !!o.noReverse, fin: o.fin || null, counter: !!o.counter,
       power: a.stats.grp * stale * (o.power || 1) * (o.fin ? 1 : Math.pow(B.moveChainScale, v.moveChain || 0)), stunAlive: v.stun > 0, released: false, x0: a.x, shift: 0, rev: { tried: false, done: false }, swept: new Set(), front: false, mirror: o.mirror, follow: !!o.follow,
     };
     L.crit = !o.noCrit && m.combat.rollCrit(a);   // one roll for the whole move
     L.remainingDown = remainingDown;
+    L.stale = stale;
     L.fromStrong = !!v.strongDown;   // picked up out of a strong down (the stun gauge was broken)
     L.started = m.time;
     L.momentum = o.momentum || 1;
@@ -68,7 +70,7 @@ export class WrestlingMoveSystem {
     const n = a.moveStale[id] || 0;
     a.moveStale[id] = n + 1;
     if (!a.movesDone.has(id)) { a.movesDone.add(id); this.m.addHype(5); } else this.m.addHype(Math.max(0, 3 - n));
-    return Math.max(.6, 1 - n * .12);
+    return Math.max(B.moveStaleMin, 1 - n * B.moveStaleStep);
   }
   // Slide the pair so the whole move stays inside the ring.
   planShift(L) {
@@ -292,7 +294,7 @@ export class WrestlingMoveSystem {
       const ring = matImpact && v.side === 'in' && m.arena.hasRing ? B.slamBonus + B.slamBonusStrong * clamp(v.maxHp / Math.max(1, a.maxHp) - .8, 0, 1) : 0;
       if (ring && !L.slamSaid) { L.slamSaid = 1; if (ring >= .2) m.emit('slamBonus', { a, v, k: ring }); }
       if (L.crit && k === 'impact' && !L.critSaid) { L.critSaid = 1; m.emit('crit', { a, v, x: v.x, y: v.y - 40, move }); }
-      const ck = L.crit ? B.critMul : 1, hp = move.hp * L.power * o.d * (1 + (a.mastery && a.mastery[key] || 0)) * (L.chairK || 1) * (1 + ring) * ck, st = move.stun * o.d * (L.chairK ? 1.3 : 1) * (L.crit ? B.critStun : 1) + (L.crit && k === 'impact' ? v.maxStun * B.critStunFlat * o.d : 0);
+      const ck = L.crit ? B.critMul : 1, hp = move.hp * L.power * o.d * (1 + (a.mastery && a.mastery[key] || 0)) * (L.chairK || 1) * (1 + ring) * ck, st = move.stun * o.d * (L.stale || 1) * (L.chairK ? 1.3 : 1) * (L.crit ? B.critStun : 1) + (L.crit && k === 'impact' ? v.maxStun * B.critStunFlat * o.d : 0);
       if (L.usedTag !== tag) { L.usedTag = tag; a.moveUses[key] = (a.moveUses[key] || 0) + 1; }
       const tide = !!(v.char && v.char.ow && B.tideMoves.includes(move.id)), tks = tide ? B.tideMoveStun : 1;   // 역조's moves on 선항 레슬링
       // the weapon war: the body comes down on an unfolded table: this blow, exactly x3 health (the stun as it is), and the table is gone

@@ -75,5 +75,26 @@ const run = (m, n, each) => { for (let i = 0; i < n; i++) { if (each) each(i); m
   check(B.catchRange > 66 && B.catchEarly >= 160, `the catch reaches ${B.catchRange} px and an early press waits from ${B.catchEarly} px`);
 }
 
+// ---- the repeat penalty: 50% at the floor (was 60%), and a grapple's cuts its stun too; shown over the head
+{
+  const { m, h, v } = match();
+  const ar = m.arena, stale = []; m.on('stale', e => stale.push(+e.k.toFixed(2)));
+  const k = [];
+  for (let n = 0; n < 7; n++) k.push(+m.wrestle.stale(h, 'bodySlam').toFixed(2));
+  check(k[0] === 1 && k[6] === B.moveStaleMin && B.moveStaleMin === .5 && B.staleMin === .5, `the same grapple again: ${k.join(' → ')} (floor 50%)`);
+  h.moveStale = {}; h.x = ar.mid - 30; h.face = 1; v.x = h.x + 30; v.face = -1; h.set('IDLE', { force: true }); v.set('IDLE', { force: true });
+  h.moveStale.suplex = 3;
+  m.grapple.beginHold(h, v); run(m, 10);
+  m.wrestle.startFromHold(h.link, 'suplex');
+  const L = h.link;
+  check(L && L.stale < 1 && stale.length === 1, `a stale move is told to the screen (${stale.join()})`);
+}
+// ---- the tutorial teaches the Space moves; the one-time tip
+{
+  const { TUTORIAL } = await import('../src/scenes/Tutorial.js');
+  const i = TUTORIAL.findIndex(s => s.goal === '잡고 Space로 에너지 기술');
+  check(i > 0 && TUTORIAL[i].on.special && /로프 회전 킥/.test(TUTORIAL[i].say) && /어깨 메기/.test(TUTORIAL[i].say), 'the basics have a Space step (로프 회전 킥 near the ropes, 어깨 메기 in the middle)');
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');
 process.exit(fails ? 1 : 0);

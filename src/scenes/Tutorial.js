@@ -34,6 +34,10 @@ export const TUTORIAL = [
   { say: '기술을 맞힌 뒤 연계 게이지가 뜨면 화면 아래 키를 눌러라. 바디 슬램 뒤 {y}점프 + J{/}는 엘보 드롭 {y}시너지{/}, 수플렉스 뒤 {y}K{/}는 한 번 더 거는 {y}연계{/}다. DDT 뒤 {y}S{/}는 핀! 커리어에선 시너지는 내가, 연계는 파식대 학원이 가르쳐 준다. 오늘은 다 열어 뒀으니 하나 이어 봐.', goal: '기술 뒤 연계 1번', need: 1,
     setup: (m, h, v) => { m.practice.stunLock = true; fresh(v); },
     on: { followUp: (e, h) => e.a === h } },
+  { say: '잡은 채 {y}Space{/}는 에너지 기술이다. {y}로프 근처{/}에서는 상대를 로프에 걸쳐 놓고 차는 {y}로프 회전 킥{/}, 링 가운데서는 {y}어깨 메기{/}. 에너지는 오늘만 채워 주마.', goal: '잡고 Space로 에너지 기술', need: 1,
+    setup: (m, h, v) => { m.practice.stunLock = true; fresh(v); h.fin = Math.max(h.fin, 40); },
+    check: (m, h) => { if (h.fin < 30 && !h.link) h.fin = 40; return 0; },
+    on: { special: (e, h) => e.a === h } },
   { say: '쓰러진 상대 옆에서 {y}S{/}를 누르면 {y}핀폴{/}이다. 심판이 바닥을 두 번 칠 때까지 눌러 봐.', goal: '핀폴 카운트 2', need: 1,
     setup: (m, h, v) => { m.practice.stunLock = true; },
     on: { count: (e, h, v, m) => { if (e.pin && e.a === h && e.n >= 2) { m.breakPin('let'); return true; } return false; } } },
@@ -68,7 +72,7 @@ export const TUTORIAL = [
     check: (m, h) => { if (h.fin < B.finMax && !h.finPhase && h.st !== 'FINISHER') h.fin = B.finMax; return 0; },
     on: { finisherStart: (e, h) => e.f === h } },
 ];
-const EVENTS = ['rope', 'jump', 'hit', 'block', 'parry', 'dodge', 'counter', 'grab', 'moveStart', 'count', 'dive', 'dashSig', 'finisherStart', 'followUp', 'subEscape'];
+const EVENTS = ['rope', 'jump', 'hit', 'block', 'parry', 'dodge', 'counter', 'grab', 'moveStart', 'count', 'dive', 'dashSig', 'finisherStart', 'followUp', 'subEscape', 'special'];
 
 export class Tutorial {
   constructor(scene) {
@@ -107,19 +111,24 @@ export class Tutorial {
     if (st.check && this.doneT <= 0) { const r = st.check(this.m, this.h, this.v, this, dt); if (r) this.progress(r === true ? 1 : r); }
     if (this.doneT > 0) { this.doneT -= dt; if (this.doneT <= 0) this.begin(this.i + 1); }
   }
-  draw(u) {
-    const x = 60, y = 62, w = VIEW_W - 120, h = 76, st = this.step;
-    panel(u, x, y, w, h, { accent: '#ff8a2b', bg: '#0e1330', alpha: .94 });
-    rect(u, '#05060f', x + 6, y + 6, 50, 50); rect(u, '#1b2450', x + 7, y + 7, 48, 48);
-    drawPortrait(u, LOOKS.trainer, this.doneT > 0 || this.endT > 0 ? 'happy' : 'neutral', x + 7, y + 7, 48, { px: 2, dy: 6 });
-    drawText(u, '백 관장', x + 64, y + 4, { size: 11, color: '#ff8a2b' });
-    drawText(u, `기초 훈련 ${Math.min(this.i + 1, TUTORIAL.length)}/${TUTORIAL.length}`, x + w - 8, y + 4, { size: 11, align: 'r', color: UI.dim });
-    wrapText(this.text, w - 76, 11).slice(0, 3).forEach((l, k) => drawText(u, l, x + 64, y + 18 + k * 14, { size: 11, color: '#eef2ff' }));
+  // 2026-12-03: a strip at the bottom, above the key prompts (it sat in the middle of the screen and hid the corner,
+  // the jumps and the dives); a body behind it shows through
+  draw(u, cam = 0) {
+    const st = this.step, x = 4, w = VIEW_W - 8, lines = wrapText(this.text, w - 58, 11).slice(0, 3);
+    const h = Math.max(50, 18 + lines.length * 13 + (st && this.doneT <= 0 ? 14 : 2)), y = 318 - h;   // never shorter than the portrait
+    const behind = this.s.m.fighters.some(f => f.alive && !f.hidden && f.x - cam > x - 20 && f.x - cam < x + w + 20 && f.y > y + 6 && f.y - f.h < y + h);
+    u.save(); u.globalAlpha = behind ? .42 : 1;
+    panel(u, x, y, w, h, { accent: '#ff8a2b', bg: '#0e1330', alpha: .9 });
+    rect(u, '#05060f', x + 5, y + 5, 42, 42); rect(u, '#1b2450', x + 6, y + 6, 40, 40);
+    drawPortrait(u, LOOKS.trainer, this.doneT > 0 || this.endT > 0 ? 'happy' : 'neutral', x + 6, y + 6, 40, { px: 2, dy: 4 });
+    drawText(u, '백 관장', x + 54, y + 3, { size: 11, color: '#ff8a2b' });
+    drawText(u, `기초 훈련 ${Math.min(this.i + 1, TUTORIAL.length)}/${TUTORIAL.length} · ${this.s.game.input.label('pause')} 건너뛰기`, x + w - 8, y + 3, { size: 11, align: 'r', color: UI.dim });
+    lines.forEach((l, k) => drawText(u, l, x + 54, y + 16 + k * 13, { size: 11, color: '#eef2ff' }));
     if (st && this.doneT <= 0) {
-      drawText(u, '목표: ' + st.goal, x + 64, y + 61, { size: 11, color: '#ffd65a' });
-      gauge(u, x + w - 128, y + 64, 120, 5, this.n / st.need, 'fin', { col: '#6be38a' });
+      drawText(u, '목표: ' + st.goal, x + 54, y + 17 + lines.length * 13, { size: 11, color: '#ffd65a' });
+      gauge(u, x + w - 128, y + 20 + lines.length * 13, 120, 5, this.n / st.need, 'fin', { col: '#6be38a' });
     }
-    drawText(u, `${this.s.game.input.label('pause')} 건너뛰기`, x + w - 8, y + h + 3, { size: 11, align: 'r', color: UI.faint, outline: '#05060f' });
+    u.restore();
   }
 }
 

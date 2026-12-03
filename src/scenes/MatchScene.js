@@ -1,6 +1,6 @@
 // A match on screen: simulation + camera + effects + sound + HUD + pause + results.
 import { VIEW_W, VIEW_H, clamp, damp, fmtTime, sgn, josa } from '../core/util.js';
-import { SIGNATURES } from '../data/combos.js';
+import { SIGNATURES, SPECIALS } from '../data/combos.js';
 import { MatchManager, MODES } from '../combat/MatchManager.js';
 import { OCEAN_AD, ArenaRenderer } from '../render/ArenaRenderer.js';
 import { FighterRenderer } from '../render/FighterRenderer.js';
@@ -28,9 +28,16 @@ import { BALANCE as B } from '../data/balance.js';
 import { DIFFICULTY } from '../combat/AIController.js';
 import { J, JN, Joints } from '../anim/skeleton.js';
 import { drawPortrait } from '../render/head.js';
+import { Save } from '../core/SaveManager.js';
 
 import { MOVES } from '../data/moves.js';
 import { SYNERGY } from '../data/synergy.js';
+// told once per browser (Save 'tips'); when() runs every frame of a fight
+const tipSeen = (id, set) => { const T = Save.get('tips', {}) || {}; if (set) { T[id] = 1; Save.set('tips', T); } return !!T[id]; };
+export const TIPS = [
+  { id: 'space', when: (m, h) => h.link && h.link.kind === 'hold' && h.link.a === h && h.link.pos === 'front' && h.fin >= SPECIALS[m.combo.holdSpecialId(h)],
+    text: (inp, m, h) => { const id = m.combo.holdSpecialId(h); return `잡은 채 ${inp.label('fin')}: 에너지 기술. 로프 근처면 ${MOVES.ropeKick.name} (에너지 ${SPECIALS.ropeKick}), 링 가운데면 ${MOVES.shoulderLift.name} (에너지 ${SPECIALS.shoulderLift}). 지금은 ${MOVES[id].name}.`; } },
+];
 const MOVES_NAME = id => (MOVES[id] ? MOVES[id].name : id);
 const SYN_A = id => (SYNERGY[id] ? SYNERGY[id].a : null);
 const HOW = { interrupted: '경기 중단', exhibition: '시범 경기', downs: '다운', nocontest: '노 콘테스트 (난입)', ko: 'K.O.', pin: '핀폴', countout: '링아웃 카운트', ringout: '링아웃 탈락', decision: '판정', time: '시간 종료', 'double countout': '양자 링아웃', ladder: '가방 획득', escape: '철창 탈출', iron: '아이언맨 폴 판정', falls: '폴 판정' };
@@ -108,6 +115,7 @@ export class MatchScene {
     m.on('tideBite', e => { fx.word('물결을 거스른다!', e.x, e.y + 36, '#9fd6ff', 1.3); fx.spark(e.x, e.y, 1.3, '#9fd6ff'); A.sfx('counter'); cheer(.6); });   // 역조's moves through 대양의 가호
     m.on('crit', e => { fx.word('크리티컬!', e.x, e.y - 24, '#ffd65a', 2); fx.spark(e.x, e.y, 1.6, '#ffd65a'); S.flash(1, .85, .3, .3); S.shake(.22); A.sfx('counter'); cheer(.7); });
     m.on('slamBonus', e => { fx.word('링 충격!', e.v.x, e.v.y - 60, '#ff9a3a', 1); });
+    m.on('stale', e => { if (e.f.ctrl === 'human') fx.word(`반복 −${Math.round((1 - e.k) * 100)}%`, e.f.x, e.f.y - 104, '#9aa7d8', 1); });   // the same move again lands weaker
     m.on('synergy', e => { const H = this.human, own = H && e.a === H; fx.word(e.kind === 'chain' ? '연계!' : '시너지!', e.v.x, e.v.y - 110, e.kind === 'chain' ? '#49d6ff' : '#ffd65a', 2); if (own && !SIGNATURES.some(g => g.name === e.name)) hud.push(e.name, { col: '#ffd65a', y: 120, life: 1.6, sub: e.kind === 'chain' ? '연계' : e.kind === 'special' ? '특수 시너지' : '시너지' }); if (this.lesson && own && e.id === this.lesson.id && !this.lessonDone) { this.lessonDone = this.m.time; A.sfx('good'); } });
     m.on('moveStart', e => { if (this.lesson && this.lesson.tutor && e.a === this.human && SYN_A(this.lesson.id) === e.mv.id) this.lessonStep = Math.max(this.lessonStep || 0, 2); });
     m.on('moveStart', e => { const L = this.lesson; if (L && L.move && !this.lessonDone && e.a === this.human && (e.mv.id === L.move || (e.L && e.L.parts && e.L.parts.includes(L.move)))) { this.lessonDone = this.m.time; A.sfx('good'); } });
@@ -415,6 +423,7 @@ export class MatchScene {
     if (this.ent) this.entranceFx(dt);
     if (this.online) this.onlineTick(dt); else m.update(dt);
     if (this.tut) this.tut.update(dt);
+    this.tipTick(dt);
     if (this.lessonDone && this.m.time - this.lessonDone > 2.2) { this.lessonDone = -1; this.finish(true); }
     if (this.blackT > 0) this.blackT = Math.max(0, this.blackT - dt);
     for (const s of this.says) s.t += dt; if (this.says.length) this.says = this.says.filter(s => s.t < s.life);
@@ -430,6 +439,20 @@ export class MatchScene {
     // lights out
     if (this.darkUntil && m.time > this.darkUntil) { this.darkGoal = 0; this.darkUntil = 0; }
     this.dark = damp(this.dark, this.darkGoal, 9, dt);
+  }
+  // ---- one-time tips (2026-12-03): the hidden energy moves and the I key, told once the first time they are there to use
+  tipTick(dt) {
+    const m = this.m, h = this.human;
+    if (this.tip) { this.tip.t += dt; if (this.tip.t > this.tip.life) this.tip = null; return; }
+    if (!h || this.tut || this.lesson || this.online || m.phase !== 'fight' || !h.alive) return;
+    for (const T of TIPS) if (!tipSeen(T.id) && T.when(m, h)) { this.tip = { text: T.text(this.game.input, m, h), t: 0, life: 6 }; tipSeen(T.id, true); return; }
+  }
+  drawTip(u) {
+    const T = this.tip, a = Math.min(1, T.t * 5, (T.life - T.t) * 2), lines = wrapText(T.text, 420, 11), w = 448, x = (VIEW_W - w) / 2, h = 10 + lines.length * 13, y = 314 - h;   // at the bottom: the grab menu is up top
+    u.save(); u.globalAlpha = Math.max(0, a);
+    panel(u, x, y, w, h, { accent: '#49d6ff', alpha: .9 });
+    lines.forEach((l, i) => drawText(u, (i ? '' : 'TIP  ') + l, x + 12, y + 5 + i * 13, { size: 11, color: i ? '#eef2ff' : '#9be3ff' }));
+    u.restore();
   }
   // Online: this frame's input goes out for a frame a few ticks ahead; the match steps only when both inputs are in.
   onlineTick(dt) {
@@ -552,7 +575,8 @@ export class MatchScene {
     this.hud.draw(u, m, cam, { hide: m.phase === 'intro' && false });
     if (WV && m.phase === 'fight') drawWaveHud(u, WV, m);
     this.drawBubbles(u, cam);
-    if (this.tut && !this.paused) this.tut.draw(u);
+    if (this.tut && !this.paused) this.tut.draw(u, cam);
+    if (this.tip && !this.paused) this.drawTip(u);
     if (this.lesson && !this.paused) this.drawLesson(u);
     if (this.talk) this.talk.draw(u);
     if (m.phase === 'intro') { drawText(u, `${this.game.input.label('confirm')} 건너뛰기`, 632, 346, { size: 11, align: 'r', color: UI.dim, outline: '#05060f' }); }
