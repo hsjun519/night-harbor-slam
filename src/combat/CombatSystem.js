@@ -3,6 +3,7 @@ import { clamp, sgn } from '../core/util.js';
 import { ATTACKS, BALANCE as B } from '../data/balance.js';
 import { STATES } from './StateMachine.js';
 import { propKind } from './Props.js';
+import { diveHitMul, diveToRopes, diveFloor } from './Dives.js';
 
 export class CombatSystem {
   constructor(match) { this.m = match; }
@@ -22,8 +23,8 @@ export class CombatSystem {
     if (!a) return null;
     const d = a.def, s = f.look.scale || 1, k = f.dims.reach / 35;
     if (d.nohit || a.t < d.startup || a.t > d.startup + d.active) return null;
-    const reach = d.reach * (.4 + .6 * k), front = f.x + f.face * reach, back = f.x - f.face * (d.air ? 12 : 4);
-    return { x0: Math.min(front, back), x1: Math.max(front, back), y0: f.y - d.high * s, y1: f.y - d.low * s };
+    const reach = d.reach * (.4 + .6 * k), front = f.x + f.face * reach, back = f.x - f.face * (d.air ? 12 : 4), wd = d.wide || 0;   // (바디 스플래시: wider)
+    return { x0: Math.min(front, back) - wd, x1: Math.max(front, back) + wd, y0: f.y - d.high * s, y1: f.y - d.low * s };
   }
   update() {
     const m = this.m;
@@ -112,7 +113,8 @@ export class CombatSystem {
     const hpBoost = d.dive ? B.diveHp * Math.min(B.diveHpCap, (a.atk?.outDive ? B.diveOutHp : 1) * (down ? B.diveDownHp : 1) * boost) : boost;
     // A normal dive trades health damage for stun compared with a same-level strike.
     const peer = d.dive && !a.atk?.highDive ? [ATTACKS[a.char.air], ATTACKS[a.char.run]].find(hit => hit?.lv === d.lv) || ATTACKS.dropkick : d;
-    const hp = peer.hp * a.stats.atk * scale * k * hpBoost, st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * boost * (a.stats.brk || 1);
+    const dm = d.dive ? diveHitMul(a, v, d) : null;   // a dive's own trait: the splash by weight, the diving kick on a foe getting up
+    const hp = peer.hp * a.stats.atk * scale * k * hpBoost * (dm ? dm.hp : 1), st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * boost * (a.stats.brk || 1) * (dm ? dm.st : 1);
     a.atk.connected = true; a.atk.hitVictim = v; a.hitsLanded++; v.combo.dmg += hp;
     // super armour
     const armored = v.atk && v.atk.def.armor && v.atk.t < v.atk.def.startup + v.atk.def.active && d.lv <= v.atk.def.armor * 2 && !d.run && !d.air;
@@ -126,6 +128,7 @@ export class CombatSystem {
     m.hitstop(d.stop * (counterHit ? 1.3 : 1));
     m.emit('hit', { a, v, d, x: hx, y: hy, dir, counterHit, hp, combo: v.combo.n, armored: armored || finArmor });
     if (v.st === 'KO') return 'ko';
+    if (d.pinFollow) a.pinFollow = { v, t: 0, bonus: d.pinFollow };   // the crossbody's and the moonsault's pin (Dives.pinFollowTick)
     // break someone else's grapple or pin
     if (v.link && v.link.kind !== 'move') m.grapple.breakLink(v.link, 'hit');
     if (v.link && v.link.kind === 'move' && v.link.a === v && !v.link.committed) m.wrestle.cancel(v.link, 'hit');
@@ -136,6 +139,8 @@ export class CombatSystem {
       v.hitShake = .14; v.flash = .1; if (d.quake || d.dive) { v.vx = 0; } m.anim.kickBody(v, dir); return 'hit';
     }
     if (v.stun <= 0) { m.stun.breakStun(v, a, dir * Math.max(120, d.kb * 1.05) / v.stats.kbr, -Math.max(130, d.up || 0), dir); return 'hit'; }
+    if (d.toRopes && diveToRopes(m, a, v, d, dir)) { v.hitShake = .14; v.flash = .1; return 'hit'; }   // 미사일 드롭킥: into the far ropes and back
+    if (d.floorDown && diveFloor(m, a, v, d, dir)) { v.hitShake = .14; v.flash = .1; return 'hit'; }   // 플라잉 크로스바디: down under it, the pin to follow
     this.react(a, v, d, dir, counterHit);
     return 'hit';
   }

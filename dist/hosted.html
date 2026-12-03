@@ -3189,7 +3189,8 @@ const BALANCE = {
   // finisher
   finMax: 100, finHit: 2.6, finTaken: .34, finCounter: 10, finPerfect: 6, finTaunt: 9, finMissKeep: .45, tauntTime: 1.0, hypeBonus: .28,
   // ring
-  ringOutDamage: 4, countStep: 1.15, countMax: 10, hangTime: 2.2, perchTime: 2.6, wallDamage: 3,
+  ringOutDamage: 4, countStep: 1.15, countMax: 10, outBackMulti: 1,   // outBackMulti: counts a second off the count out back in the ring, where a count out is a fall (else 4)
+  hangTime: 2.2, perchTime: 2.6, wallDamage: 3,
   // pin
   // mashing (combat/Mash.js): J only, each press worth mashHuman for a person (it used to take J K L at once);
   // strength from mashShiftFrom up makes the key jump to K or L every mashShiftSlow..mashShiftFast s; a wrong key costs mashWrong
@@ -3252,16 +3253,17 @@ const ATTACKS = {
   axeKick: { name: '공중 뒤꿈치찍기', startup: .1, active: .4, recover: .28, reach: 40, low: -14, high: 60, hp: 3.6, stun: 20, kb: 90, hs: .5, stop: .09, lv: 3, air: 1, push: 60, ground: 1, wind: 'sp-10 hd-6 a30/60 b60/60 t130/10 u-10/50', hit: 'sp24 hd-6 a-20/50 b20/60 t60/2 u-16/50', sfx: 'kick2' },
   buttDrop: { name: '엉덩이 찍기', startup: .09, active: .6, recover: .5, reach: 30, low: -14, high: 40, hp: 5, stun: 24, kb: 100, up: 40, hs: .6, stop: .12, lv: 4, air: 1, push: 20, ground: 1, quake: 70, wind: 'sp10 hd-6 a60/60 b70/60 t70/60 u66/60', hit: 'sp-6 hd-6 a100/20 b110/20 t96/30 u100/36', sfx: 'belly', fallSit: 1 },
   // from the top turnbuckle
-  diveElbow: { name: '다이빙 엘보', startup: .1, active: 1.2, recover: .5, reach: 34, low: -20, high: 40, hp: 9, stun: 30, kb: 80, up: 70, hs: .7, stop: .13, lv: 4, air: 1, dive: 1, ground: 1, wind: 'sp-14 hd-8 a160/60 b150/40 t30/40 u0/50', hit: 'r70 sp-10 hd0 a96/124 b150/20 t0/20 u-20/30', sfx: 'punch3', fallFront: 1 },
-  diveSplash: { name: '바디 스플래시', startup: .1, active: 1.2, recover: .62, reach: 40, low: -20, high: 36, hp: 10, stun: 32, kb: 60, up: 70, hs: .7, stop: .14, lv: 4, air: 1, dive: 1, ground: 1, wind: 'sp20 hd-10 a60/60 b66/60 t60/90 u50/90', hit: 'r88 sp-10 hd-26 a150/10 b156/10 t-10/14 u0/24', sfx: 'belly', fallFront: 1 },
-  diveMoon: { name: '문설트', startup: .1, active: 1.3, recover: .5, reach: 38, low: -20, high: 40, hp: 11, stun: 32, kb: 60, up: 80, hs: .7, stop: .14, lv: 4, air: 1, dive: 1, ground: 1, flip: -450, wind: 'sp-20 hd-14 a160/20 b160/20 t40/60 u30/60', hit: 'r-90 sp-10 hd-20 a150/20 b150/20 t0/30 u10/30', sfx: 'belly', fallFront: 1 },
-  diveHead: { name: '다이빙 헤드벗', startup: .1, active: 1.2, recover: .7, reach: 34, low: -20, high: 40, hp: 11, stun: 36, kb: 60, up: 50, hs: .7, stop: .15, lv: 4, air: 1, dive: 1, ground: 1, wind: 'sp30 hd-10 a-20/60 b-10/60 t60/90 u50/90', hit: 'r100 sp6 hd10 a-10/20 b-4/20 t0/10 u6/16', sfx: 'punch3', fallFront: 1 },
-  diveQuake: { name: '낙하 방석', startup: .12, active: 1.2, recover: .8, reach: 42, low: -20, high: 40, hp: 13, stun: 40, kb: 100, up: 120, hs: .8, stop: .18, lv: 4, air: 1, dive: 1, ground: 1, quake: 110, wind: 'sp0 hd-10 a150/20 b156/20 t60/90 u50/90', hit: 'sp-6 hd-6 a120/10 b126/10 t96/20 u100/26', sfx: 'belly', fallSit: 1 },
-  diveKick: { name: '다이빙 킥', startup: .1, active: 1.2, recover: .5, reach: 42, low: -14, high: 50, hp: 9, stun: 30, kb: 260, up: 100, hs: .7, stop: .13, lv: 4, air: 1, dive: 1, ground: 1, wind: 'sp30 hd0 a40/60 b50/60 t100/110 u96/110', hit: 'r-50 sp10 hd14 a-20/40 b60/40 t96/2 u30/80', sfx: 'kick2', fallBack: 1 },
+  // the corner dives, each its own (2026-12-03, second list; combat/Dives.js): the flags and the desc for the Tab page
+  diveElbow: { name: '다이빙 엘보', steer: 520, missRec: .8, desc: '날아가는 동안 A/D로 방향을 바꾼다. 빗나가도 빨리 일어난다.', startup: .1, active: 1.2, recover: .5, reach: 34, low: -20, high: 40, hp: 9, stun: 30, kb: 80, up: 70, hs: .7, stop: .13, lv: 4, air: 1, dive: 1, ground: 1, wind: 'sp-14 hd-8 a160/60 b150/40 t30/40 u0/50', hit: 'r70 sp-10 hd0 a96/124 b150/20 t0/20 u-20/30', sfx: 'punch3', fallFront: 1 },
+  diveSplash: { name: '바디 스플래시', wide: 24, weightHp: 1, missRec: 2.4, desc: '넓게 덮쳐 나란히 누운 여럿을 함께 맞힌다. 무거울수록 세다. 빗나가면 오래 쓰러진다.', startup: .1, active: 1.2, recover: .62, reach: 40, low: -20, high: 36, hp: 10, stun: 32, kb: 60, up: 70, hs: .7, stop: .14, lv: 4, air: 1, dive: 1, ground: 1, wind: 'sp20 hd-10 a60/60 b66/60 t60/90 u50/90', hit: 'r88 sp-10 hd-26 a150/10 b156/10 t-10/14 u0/24', sfx: 'belly', fallFront: 1 },
+  diveMoon: { name: '문설트', track: 600, pinFollow: 1.25, desc: '굴러 피하는 상대를 넓게 쫓아간다. 맞히면 그대로 강한 핀(링 안, 핀이 되는 경기).', startup: .1, active: 1.3, recover: .5, reach: 38, low: -20, high: 40, hp: 11, stun: 32, kb: 60, up: 80, hs: .7, stop: .14, lv: 4, air: 1, dive: 1, ground: 1, flip: -450, wind: 'sp-20 hd-14 a160/20 b160/20 t40/60 u30/60', hit: 'r-90 sp-10 hd-20 a150/20 b150/20 t0/30 u10/30', sfx: 'belly', fallFront: 1 },
+  diveHead: { name: '다이빙 헤드벗', selfHp: .05, desc: '기절 수치가 다이브 중 가장 크다. 대신 자신도 체력을 조금 잃는다(빗나가면 더).', startup: .1, active: 1.2, recover: .7, reach: 34, low: -20, high: 40, hp: 11, stun: 46, kb: 60, up: 50, hs: .7, stop: .15, lv: 4, air: 1, dive: 1, ground: 1, wind: 'sp30 hd-10 a-20/60 b-10/60 t60/90 u50/90', hit: 'r100 sp6 hd10 a-10/20 b-4/20 t0/10 u6/16', sfx: 'punch3', fallFront: 1 },
+  diveQuake: { name: '낙하 방석', desc: '떨어지는 충격이 주위로 퍼져, 빗나가도 가까운 상대가 흔들린다.', startup: .12, active: 1.2, recover: .8, reach: 42, low: -20, high: 40, hp: 13, stun: 40, kb: 100, up: 120, hs: .8, stop: .18, lv: 4, air: 1, dive: 1, ground: 1, quake: 110, wind: 'sp0 hd-10 a150/20 b156/20 t60/90 u50/90', hit: 'sp-6 hd-6 a120/10 b126/10 t96/20 u100/26', sfx: 'belly', fallSit: 1 },
+  diveKick: { name: '다이빙 킥', rising: 1.6, desc: '일어나는 상대에게 맞히면 크게 들어간다.', startup: .1, active: 1.2, recover: .5, reach: 42, low: -14, high: 50, hp: 9, stun: 30, kb: 260, up: 100, hs: .7, stop: .13, lv: 4, air: 1, dive: 1, ground: 1, wind: 'sp30 hd0 a40/60 b50/60 t100/110 u96/110', hit: 'r-50 sp10 hd14 a-20/40 b60/40 t96/2 u30/80', sfx: 'kick2', fallBack: 1 },
   // against a downed body
   // from the top of the corner onto a standing foe (topStand); a perfectly timed guard parries them
-  missileDropkick: { name: '미사일 드롭킥', startup: .08, active: 1.1, recover: .5, reach: 40, low: 8, high: 74, hp: 9, stun: 36, kb: 300, up: 120, hs: .6, stop: .14, lv: 4, air: 1, dive: 1, topStand: 1, wind: 'sp-8 hd-6 a110/40 b100/40 t50/30 u40/30', hit: 'r-70 sp-24 hd-10 a150/20 b140/20 t100/4 u96/8', sfx: 'kick2', fallBack: 1 },
-  topCrossbody: { name: '플라잉 크로스바디', startup: .08, active: 1.1, recover: .55, reach: 44, low: 0, high: 72, hp: 10, stun: 40, kb: 210, up: 90, hs: .7, stop: .15, lv: 4, air: 1, dive: 1, topStand: 1, wind: 'sp-10 hd-6 a150/30 b140/30 t40/40 u30/40', hit: 'r-84 sp0 hd-6 a90/20 b100/20 t20/10 u14/10', sfx: 'belly', fallFront: 1 },
+  missileDropkick: { name: '미사일 드롭킥', fast: 1, toRopes: 330, desc: '가장 빠르고 멀리 난다. 맞은 상대는 반대편 로프로 날아갔다 튕겨 돌아온다: 그때 K로 받아친다.', startup: .08, active: 1.1, recover: .5, reach: 40, low: 8, high: 74, hp: 9, stun: 36, kb: 300, up: 120, hs: .6, stop: .14, lv: 4, air: 1, dive: 1, topStand: 1, wind: 'sp-8 hd-6 a110/40 b100/40 t50/30 u40/30', hit: 'r-70 sp-24 hd-10 a150/20 b140/20 t100/4 u96/8', sfx: 'kick2', fallBack: 1 },
+  topCrossbody: { name: '플라잉 크로스바디', floorDown: 1.6, pinFollow: 1, heavyCatch: 1.5, desc: '덮쳐서 둘 다 쓰러지고 곧바로 짧은 핀. 몸무게가 1.5배 넘는 상대는 받아서 메친다.', startup: .08, active: 1.1, recover: .55, reach: 44, low: 0, high: 72, hp: 10, stun: 40, kb: 210, up: 90, hs: .7, stop: .15, lv: 4, air: 1, dive: 1, topStand: 1, wind: 'sp-10 hd-6 a150/30 b140/30 t40/40 u30/40', hit: 'r-84 sp0 hd-6 a90/20 b100/20 t20/10 u14/10', sfx: 'belly', fallFront: 1 },
   stomp: { name: '짓밟기', startup: .24, active: .07, recover: .26, reach: 34, low: -8, high: 30, hp: 1.8, stun: 0, kb: 0, hs: .2, stop: .06, lv: 1, ground: 1, floorOnly: 1, clip: 'stomp', sfx: 'kick1' },
   elbowdrop: { name: '엘보 드롭', startup: .42, active: .08, recover: .42, reach: 38, low: -8, high: 30, hp: 3.6, stun: 0, kb: 0, hs: .25, stop: .09, lv: 2, ground: 1, floorOnly: 1, clip: 'elbowdrop', sfx: 'belly' },
 };
@@ -3475,6 +3477,81 @@ class EntranceDirector {
 const entranceName = f => (CHARACTERS[f.charId] ? CHARACTERS[f.charId].name : f.name);
 
 return { EntranceDirector, entranceName };
+})();
+// ---- combat/Dives.js
+__m["combat/Dives.js"] = (function () {
+// The corner dives, each its own (2026-12-03, second list). The flags live on the ATTACKS entries (data/balance.js):
+//   미사일 드롭킥   fast: the quickest, longest flight; toRopes: a foe on their feet goes back into the far ropes and comes
+//                  back off them (WHIPPED), there to be caught
+//   플라잉 크로스바디 floorDown: a foe on their feet goes down under it, a short down of its own (diveFloor); pinFollow: a
+//                  quick pin follows where pins count; heavyCatch: somebody that much heavier catches it and slams back
+//                  (GrappleSystem.airCatch)
+//   다이빙 엘보     steer: A/D in the air; missRec: up quickly after a miss
+//   바디 스플래시   wide: a wider landing, several at once; weightHp: the heavier, the harder; missRec: long down after a miss
+//   문설트         track: follows a foe rolling away; pinFollow: a strong pin after it
+//   다이빙 킥       rising: a big hit on a foe getting up
+//   다이빙 헤드벗   selfHp: costs the one diving a little health (more on a miss); the most stun of any dive
+//   낙하 방석       its quake, as before
+const { clamp, sgn } = __m["core/util.js"];
+// in the air (CharacterController AIR_ATTACK): the elbow steered, the moonsault after a foe that rolls
+function diveSteer(f, a, I, dt) {
+  const d = a.def;
+  if (d.steer && Math.abs(I.mx) > .3) f.vx = clamp(f.vx + sgn(I.mx) * d.steer * dt, -360, 360);
+  if (d.track) {
+    const t = f.nearestFoe(280, o => o.side === f.side && (o.st === 'DOWN' || o.st === 'GET_UP' || (o.st === 'HITSTUN' && o.hsKind === 'lie')));
+    if (t) { const want = clamp((t.x - f.x) / .3, -360, 360); f.vx += clamp(want - f.vx, -d.track * dt, d.track * dt); }
+  }
+}
+// what the dive's own trait does to the blow (CombatSystem.resolve)
+function diveHitMul(a, v, d) {
+  let hp = 1, st = 1;
+  if (d.weightHp) hp *= clamp(a.stats.weight / 100, .8, 1.4);
+  if (d.rising && v.st === 'GET_UP') { hp *= d.rising; st *= d.rising * .9; }
+  return { hp, st };
+}
+// after it lands: the missile dropkick sends a foe on their feet into the far ropes (true: that is their reaction)
+function diveToRopes(m, a, v, d, dir) {
+  const ar = m.arena;
+  if (!d.toRopes || !ar.hasRing || v.side !== 'in' || a.side !== 'in' || !v.alive || v.link || v.st === 'KO' || v.st === 'DOWN' || v.st === 'PINNED') return false;
+  const rope = dir < 0 ? ar.ropeL : ar.ropeR, sp = d.toRopes;
+  v.dropRag(); v.atk = null; v.face = dir; v.ground = true; v.y = ar.matY;
+  v.whip = { dir, t: 0, speed: sp, back: false, lean: 0, by: a, outMax: Math.max(1.2, Math.abs(rope - v.x) / sp + .3), max: Math.max(.85, Math.abs(rope - a.x) / 262 + .25) };
+  if (!v.set('WHIPPED', { force: true }) || v.st !== 'WHIPPED') { v.whip = null; return false; }
+  v.vx = dir * sp;
+  m.emit('diveToRopes', { a, v });
+  return true;
+}
+// the crossbody on a foe on their feet: down under the one diving, a short down of its own as a chair's (the stun gauge is
+// not what dropped them and the down count stays), there to be pinned (pinFollowTick) or followed up
+function diveFloor(m, a, v, d, dir) {
+  if (!d.floorDown || !v.alive || v.side !== 'in' || a.side !== 'in' || v.link || v.st === 'KO' || v.st === 'DOWN' || v.st === 'PINNED') return false;
+  v.downTime = d.floorDown; v.downClock = 0; v.postMove = false; v.strongDown = false; v.stun = Math.max(v.stun, 1);
+  v.dropRag(); v.atk = null; v.lieClip = 'downSup'; v.set('DOWN', { force: true });
+  if (v.st !== 'DOWN') return false;
+  m.anim.freezeBlend(v, .16);   // flat on their back where they stood: no ragdoll rolling them out from under it
+  v.vx = dir * 40; v.ground = true; v.y = m.arena.ground(v.x, v.y, v.side);
+  v.wallHit = false; v.grabImm = 0; v.combo.n = 0;
+  m.emit('down', { f: v, a, n: v.downs, quiet: true });
+  return true;
+}
+// landing (CharacterController.landAttack): how long down after a miss, and what the headbutt costs
+function diveLand(f, d, ok) {
+  if (d.selfHp && f.alive) f.match.combat.damage(f, Math.min(Math.max(0, f.hp - 1), f.maxHp * d.selfHp * (ok ? 1 : 1.6)), 0, null, { src: 'self' });
+  return ok ? .62 : d.missRec || (d.dive || d.crash ? 1.5 : 1.1);
+}
+// the crossbody's and the moonsault's pin: once the foe lies still, at once (MatchManager.update)
+function pinFollowTick(m, f, dt) {
+  const P = f.pinFollow, v = P.v;
+  P.t += dt;
+  if (P.t > 1.5 || !m.rules.pin || m.pin || m.phase !== 'fight' || !f.alive || !v.alive || f.side !== 'in' || v.side !== 'in' || f.link || v.link || (m.mode === 'tag' && (!v.legal || !f.legal))) { f.pinFollow = null; return; }
+  if (v.st === 'DOWN' && !v.rag && Math.abs(v.x - f.x) < 96 && f.fsm.is('HITSTUN', 'IDLE', 'MOVE', 'GET_UP')) {
+    f.pinFollow = null;
+    m.startPin(f, v, { follow: true, quick: true, bonus: P.bonus });
+    if (m.pin && m.pin.a === f) m.emit('divePin', { a: f, v });
+  }
+}
+
+return { diveSteer, diveHitMul, diveToRopes, diveFloor, diveLand, pinFollowTick };
 })();
 // ---- combat/Mash.js
 __m["combat/Mash.js"] = (function () {
@@ -5166,7 +5243,7 @@ const COUNTERS = {
   stomp: { id: 'calfLock', cost: 46, name: '종아리 꺾기' },
 };
 // Space in a front hold when the finisher gauge is not full: the specials.
-const SPECIALS = { ropeKick: 15, shoulderLift: 10, superGerman: 30 };   // 2026-12-03: 20 -> 15 and 50 -> 30 (the 619 hits harder too)
+const SPECIALS = { ropeKick: 15, shoulderLift: 10, superGerman: 20 };   // 2026-12-03: 20 -> 15 and 50 -> 30 (the 619 hits harder too); the super German 30 -> 20 (later that day)
 // Named chains: the moves in order, ending with the last one.
 const SIGNATURES = [
   { name: '파도 넘기', seq: ['ropeKick', 'springMoon'] },
@@ -5601,6 +5678,7 @@ const { StateMachine, STATES } = __m["combat/StateMachine.js"];
 const { keepsProp, propKind } = __m["combat/Props.js"];
 const { springboard } = __m["combat/ComboSystem.js"];
 const { getUpStun } = __m["combat/StunSystem.js"];
+const { diveSteer, diveLand } = __m["combat/Dives.js"];
 // one hold from the front: K and four directions, plus Q/E/R/F + K. A move list from before keeps its rear moves on
 // Q E R when those are empty (the career fills them itself, as they unlock).
 const EXTRA_SLOTS = ['q', 'e', 'r', 'fk'];
@@ -5876,6 +5954,7 @@ const CONTROL = {
     const a = f.atk;
     if (!a) { f.set('FALL', { force: true }); return; }
     a.t += dt;
+    if (a.def.dive && !f.ground) diveSteer(f, a, I, dt);   // 다이빙 엘보 steered, 문설트 after a foe rolling away
     if (f.ground && a.t > .05) { landAttack(f, a); return; }
   },
   GUARD(f, I, dt) {
@@ -6091,7 +6170,7 @@ function air(f, I, dt) {
 }
 // What a J from the corner would do right now, by the state of the foe in front.
 function topPick(f) {
-  const t = f.nearestFoe(250, o => o.side === f.side && sgn(o.x - f.x) === f.face && Math.abs(o.x - f.x) > 18);
+  const t = f.nearestFoe((ATTACKS[f.char.topStand] || ATTACKS.missileDropkick).fast ? 300 : 250, o => o.side === f.side && sgn(o.x - f.x) === f.face && Math.abs(o.x - f.x) > 18);   // (the missile dropkick reaches further)
   if (!t) return { kind: 'none' };
   if (t.st === 'DOWN' || t.st === 'PINNED' || (t.st === 'HITSTUN' && t.hsKind === 'lie')) return { kind: 'down', t };
   if (t.st === 'GET_UP') return { kind: 'rising', t };
@@ -6099,8 +6178,8 @@ function topPick(f) {
   return { kind: 'none', t };
 }
 function topStand(f, I, t) {
-  const d = ATTACKS[f.char.topStand] || ATTACKS.missileDropkick, dx = Math.max(0, Math.abs(t.x - f.x) - 18), T = .6;
-  f.vy = -230; f.vx = f.face * clamp(dx / T, 70, 320); f.ground = false;
+  const d = ATTACKS[f.char.topStand] || ATTACKS.missileDropkick, dx = Math.max(0, Math.abs(t.x - f.x) - 18), T = d.fast ? .48 : .6;
+  f.vy = d.fast ? -200 : -230; f.vx = f.face * clamp(dx / T, 70, d.fast ? 420 : 320); f.ground = false;
   if (startAttack(f, d)) f.match.emit('dive', { f, stand: true, id: d.id });
 }
 function dive(f, I) {
@@ -6128,7 +6207,7 @@ function landAttack(f, a) {
   f.match.emit('landAttack', { f, def: d, ok, landed: a.hitVictim || null });
   if (d.quake && !ok) { for (const o of f.match.fighters) if (f.isFoe(o) && o.alive && o.ground && Math.abs(o.x - f.x) < d.quake * .5 && STATES[o.st].hit && o.inv <= 0 && !o.link) f.match.combat.stunOnly(o, 8, f); }
   if (!ok && d.auxGrab) f.match.emit('auxMiss', { f, def: d });
-  f.hs = d.recover * (ok ? .62 : d.dive || d.crash ? 1.5 : 1.1);
+  f.hs = d.recover * diveLand(f, d, ok);   // (a dive's own: up quickly after a missed elbow, long after a missed splash; the headbutt's cost)
   const lie = d.fallBack ? 'downSup' : d.fallFront ? 'downProne' : d.fallSit ? 'sit' : null;
   f.vx *= .5;
   if (lie) { f.lieClip = lie; f.hsKind = 'lie'; } else { f.hsKind = 'landlag'; f.hs = Math.min(f.hs, .22); }
@@ -6280,6 +6359,7 @@ const { clamp, sgn } = __m["core/util.js"];
 const { ATTACKS, BALANCE: B } = __m["data/balance.js"];
 const { STATES } = __m["combat/StateMachine.js"];
 const { propKind } = __m["combat/Props.js"];
+const { diveHitMul, diveToRopes, diveFloor } = __m["combat/Dives.js"];
 class CombatSystem {
   constructor(match) { this.m = match; }
   addFin(f, v) { if (!f.alive) return; const before = f.fin; f.fin = clamp(f.fin + v * f.stats.fin * (1 + B.hypeBonus * (this.m.hype / 100)), 0, B.finMax); if (before < B.finMax && f.fin >= B.finMax) this.m.emit('finReady', { f }); }
@@ -6298,8 +6378,8 @@ class CombatSystem {
     if (!a) return null;
     const d = a.def, s = f.look.scale || 1, k = f.dims.reach / 35;
     if (d.nohit || a.t < d.startup || a.t > d.startup + d.active) return null;
-    const reach = d.reach * (.4 + .6 * k), front = f.x + f.face * reach, back = f.x - f.face * (d.air ? 12 : 4);
-    return { x0: Math.min(front, back), x1: Math.max(front, back), y0: f.y - d.high * s, y1: f.y - d.low * s };
+    const reach = d.reach * (.4 + .6 * k), front = f.x + f.face * reach, back = f.x - f.face * (d.air ? 12 : 4), wd = d.wide || 0;   // (바디 스플래시: wider)
+    return { x0: Math.min(front, back) - wd, x1: Math.max(front, back) + wd, y0: f.y - d.high * s, y1: f.y - d.low * s };
   }
   update() {
     const m = this.m;
@@ -6388,7 +6468,8 @@ class CombatSystem {
     const hpBoost = d.dive ? B.diveHp * Math.min(B.diveHpCap, (a.atk?.outDive ? B.diveOutHp : 1) * (down ? B.diveDownHp : 1) * boost) : boost;
     // A normal dive trades health damage for stun compared with a same-level strike.
     const peer = d.dive && !a.atk?.highDive ? [ATTACKS[a.char.air], ATTACKS[a.char.run]].find(hit => hit?.lv === d.lv) || ATTACKS.dropkick : d;
-    const hp = peer.hp * a.stats.atk * scale * k * hpBoost, st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * boost * (a.stats.brk || 1);
+    const dm = d.dive ? diveHitMul(a, v, d) : null;   // a dive's own trait: the splash by weight, the diving kick on a foe getting up
+    const hp = peer.hp * a.stats.atk * scale * k * hpBoost * (dm ? dm.hp : 1), st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * boost * (a.stats.brk || 1) * (dm ? dm.st : 1);
     a.atk.connected = true; a.atk.hitVictim = v; a.hitsLanded++; v.combo.dmg += hp;
     // super armour
     const armored = v.atk && v.atk.def.armor && v.atk.t < v.atk.def.startup + v.atk.def.active && d.lv <= v.atk.def.armor * 2 && !d.run && !d.air;
@@ -6402,6 +6483,7 @@ class CombatSystem {
     m.hitstop(d.stop * (counterHit ? 1.3 : 1));
     m.emit('hit', { a, v, d, x: hx, y: hy, dir, counterHit, hp, combo: v.combo.n, armored: armored || finArmor });
     if (v.st === 'KO') return 'ko';
+    if (d.pinFollow) a.pinFollow = { v, t: 0, bonus: d.pinFollow };   // the crossbody's and the moonsault's pin (Dives.pinFollowTick)
     // break someone else's grapple or pin
     if (v.link && v.link.kind !== 'move') m.grapple.breakLink(v.link, 'hit');
     if (v.link && v.link.kind === 'move' && v.link.a === v && !v.link.committed) m.wrestle.cancel(v.link, 'hit');
@@ -6412,6 +6494,8 @@ class CombatSystem {
       v.hitShake = .14; v.flash = .1; if (d.quake || d.dive) { v.vx = 0; } m.anim.kickBody(v, dir); return 'hit';
     }
     if (v.stun <= 0) { m.stun.breakStun(v, a, dir * Math.max(120, d.kb * 1.05) / v.stats.kbr, -Math.max(130, d.up || 0), dir); return 'hit'; }
+    if (d.toRopes && diveToRopes(m, a, v, d, dir)) { v.hitShake = .14; v.flash = .1; return 'hit'; }   // 미사일 드롭킥: into the far ropes and back
+    if (d.floorDown && diveFloor(m, a, v, d, dir)) { v.hitShake = .14; v.flash = .1; return 'hit'; }   // 플라잉 크로스바디: down under it, the pin to follow
     this.react(a, v, d, dir, counterHit);
     return 'hit';
   }
@@ -6614,17 +6698,23 @@ class GrappleSystem {
   }
   // a boss catches a jumping attack now and then (CombatSystem.resolve): more often the more it has met them lately, and
   // off a run or the ropes. On its feet, facing it, not busy; never a dive from the corner, a 보조 기술 or the rope dropkick
+  // Also anybody heavyCatch times heavier than the one flying at them catches a 플라잉 크로스바디 from the corner, every time.
   airCatch(a, v, d) {
-    const m = this.m;
-    if (!v.boss || !v.ai || !d.air || d.dive || d.auxGrab || d.overRope || a.st !== 'AIR_ATTACK' || a.link || v.link || m.phase !== 'fight') return false;
+    const m = this.m, heavy = !!d.heavyCatch && v.stats.weight >= a.stats.weight * d.heavyCatch;
+    if (!(v.boss && v.ai) && !heavy) return false;
+    if (!d.air || (d.dive && !heavy) || d.auxGrab || d.overRope || a.st !== 'AIR_ATTACK' || a.link || v.link || m.phase !== 'fight') return false;
     if (!v.alive || !v.ground || v.side !== a.side || !v.fsm.is('IDLE', 'MOVE', 'GUARD', 'TAUNT') || sgn(a.x - v.x) !== v.face) return false;
-    const seen = (v.airSeen || []).filter(t => m.time - t < B.airCatchMemory); seen.push(m.time); v.airSeen = seen;
-    const run = a.boost > 0 || a.running || Math.abs(a.vx) > B.run * 1.1;
-    const p = Math.min(B.airCatchMax, (B.airCatchBase + B.airCatchPer * (seen.length - 1) + (run ? B.airCatchRun : 0)) * (.6 + .6 * (v.ai.D ? v.ai.D.pick : .7)));
-    if (!m.rng.chance(p) || !this.check(v, a, MOVES.airCatch).ok) return false;
+    let p = 1, seen = [];
+    if (!heavy) {
+      seen = (v.airSeen || []).filter(t => m.time - t < B.airCatchMemory); seen.push(m.time); v.airSeen = seen;
+      const run = a.boost > 0 || a.running || Math.abs(a.vx) > B.run * 1.1;
+      p = Math.min(B.airCatchMax, (B.airCatchBase + B.airCatchPer * (seen.length - 1) + (run ? B.airCatchRun : 0)) * (.6 + .6 * (v.ai && v.ai.D ? v.ai.D.pick : .7)));
+      if (!m.rng.chance(p)) return false;
+    }
+    if (!this.check(v, a, MOVES.airCatch).ok) return false;
     if (!m.wrestle.begin(v, a, ['airCatch'], { noReverse: true, counter: true, noCrit: true })) return false;   // (a punishment for the repeat, not a gamble on top)
     v.counters++;
-    m.emit('airCatch', { a: v, v: a, p, n: seen.length });
+    m.emit('airCatch', { a: v, v: a, p, n: seen.length, heavy });
     return true;
   }
   whipTarget(f, range = B.catchRange) {
@@ -8040,7 +8130,7 @@ class AIController {
     // no count out (the ladder, the cell): still come back in when the fight, the ladder or the case is in the ring
     if (f.side === 'out' && ar.hasRing && m.rules.ringOut === 'none' && !t.entering && (t.side === 'in' || tUp || (m.special && m.special.ladder))) add('return', tUp ? 16 : bothOut ? .4 : 7, null);
     // the foe went out of the ring: go after them (not where leaving the ring eliminates you)
-    if (ar.hasRing && f.side === 'in' && t.side === 'out' && m.rules.ringOut !== 'elim' && m.rules.leave !== false && !t.entering && t.st !== 'ENTER_RING' && !(m.special && m.special.deck)) add('chaseOut', 5, t);   // (the deck: pins count up top only; CollapseDeck.aiChoose)
+    if (ar.hasRing && f.side === 'in' && t.side === 'out' && m.rules.ringOut !== 'elim' && m.rules.leave !== false && !t.entering && t.st !== 'ENTER_RING' && !(m.special && m.special.deck)) add(m.special && m.special.multi && m.rules.ringOut === 'count' ? 'ropeWait' : 'chaseOut', 5, t);   // (falls, the iron man: their count out is a fall for the one inside)   // (the deck: pins count up top only; CollapseDeck.aiChoose)
     if (m.rules.ringOut === 'elim' && ar.hasRing && f.side === 'in') for (const o of m.fighters) {
       if (!f.isFoe(o) || o.eliminated || (o.st !== 'HANG' && o.st !== 'APRON')) continue;
       add('knockOff', 14 - Math.abs(o.x - f.x) * .012, o);
@@ -8090,7 +8180,7 @@ class AIController {
     const temp = 1 + D.err * 3;
     const pickd = this.rng.weighted(opts, o => Math.pow(o.w, 1 / temp));
     if (!this.goal || this.goal.name !== pickd.name || this.goal.data !== pickd.data) { this.goal = { name: pickd.name, data: pickd.data, t: 0 }; this.goalT = 0; }
-    this.note = { pressure: '압박', approach: '접근', retreat: '후퇴', grab: '잡기', stomp: '짓밟기', pin: '핀폴', climb: '코너 다이브', taunt: '도발', finisher: '피니셔', jumpAttack: '공중 공격', ropeRun: '로프 반동', shove: '가드 깨기', return: '링 복귀', tagOut: '교대', save: '핀 끊기', idle: '대기', chaseOut: '링 밖 추격', seated: '코너 공격', climbLadder: '사다리 오르기', setLadder: '사다리 펼치기', chaseClimb: '쫓아 오르기', pullClimber: '끌어내리기', foldLadder: '사다리 접기', hitHanger: '매달린 상대 치기', cageEscape: '철창 탈출', knockOff: '매달린 상대 떨어뜨리기', dashSig: '돌진 기술', chair: '의자 줍기', steal: '의자 뺏기', chairSwing: '체어샷' }[this.goal.name] || this.goal.name;
+    this.note = { pressure: '압박', approach: '접근', retreat: '후퇴', grab: '잡기', stomp: '짓밟기', pin: '핀폴', climb: '코너 다이브', taunt: '도발', finisher: '피니셔', jumpAttack: '공중 공격', ropeRun: '로프 반동', shove: '가드 깨기', return: '링 복귀', tagOut: '교대', save: '핀 끊기', idle: '대기', chaseOut: '링 밖 추격', ropeWait: '로프 앞 대기', seated: '코너 공격', climbLadder: '사다리 오르기', setLadder: '사다리 펼치기', chaseClimb: '쫓아 오르기', pullClimber: '끌어내리기', foldLadder: '사다리 접기', hitHanger: '매달린 상대 치기', cageEscape: '철창 탈출', knockOff: '매달린 상대 떨어뜨리기', dashSig: '돌진 기술', chair: '의자 줍기', steal: '의자 뺏기', chairSwing: '체어샷' }[this.goal.name] || this.goal.name;
   }
   pickTarget() {
     const f = this.f, m = f.match;
@@ -8299,6 +8389,14 @@ class AIController {
         if (Math.abs(f.x - rx) > 12) this.move(rx, 8, Math.abs(f.x - rx) > 140);
         else { f.intent.down = true; f.intent.mx = left ? -1 : 1; }   // S toward the ropes: step through them
         if (g.t > 5) this.planT = 0;
+        break;
+      }
+      case 'ropeWait': {   // the count is theirs to beat: at the ropes on their side, facing out, a blow as they come back through
+        if (f.side !== 'in' || (t.side === 'in' && t.st !== 'ENTER_RING')) { this.planT = 0; break; }
+        const left = t.x < ar.mid, rx = left ? ar.ropeL + 44 : ar.ropeR - 44;
+        if (Math.abs(f.x - rx) > 10) this.move(rx, 8, Math.abs(f.x - rx) > 140);
+        else { f.face = left ? -1 : 1; if (this.wait <= 0 && (t.st === 'ENTER_RING' || t.side === 'in') && Math.abs(t.x - f.x) < 64 && f.fsm.is('IDLE', 'MOVE')) { this.tap('atk'); this.wait = .3; } }
+        if (g.t > 6) this.planT = 0;
         break;
       }
       case 'chairSwing': {
@@ -9900,6 +9998,7 @@ class SpecialRules {
   // ---- falls: the match manager asks before it ends the match
   onEnd(r) {
     const m = this.m;
+    if (this.multi && !r.final && r.draw && r.how === 'double countout') { this.nextFall({ loser: null }); m.emit('doubleOut', {}); return true; }   // nobody's fall: both back in the middle
     if (!this.multi || r.final || !r.winner || r.draw) return false;
     if (!['ko', 'pin', 'countout', 'ringout', 'escape'].includes(r.how)) return false;
     const t = r.winner.team;
@@ -10484,6 +10583,7 @@ return { MatchEvents };
 __m["combat/MatchManager.js"] = (function () {
 // One match: owns the fighters and systems, runs the rules of each mode, the referee and the win conditions.
 const { EntranceDirector } = __m["combat/Entrance.js"];
+const { pinFollowTick } = __m["combat/Dives.js"];
 const { mash, holdStrength, holdGrip, aiMashK, pressK } = __m["combat/Mash.js"];
 const { Emitter, RNG, clamp, sgn } = __m["core/util.js"];
 const { BALANCE: B } = __m["data/balance.js"];
@@ -10672,6 +10772,7 @@ class MatchManager extends Emitter {
     this.events.update(dt);
     this.special.update(dt);
     this.combat.update();
+    for (const f of this.fighters) if (f.pinFollow) pinFollowTick(this, f, dt);   // the crossbody's and the moonsault's pin
     this.stun.update(dt);
     if (this.cashInWarmup) this.tickCashInWarmup(dt);
     if (this.cfg.cashIn && (this.cashInPending || this.cfg.cashIn.guaranteed && this.clock >= CASH_IN_FALLBACK)) {
@@ -10888,7 +10989,7 @@ class MatchManager extends Emitter {
           if (Math.floor(f.outCount) !== Math.floor(f.outCount - dt / B.countStep)) this.emit('count', { n: Math.floor(f.outCount), out: true, f });
           if (f.outCount >= B.countMax) this.countOut(f);
         }
-      } else if (f.side === 'in') { f.outCount = Math.max(0, f.outCount - dt * 4); f.wasIn = true; }
+      } else if (f.side === 'in') { f.outCount = Math.max(0, f.outCount - dt * (this.special && this.special.multi ? B.outBackMulti : 4)); f.wasIn = true; }   // (falls, the iron man: slowly, B.outBackMulti)
       // a ragdoll flying over the ropes may grab the top rope
       if (f.ropeChance > 0) { f.ropeChance -= dt; if (f.rag && f.has('dodge') && f.hp > 0) { f.ropeChance = 0; this.toHang(f); } else if (f.rag && f.hangRoll) { f.ropeChance = 0; this.toHang(f); } }
     }
@@ -13961,6 +14062,7 @@ class HUD {
     if (f.st === 'STAGGER') return ['비틀', '#ffd65a'];
     if (f.st === 'GRABBED') return ['잡힘', '#ff8fc4'];
     if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount > .5) return ['링 밖 ' + Math.floor(f.outCount), '#ff8a2b'];
+    if (f.side === 'in' && m.rules.ringOut === 'count' && f.outCount >= 1 && m.special && m.special.multi) return ['장외 카운트 ' + Math.floor(f.outCount), '#ffb347'];   // (falls, the iron man: it goes down slowly)
     if (f.st === 'TAGWAIT') return ['대기', UI.dim];
     return null;
   }
@@ -15983,7 +16085,7 @@ const SHIP_MATCH = {
   heugik: { floor: 6, opp: 'heugik', title: '최강 갑판장 흑익 — 3판 2선승', mode: 'single', falls: 2, reward: 220000, fame: 18, lv: ['expert', 'expert'], watcher: 'mask', rule: '먼저 두 번 이기는 쪽이 승리 (KO·핀폴)' },
   baegan: { floor: 7, opp: 'baegan', title: '제1항해사 백안', reward: 300000, fame: 25, lv: ['expert', 'expert'], watcher: 'mask', steps: [
     { special: 'ladder', prize: 'key', title: '백안 1경기 — 래더 매치', rule: '사다리를 펼쳐 올라 케이지 열쇠를 먼저 떼어 내면 승리' },
-    { mode: 'pin', falls: 2, rules: { ko: false, pin: true, ringOut: 'none' }, title: '백안 2경기 — 2핀폴 매치', rule: '먼저 두 번 핀폴을 따내면 승리 (KO 없음 · 링 밖 카운트 없음)' },   // 2026-11-30: two pins (was two downs)
+    { mode: 'pin', falls: 2, rules: { ko: false, pin: true, ringOut: 'count' }, title: '백안 2경기 — 2핀폴 매치', rule: '먼저 두 번 폴을 따내면 승리 (KO 없음 · 링 밖 10카운트는 상대에게 1점)' },   // 2026-11-30: two pins (was two downs)
   ] },
   mukhae: { floor: 8, opp: 'mukhae', title: '제2항해사 묵해 — 심해 극장', mode: 'single', rules: { ringOut: 'none' }, reward: 260000, fame: 20, lv: ['expert', 'expert'], aiBoost: .1, blackout: 1, rule: 'KO 승리 · 링 밖 카운트 없음 · 극장의 불이 꺼질 때가 있다' },
   simyeonEx: { floor: 8, opp: 'simyeon', title: '부선장 심연 — 시범 경기', mode: 'single', rules: { ringOut: 'none' }, exhibition: { stopAt: .58, max: 95 }, reward: 0, fame: 0, lv: ['expert', 'expert'], rule: '짧은 시범 경기 · 결과는 기록에 남지 않는다' },
@@ -15991,7 +16093,7 @@ const SHIP_MATCH = {
     { special: 'cage', title: '심연 1경기 — 철창 매치', rule: '내려온 철창 안 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
     { mode: 'pin', special: 'deck', arena: 'deck9', rules: { ko: false, pin: true, ringOut: 'none' }, title: '심연 2경기 — 붕괴 갑판전', rule: '링 가운데 판은 강한 메치기 두 번에 무너진다 (금이 간 판에 한 번 더) · 떨어지면 아래층 갑판, 링 양쪽 끝 사다리로 돌아온다 · 링 안 3카운트 핀폴만 승리' },   // 2026-11-30: the collapsing deck (was a plain 1-on-1)
   ] },
-  godong: { floor: 10, opp: 'godong', title: '선장 고동 — 5분 아이언맨 매치', mode: 'single', iron: 300, rules: { ko: false, ringOut: 'none' }, reward: 1000000, fame: 60, lv: ['expert', 'expert'], rule: '정확히 5분 · 핀폴 1번에 1점 · 많이 딴 쪽이 승리 · 동점이면 다음 핀폴이 결승' },
+  godong: { floor: 10, opp: 'godong', title: '선장 고동 — 5분 아이언맨 매치', mode: 'single', iron: 300, rules: { ko: false, ringOut: 'count' }, reward: 1000000, fame: 60, lv: ['expert', 'expert'], rule: '정확히 5분 · 핀폴 1번에 1점 · 링 밖 10카운트도 상대에게 1점 · 많이 딴 쪽이 승리 · 동점이면 다음 폴이 결승' },   // 2026-12-03: a count out (was none: one fall, then out of the ring to the bell)
 };
 // what a step of a two-match challenge plays: the match's own fields with the step's on top
 function matchStep(key, step = 0) { const M = SHIP_MATCH[key]; if (!M) return null; const S = M.steps ? M.steps[clamp(step, 0, M.steps.length - 1)] : {}; return Object.assign({}, M, S, { steps: M.steps || null, step, key }); }
@@ -17224,6 +17326,8 @@ class MatchScene {
     const SP = m.special;
     m.on('fall', e => { { const h = this.human, sc = e.score || {}; if (h && e.winner && e.winner.team === h.team) this.talkOn('firstScore'); for (const L of this.cfg.talk || []) if (L.on === 'trail' && !this.talkDone['trail' + L.text]) { const f = m.fighters.find(o => o.charId === L.who); if (f && (sc[f.team] || 0) < Math.max(0, ...m.fighters.filter(o => o.team !== f.team).map(o => sc[o.team] || 0))) { this.talkDone['trail' + L.text] = 1; this.sayLine(L.who, L.text, 3); } } } A.sfx('bell3'); const sc = e.score, t0 = sc[0] || 0, t1 = sc[1] || 0; hud.push(`${e.name} 폴: ${e.winner.name}`, { col: '#ffd65a', scale: 2, y: 96, life: 2.2, sub: `${t0} : ${t1}` }); cheer(1.2); this.ar.setScreen(`${t0} : ${t1}`, `${e.name} 폴`, '#ffd65a', true); });
     m.on('fallReset', () => { S.flash(0, 0, 0, .5); });
+    m.on('doubleOut', () => { A.sfx('bell3'); hud.push('양쪽 모두 장외 10카운트', { col: '#ffb347', scale: 2, y: 96, life: 2.2, sub: '점수 없이 링 가운데서 다시' }); });
+    m.on('count', e => { if (e.out && isH(e.f) && e.n === 3 && m.special && m.special.multi && m.rules.ringOut === 'count' && !this.outTip) { this.outTip = 1; hud.toast('링 밖 10카운트면 상대가 1점을 딴다 — 링 안으로! (카운트는 링 안에서 천천히 줄어든다)', '#ff8a2b'); } });
     m.on('suddenDeath', () => { A.sfx('bell3'); hud.push('서든 데스!', { col: '#ff5b5b', scale: 3, y: 100, life: 1.8, sub: '다음 폴을 따는 쪽이 이긴다' }); this.ar.setScreen('서든 데스', '', '#ff5b5b', true); });
     m.on('bossRise', e => { A.sfx('charge'); S.flash(.6, .75, 1, .2); hud.push(`${e.f.name} — 파도가 거세진다!`, { col: '#49d6ff', sub: `${e.n}분 경과 · 체력 회복 · 공격력 상승`, y: 100, life: 1.8, scale: 2 }); cheer(.8); });   // the iron man's boss, once a minute
     m.on('bossPhase', e => { A.sfx('charge'); S.flash(1, .3, .3, .25); S.shake(.5); const nm = e.names && e.names[e.phase - 1]; hud.push(`${e.f.name} ${e.phase}페이즈!`, { col: '#ff5b5b', scale: 2, y: 96, life: 1.8, sub: nm || (e.phase >= 3 ? '마지막 힘을 끌어낸다' : '더 강해졌다') }); fx.ring(e.f.x, e.f.y - 40, 90, '#ff5b5b', .6); this.ar.setScreen(`${e.phase} PHASE`, e.f.name, '#ff5b5b', true); cheer(1.2); });
@@ -17284,7 +17388,9 @@ class MatchScene {
     m.on('deckLand', e => { A.sfx('thud', { p: .9 }); S.shake(.35); fx.dust(e.x, e.y, 1.4); if (isH(e.f) && !this.deckTip) { this.deckTip = 1; hud.toast('아래층 갑판 — 링 양쪽 끝 사다리 앞에서 W: 올라간다 (S: 내려가기 · 위쪽에서 J: 머리 위 상대 다리 치기)', '#c9d4ff'); } });
     m.on('deckClimb', e => { A.sfx('step'); if (!isH(e.f) && !this.haulTip && m.fighters.some(o => isH(o) && o.side === 'in')) { this.haulTip = 1; hud.toast(`상대가 사다리를 오른다 — 사다리 끝에서 ${this.game.input.label('grab')}: 끌어올려 링 위에 메친다 (${this.game.input.label('atk')}: 떨어뜨리기)`, '#c9d4ff'); } });
     m.on('deckHaul', e => fx.word('끌어올리기!', e.x, e.y - 96, '#ffd65a', 2));
-    m.on('airCatch', e => { A.sfx('counter'); S.flash(1, .9, .7, .2); fx.word('낚아챘다!', e.a.x, e.a.y - 110, '#ff8a2b', 2.4); cheer(1.2); if (isH(e.v) && !this.catchTip) { this.catchTip = 1; hud.toast('강한 보스는 점프 공격을 낚아챈다 — 같은 공격을 되풀이할수록 더 자주 잡힌다', '#ff8a2b'); } });
+    m.on('airCatch', e => { A.sfx('counter'); S.flash(1, .9, .7, .2); fx.word('낚아챘다!', e.a.x, e.a.y - 110, '#ff8a2b', 2.4); cheer(1.2); if (isH(e.v) && e.heavy && !this.heavyTip) { this.heavyTip = 1; hud.toast('몸무게가 1.5배 넘는 상대는 크로스바디를 받아서 메친다', '#ff8a2b'); } else if (isH(e.v) && !e.heavy && !this.catchTip) { this.catchTip = 1; hud.toast('강한 보스는 점프 공격을 낚아챈다 — 같은 공격을 되풀이할수록 더 자주 잡힌다', '#ff8a2b'); } });
+    m.on('diveToRopes', e => fx.word('로프까지!', e.v.x - e.a.face * 40, e.v.y - 150, '#9fd6ff', 1.8));   // (above the blow's own word)
+    m.on('divePin', e => fx.word('그대로 핀!', e.a.x, e.a.y - 90, '#ffd65a', 2));
     m.on('moveEnd', e => { if (e.move.id === 'deckHaul' && isH(e.a) && !this.haulDone) { this.haulDone = 1; hud.toast(`링 위로 끌어올렸다! 쓰러진 상대 옆에서 ${this.game.input.label('down')}: 핀폴`, '#ffd65a'); } });   // (when they are down: the tip before it is still up during the throw)
     m.on('deckClimbHit', e => { A.sfx('punch2'); fx.spark(e.x, e.y, 1, '#fff3b0'); fx.word('발목!', e.x, e.y - 20, '#ffd65a', 1.4); });
     m.on('cellHit', e => { A.sfx('clang'); S.shake(.4); fx.spark(e.f.x, e.f.y - 50, 1.4, '#ff8a8a'); fx.word('철창에 쾅!', e.f.x, e.f.y - 80, '#ffffff', 2); });
@@ -18964,7 +19070,13 @@ return { cabinCine, pastCine, finalWaveCine, simyeonLeaves, simyeonDownCine, god
 // ---- world/casino.js
 __m["world/casino.js"] = (function () {
 // 갑판 오락실's two tables: a slot machine (three reels of sea creatures, stopped one by one with J) and high-low (a card,
-// higher or lower, the payout set by the odds, cash out whenever). Both take a stake and lose a little on average.const { fmtMoney, clamp, RNG } = __m["core/util.js"];const { drawText } = __m["render/pixelfont.js"];const { rect, ellipse, poly } = __m["render/painter.js"];const { panel, fade, prompt } = __m["render/ui.js"];const { drawEmblem } = __m["render/shipArt.js"];const { UI } = __m["render/palette.js"];
+// higher or lower, the payout set by the odds, cash out whenever). Both take a stake and lose a little on average.
+const { fmtMoney, clamp, RNG } = __m["core/util.js"];
+const { drawText } = __m["render/pixelfont.js"];
+const { rect, ellipse, poly } = __m["render/painter.js"];
+const { panel, fade, prompt } = __m["render/ui.js"];
+const { drawEmblem } = __m["render/shipArt.js"];
+const { UI } = __m["render/palette.js"];
 const BETS = [1000, 5000, 20000];
 // the reel strip: rarer creatures pay more (three of a kind ×pay, any two ×PAIR)
 const SYMBOLS = [

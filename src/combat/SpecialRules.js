@@ -88,6 +88,7 @@ export class SpecialRules {
   // ---- falls: the match manager asks before it ends the match
   onEnd(r) {
     const m = this.m;
+    if (this.multi && !r.final && r.draw && r.how === 'double countout') { this.nextFall({ loser: null }); m.emit('doubleOut', {}); return true; }   // nobody's fall: both back in the middle
     if (!this.multi || r.final || !r.winner || r.draw) return false;
     if (!['ko', 'pin', 'countout', 'ringout', 'escape'].includes(r.how)) return false;
     const t = r.winner.team;

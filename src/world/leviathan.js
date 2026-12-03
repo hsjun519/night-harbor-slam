@@ -43,7 +43,7 @@ export const SHIP_MATCH = {
   heugik: { floor: 6, opp: 'heugik', title: '최강 갑판장 흑익 — 3판 2선승', mode: 'single', falls: 2, reward: 220000, fame: 18, lv: ['expert', 'expert'], watcher: 'mask', rule: '먼저 두 번 이기는 쪽이 승리 (KO·핀폴)' },
   baegan: { floor: 7, opp: 'baegan', title: '제1항해사 백안', reward: 300000, fame: 25, lv: ['expert', 'expert'], watcher: 'mask', steps: [
     { special: 'ladder', prize: 'key', title: '백안 1경기 — 래더 매치', rule: '사다리를 펼쳐 올라 케이지 열쇠를 먼저 떼어 내면 승리' },
-    { mode: 'pin', falls: 2, rules: { ko: false, pin: true, ringOut: 'none' }, title: '백안 2경기 — 2핀폴 매치', rule: '먼저 두 번 핀폴을 따내면 승리 (KO 없음 · 링 밖 카운트 없음)' },   // 2026-11-30: two pins (was two downs)
+    { mode: 'pin', falls: 2, rules: { ko: false, pin: true, ringOut: 'count' }, title: '백안 2경기 — 2핀폴 매치', rule: '먼저 두 번 폴을 따내면 승리 (KO 없음 · 링 밖 10카운트는 상대에게 1점)' },   // 2026-11-30: two pins (was two downs)
   ] },
   mukhae: { floor: 8, opp: 'mukhae', title: '제2항해사 묵해 — 심해 극장', mode: 'single', rules: { ringOut: 'none' }, reward: 260000, fame: 20, lv: ['expert', 'expert'], aiBoost: .1, blackout: 1, rule: 'KO 승리 · 링 밖 카운트 없음 · 극장의 불이 꺼질 때가 있다' },
   simyeonEx: { floor: 8, opp: 'simyeon', title: '부선장 심연 — 시범 경기', mode: 'single', rules: { ringOut: 'none' }, exhibition: { stopAt: .58, max: 95 }, reward: 0, fame: 0, lv: ['expert', 'expert'], rule: '짧은 시범 경기 · 결과는 기록에 남지 않는다' },
@@ -51,7 +51,7 @@ export const SHIP_MATCH = {
     { special: 'cage', title: '심연 1경기 — 철창 매치', rule: '내려온 철창 안 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
     { mode: 'pin', special: 'deck', arena: 'deck9', rules: { ko: false, pin: true, ringOut: 'none' }, title: '심연 2경기 — 붕괴 갑판전', rule: '링 가운데 판은 강한 메치기 두 번에 무너진다 (금이 간 판에 한 번 더) · 떨어지면 아래층 갑판, 링 양쪽 끝 사다리로 돌아온다 · 링 안 3카운트 핀폴만 승리' },   // 2026-11-30: the collapsing deck (was a plain 1-on-1)
   ] },
-  godong: { floor: 10, opp: 'godong', title: '선장 고동 — 5분 아이언맨 매치', mode: 'single', iron: 300, rules: { ko: false, ringOut: 'none' }, reward: 1000000, fame: 60, lv: ['expert', 'expert'], rule: '정확히 5분 · 핀폴 1번에 1점 · 많이 딴 쪽이 승리 · 동점이면 다음 핀폴이 결승' },
+  godong: { floor: 10, opp: 'godong', title: '선장 고동 — 5분 아이언맨 매치', mode: 'single', iron: 300, rules: { ko: false, ringOut: 'count' }, reward: 1000000, fame: 60, lv: ['expert', 'expert'], rule: '정확히 5분 · 핀폴 1번에 1점 · 링 밖 10카운트도 상대에게 1점 · 많이 딴 쪽이 승리 · 동점이면 다음 폴이 결승' },   // 2026-12-03: a count out (was none: one fall, then out of the ring to the bell)
 };
 // what a step of a two-match challenge plays: the match's own fields with the step's on top
 export function matchStep(key, step = 0) { const M = SHIP_MATCH[key]; if (!M) return null; const S = M.steps ? M.steps[clamp(step, 0, M.steps.length - 1)] : {}; return Object.assign({}, M, S, { steps: M.steps || null, step, key }); }

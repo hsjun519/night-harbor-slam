@@ -91,9 +91,9 @@ run('on the shoulders in the middle, K: electric chair drop', {}, (m, h, v) => {
 run('carried, mashing gets you off behind them', {}, (m, h, v) => { h.fin = 20; v.ai = null; v.ctrl = 'human'; frontHold(m, h, v, AR.mid); },
   [{ t: .05, press: ['fin'] }, { t: 1.5, until: (m, h) => h.link && h.link.pos === 'carry' }, { t: 3, fn: (m, h, v, i) => { const J = v.intent; J.atk = J.grab = J.jump = i % 2 === 0; }, until: (m, h, v) => !v.link }],
   (m, h, v) => (!v.link && v.st === 'IDLE' && Math.sign(v.x - h.x) === -h.face) || `v=${v.st} link=${!!v.link} side=${Math.sign(v.x - h.x)} face=${h.face}`);
-run('seated foe: Space with 30 energy is the super German, K the turnbuckle backdrop', {}, (m, h, v) => { v.x = AR.ropeR - 8; m.combo.seat(v, h); h.x = AR.ropeR - 46; h.face = 1; h.fin = 40; },
+run('seated foe: Space with 20 energy is the super German, K the turnbuckle backdrop', {}, (m, h, v) => { v.x = AR.ropeR - 8; m.combo.seat(v, h); h.x = AR.ropeR - 46; h.face = 1; h.fin = 30; },
   [{ t: .05, press: ['fin'] }, { t: 2.4, until: (m, h) => !h.link }],
-  (m, h, v, ev) => ((ev.special || []).some(e => e.id === 'superGerman') && h.fin < 20 && v.st === 'DOWN') || `special=${(ev.special || []).map(e => e.id)} fin=${h.fin | 0} v=${v.st}`);
+  (m, h, v, ev) => ((ev.special || []).some(e => e.id === 'superGerman') && h.fin < 15 && v.st === 'DOWN') || `special=${(ev.special || []).map(e => e.id)} fin=${h.fin | 0} v=${v.st}`);
 run('seated foe in a battle royal: J pushes them off to the floor, eliminated', { mode: 'royal', entrants: [{ char: 'rookie', ctrl: 'human' }, { char: 'dohyun', ctrl: 'dummy' }, { char: 'neon', ctrl: 'dummy' }] }, (m, h, v) => { for (const f of m.fighters) if (f.ai) f.ai.behavior = 'idle'; m.fighters[2].x = AR.ropeL + 60; v.x = AR.ropeR - 8; m.combo.seat(v, h); h.x = AR.ropeR - 40; h.face = 1; },
   [{ t: .05, press: ['atk'] }, { t: 3, until: (m, h, v) => v.eliminated }],
   (m, h, v, ev) => (v.eliminated && (ev.seatKnock || []).length === 1) || `elim=${v.eliminated} knock=${(ev.seatKnock || []).length} v=${v.st}/${v.side}`);

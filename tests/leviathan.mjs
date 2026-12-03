@@ -503,5 +503,52 @@ function whip(m, h, v, dir = 1) {
     check(ended === n && holes >= 3 && ups['-1'] > 0 && ups['1'] > 0, `computer against computer: ${ended}/${n} pins in the ring, ${holes} plates gone, ladders up left ${ups['-1']} / right ${ups['1']} times`);
   }
 }
+// ---- 10F 고동's iron man and 7F 백안's two falls (2026-12-03, second list): one fall up, then out of the ring to the bell
+// won it. Now ten out there is a fall to the one inside, the count goes down slowly back in, and a double count out is no fall
+{
+  const G = matchStep('godong', 0), BA = matchStep('baegan', 1);
+  check(G.rules.ringOut === 'count' && BA.rules.ringOut === 'count' && /10카운트/.test(G.rule) && /10카운트/.test(BA.rule), '고동\'s iron man and 백안\'s two falls count a fighter out of the ring, and say so', JSON.stringify([G.rules, BA.rules]));
+  const iron = (bCtrl = 'ai') => { const m = mk({ iron: 300, rules: G.rules, foe: { boss: true, difficulty: 'expert' } }, 'rookie', 'godong', bCtrl); return { m, h: m.fighters[0], g: m.fighters[1] }; };
+  const outside = (m, f, x) => { f.set('IDLE', { force: true }); f.side = 'out'; f.x = x; f.y = m.arena.floorY; f.ground = true; f.vx = 0; f.wasIn = true; };
+  { // a fall up, then out on the floor and waiting there: counted out, 고동 has the fall, and the match goes on
+    const { m, h, g } = iron();
+    m.special.score[h.team] = 1;
+    outside(m, h, m.arena.ropeL - 140);
+    let fell = null, gIn = 0, n = 0; m.on('fall', e => { if (!fell) fell = e; });
+    for (; n < 60 * 16 && !fell; n++) { h.intent.mx = 0; step(m); if (g.side === 'in') gIn++; }
+    check(fell && fell.winner === g && m.phase !== 'end' && m.special.score[g.team] === 1 && m.special.score[h.team] === 1, `1:0 up and out of the ring: counted out at 10 (${(n / 60).toFixed(1)} s), 고동 takes the fall, 1:1, the match goes on`, JSON.stringify({ fell: !!fell, w: fell && fell.winner.name, ph: m.phase, sc: m.special.score }));
+    check(gIn / n > .9, `고동 waits for the count in the ring (inside ${Math.round(100 * gIn / n)}% of it)`);
+  }
+  { // in and out again does not wait out the clock: back in the ring the count goes down a second a second
+    const { m, h } = iron('dummy');
+    m.fighters[1].ai.behavior = 'idle';
+    h.outCount = 9; h.set('IDLE', { force: true }); h.side = 'in'; h.x = m.arena.mid - 100; h.y = m.arena.matY; h.ground = true;
+    step(m, 150);
+    const left = h.outCount;
+    const s = mk({}, 'rookie', 'taesan'), hs = s.fighters[0];
+    hs.outCount = 9; step(s, 150);
+    check(left > 6 && left < 7.2 && hs.outCount === 0, `2.5 s back in the ring: the count goes from 9 to ${left.toFixed(1)} (a single match: to ${hs.outCount})`);
+  }
+  { // both out to ten: nobody's fall, both back in the middle
+    const { m, h, g } = iron('dummy');
+    g.ai.behavior = 'idle';
+    m.special.score[h.team] = 1;
+    outside(m, h, m.arena.ropeL - 140); outside(m, g, m.arena.ropeR + 140);
+    h.outCount = g.outCount = B.countMax - .02;
+    let dbl = 0, fell = 0; m.on('doubleOut', () => dbl++); m.on('fall', () => fell++);
+    step(m, 5);
+    check(dbl === 1 && !fell && m.phase !== 'end' && m.special.score[h.team] === 1 && !m.special.score[g.team] && h.side === 'in' && g.side === 'in' && h.outCount === 0, 'both counted out together: no fall, the score stays 1:0, both back in the ring', JSON.stringify({ dbl, fell, ph: m.phase, sc: m.special.score, h: h.side, g: g.side }));
+  }
+  { // 백안's second match the same: one pin up and out of the ring is a fall for him
+    const m = new MatchManager({ mode: BA.mode, falls: BA.falls, rules: BA.rules, arena: 'hall', seed: 4, skipIntro: true, entrants: [{ char: 'rookie', ctrl: 'human' }, { char: 'baegan', ctrl: 'ai', difficulty: 'expert', boss: true }] });
+    step(m, 20);
+    const h = m.fighters[0], b = m.fighters[1];
+    m.special.score[h.team] = 1;
+    outside(m, h, m.arena.ropeL - 140);
+    let fell = null; m.on('fall', e => { if (!fell) fell = e; });
+    for (let n = 0; n < 60 * 16 && !fell; n++) step(m);
+    check(fell && fell.winner === b && m.phase !== 'end', '백안\'s two falls: one pin up and out of the ring, he takes a fall', JSON.stringify({ fell: !!fell, ph: m.phase }));
+  }
+}
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');
 process.exit(fails ? 1 : 0);

@@ -70,17 +70,23 @@ export class GrappleSystem {
   }
   // a boss catches a jumping attack now and then (CombatSystem.resolve): more often the more it has met them lately, and
   // off a run or the ropes. On its feet, facing it, not busy; never a dive from the corner, a 보조 기술 or the rope dropkick
+  // Also anybody heavyCatch times heavier than the one flying at them catches a 플라잉 크로스바디 from the corner, every time.
   airCatch(a, v, d) {
-    const m = this.m;
-    if (!v.boss || !v.ai || !d.air || d.dive || d.auxGrab || d.overRope || a.st !== 'AIR_ATTACK' || a.link || v.link || m.phase !== 'fight') return false;
+    const m = this.m, heavy = !!d.heavyCatch && v.stats.weight >= a.stats.weight * d.heavyCatch;
+    if (!(v.boss && v.ai) && !heavy) return false;
+    if (!d.air || (d.dive && !heavy) || d.auxGrab || d.overRope || a.st !== 'AIR_ATTACK' || a.link || v.link || m.phase !== 'fight') return false;
     if (!v.alive || !v.ground || v.side !== a.side || !v.fsm.is('IDLE', 'MOVE', 'GUARD', 'TAUNT') || sgn(a.x - v.x) !== v.face) return false;
-    const seen = (v.airSeen || []).filter(t => m.time - t < B.airCatchMemory); seen.push(m.time); v.airSeen = seen;
-    const run = a.boost > 0 || a.running || Math.abs(a.vx) > B.run * 1.1;
-    const p = Math.min(B.airCatchMax, (B.airCatchBase + B.airCatchPer * (seen.length - 1) + (run ? B.airCatchRun : 0)) * (.6 + .6 * (v.ai.D ? v.ai.D.pick : .7)));
-    if (!m.rng.chance(p) || !this.check(v, a, MOVES.airCatch).ok) return false;
+    let p = 1, seen = [];
+    if (!heavy) {
+      seen = (v.airSeen || []).filter(t => m.time - t < B.airCatchMemory); seen.push(m.time); v.airSeen = seen;
+      const run = a.boost > 0 || a.running || Math.abs(a.vx) > B.run * 1.1;
+      p = Math.min(B.airCatchMax, (B.airCatchBase + B.airCatchPer * (seen.length - 1) + (run ? B.airCatchRun : 0)) * (.6 + .6 * (v.ai && v.ai.D ? v.ai.D.pick : .7)));
+      if (!m.rng.chance(p)) return false;
+    }
+    if (!this.check(v, a, MOVES.airCatch).ok) return false;
     if (!m.wrestle.begin(v, a, ['airCatch'], { noReverse: true, counter: true, noCrit: true })) return false;   // (a punishment for the repeat, not a gamble on top)
     v.counters++;
-    m.emit('airCatch', { a: v, v: a, p, n: seen.length });
+    m.emit('airCatch', { a: v, v: a, p, n: seen.length, heavy });
     return true;
   }
   whipTarget(f, range = B.catchRange) {

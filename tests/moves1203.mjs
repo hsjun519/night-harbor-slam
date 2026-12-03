@@ -287,7 +287,7 @@ function sgn0(x) { return x < 0 ? -1 : 1; }
   // numbers agreed 2026-12-03
   const S = (await import('../src/data/combos.js')).SPECIALS;
   const M = (await import('../src/data/moves.js')).MOVES, AT = (await import('../src/data/balance.js')).ATTACKS;
-  check(S.ropeKick === 15 && S.superGerman === 30 && M.ropeKick.hp === 20 && M.ropeKick.stun === 36 && M.superGerman.hp === 28, '로프 회전 킥 15 / hp 20 / stun 36, 슈퍼 저먼 30 / hp 28', `${S.ropeKick} ${S.superGerman} ${M.ropeKick.hp} ${M.ropeKick.stun} ${M.superGerman.hp}`);
+  check(S.ropeKick === 15 && S.superGerman === 20 && M.ropeKick.hp === 20 && M.ropeKick.stun === 36 && M.superGerman.hp === 28, '로프 회전 킥 15 / hp 20 / stun 36, 슈퍼 저먼 20 / hp 28', `${S.ropeKick} ${S.superGerman} ${M.ropeKick.hp} ${M.ropeKick.stun} ${M.superGerman.hp}`);
   check(M.reboundKick.hp === 26 && M.reboundKick.stun === 45 && B.reboundKickCost === 25 && AT.ropeDropkick.hp === 9 && AT.ropeDropkick.stun === 20 && B.ropeHangCd === 8, '반동 회전 킥 25 / hp 26 / stun 45, 로프 드롭킥 hp 9 / stun 20, hang cooldown 8 s');
 }
 {
@@ -695,6 +695,98 @@ const dropkickIn = (m, h, v, I, each) => {   // h dashes at the hung foe and jum
   h.set('AIR_ATTACK', { force: true }); h.x = v.x - 40; h.face = 1; v.face = -1; v.set('IDLE', { force: true });
   let any = false; for (let i = 0; i < 60; i++) for (const id of ['missileDropkick', 'ropeSpear', 'ropeDropkick']) if (m.grapple.airCatch(h, v, ATTACKS[id])) any = true;
   check(!any, 'never a dive from the corner, a 보조 기술 flight or the rope dropkick');
+}
+
+
+// ---- the corner dives, each its own (2026-12-03, second list)
+{
+  const { ATTACKS } = await import('../src/data/balance.js');
+  const { diveHitMul } = await import('../src/combat/Dives.js');
+  const mm = (me, foe, o = {}) => {
+    const m = new MatchManager({ mode: o.mode || 'pin', arena: 'hall', seed: o.seed || 5, skipIntro: true, entrants: [{ char: me, ctrl: 'human' }, ...(o.foes || [foe]).map(c => ({ char: c, ctrl: 'dummy', difficulty: 'normal' }))] });
+    for (let i = 0; i < 30; i++) m.update(1 / 60);
+    for (const f of m.fighters) if (f.ai) { f.ai.behavior = 'idle'; f.ai.pinMash = () => 0; }
+    return { m, h: m.fighters[0], v: m.fighters[1], I: m.fighters[0].intent };
+  };
+  const perch = (m, h) => { const ar = m.arena; h.set('IDLE', { force: true }); h.side = 'in'; h.x = ar.ropeR - 4; h.y = ar.matY - ar.ropeH - 3; h.climbDir = 1; h.face = -1; h.set('PERCH', { force: true }); };
+  const lay = (m, f, x) => { f.set('IDLE', { force: true }); f.side = 'in'; f.x = x; f.y = m.arena.matY; f.ground = true; f.set('DOWN', { force: true }); f.downTime = 9; f.downClock = 0; };
+  const standAt = (m, f, x) => { f.set('IDLE', { force: true }); f.side = 'in'; f.x = x; f.y = m.arena.matY; f.ground = true; f.face = 1; f.vx = 0; };
+  // J from the corner; returns the seconds to contact (or -1) and runs on `after` frames
+  const dive = (m, h, I, each, after = 60) => {
+    run(m, 10, () => blank(I));
+    blank(I); I.atk = true; m.update(1 / 60);
+    let t = 0, hitAt = -1;
+    for (let i = 0; i < 90 && (h.st === 'AIR_ATTACK' || h.st === 'JUMP' || h.st === 'FALL'); i++) { blank(I); if (each) each(i); m.update(1 / 60); t += 1 / 60; if (hitAt < 0 && h.atk && h.atk.connected) hitAt = t; }
+    run(m, after, () => blank(I));
+    return hitAt;
+  };
+  { // 미사일 드롭킥: quicker than the crossbody over the same gap; the foe goes into the far ropes, comes back, and is caught
+    const A = mm('rookie', 'dohyun'), B2 = mm('haneul', 'dohyun');
+    for (const X of [A, B2]) { perch(X.m, X.h); standAt(X.m, X.v, X.m.arena.ropeR - 230); X.v.face = 1; }
+    let whipped = false, back = false;
+    const tA = dive(A.m, A.h, A.I, () => { if (A.v.st === 'WHIPPED') { whipped = true; } }, 0);
+    const tB = dive(B2.m, B2.h, B2.I, null, 0);
+    let caught = false;
+    for (let i = 0; i < 200 && !caught; i++) {
+      blank(A.I);
+      if (A.v.st === 'WHIPPED') { whipped = true; if (A.v.whip && A.v.whip.back) back = true; }
+      if (back && A.h.fsm.is('IDLE', 'MOVE') && A.m.grapple.whipTarget(A.h)) A.I.grab = true;
+      A.m.update(1 / 60);
+      if (A.h.link && A.h.link.a === A.h && A.h.link.kind === 'move') caught = true;
+    }
+    check(tA > 0 && tB > 0 && tA < tB - .05, `미사일 드롭킥 lands sooner than the 크로스바디 over the same gap (${tA.toFixed(2)} s against ${tB.toFixed(2)} s)`, `${tA} ${tB}`);
+    check(whipped && back && caught, 'the 미사일 드롭킥 sends them into the far ropes; they come back off them and are caught (K)', JSON.stringify({ whipped, back, caught }));
+  }
+  { // 플라잉 크로스바디: both go down and a quick pin follows; somebody 1.5 times heavier catches it
+    const { m, h, v, I } = mm('haneul', 'dohyun');
+    perch(m, h); standAt(m, v, m.arena.ropeR - 150); v.face = 1;
+    let pinAt = -1, t = 0; m.on('divePin', () => { pinAt = t; });
+    dive(m, h, I, () => { t += 1 / 60; }, 0);
+    for (let i = 0; i < 120 && !m.pin; i++) { blank(I); m.update(1 / 60); t += 1 / 60; }
+    check(m.pin && m.pin.a === h && m.pin.v === v && pinAt > 0, `the 크로스바디 hits: both go down and the pin follows by itself (${pinAt.toFixed(2)} s after the jump)`, JSON.stringify({ pin: !!m.pin, pinAt }));
+    const H = mm('haneul', 'taesan');
+    perch(H.m, H.h); standAt(H.m, H.v, H.m.arena.ropeR - 150); H.v.face = 1;
+    let heavy = false; H.m.on('airCatch', e => { if (e.heavy && e.v === H.h) heavy = true; });
+    const hp0 = H.v.hp;
+    dive(H.m, H.h, H.I, null, 10);
+    check(heavy && H.v.hp === hp0 && H.h.link && H.h.link.move && H.h.link.move.id === 'airCatch', `강태산 (${H.v.stats.weight}) catches 운하늘's (${H.h.stats.weight}) crossbody and slams back`, JSON.stringify({ heavy, dmg: hp0 - H.v.hp }));
+  }
+  { // 다이빙 엘보: steered in the air (A/D); up again quickly after a miss, the splash long after one
+    const land = steerDir => { const { m, h, v, I } = mm('rookie', 'dohyun'); perch(m, h); lay(m, v, m.arena.ropeR - 400); let x = 0; dive(m, h, I, () => { I.mx = steerDir; x = h.x; }, 0); return x; };
+    const x0 = land(0), xL = land(-1), xR = land(1);
+    check(x0 - xL > 30 && xR - x0 > 20, `다이빙 엘보 steered: the landing moves ${(x0 - xL) | 0} px further on, ${(xR - x0) | 0} px shorter`, JSON.stringify({ x0, xL, xR }));
+    const missDown = who => { const { m, h, I } = mm(who, 'dohyun'); m.fighters[1].x = m.arena.ropeL - 200; m.fighters[1].side = 'out'; perch(m, h); dive(m, h, I, null, 0); let n = 0; while (h.st === 'HITSTUN' && n < 600) { blank(I); m.update(1 / 60); n++; } return n / 60; };
+    const eMiss = missDown('rookie'), sMiss = missDown('taesan');
+    check(eMiss > 0 && sMiss > eMiss * 2, `a missed dive: down ${eMiss.toFixed(2)} s after the elbow, ${sMiss.toFixed(2)} s after the splash`, `${eMiss} ${sMiss}`);
+  }
+  { // 바디 스플래시: two lying side by side both hit; the heavier, the harder
+    const { m, h, I } = mm('taesan', null, { mode: 'royal', foes: ['dohyun', 'rookie'] });
+    const [, a, b] = m.fighters; perch(m, h);
+    const x = m.arena.ropeR - 200; lay(m, a, x); lay(m, b, x - 40);
+    const ha = a.hp, hb = b.hp;
+    dive(m, h, I, null, 10);
+    check(a.hp < ha && b.hp < hb, `바디 스플래시 lands on two side by side (${(ha - a.hp) | 0} and ${(hb - b.hp) | 0})`, JSON.stringify({ a: ha - a.hp, b: hb - b.hp }));
+    const heavyK = diveHitMul({ stats: { weight: 138 } }, { st: 'DOWN' }, ATTACKS.diveSplash).hp, lightK = diveHitMul({ stats: { weight: 90 } }, { st: 'DOWN' }, ATTACKS.diveSplash).hp;
+    check(heavyK > lightK * 1.3, `the splash by weight: ×${heavyK.toFixed(2)} at 138 kg, ×${lightK.toFixed(2)} at 90 kg`);
+  }
+  { // 문설트: after a foe rolling away; a strong pin follows
+    const { m, h, v, I } = mm('haneul', 'dohyun');
+    perch(m, h); lay(m, v, m.arena.ropeR - 170);
+    let hit = false; m.on('hit', e => { if (e.a === h && e.v === v) hit = true; });
+    dive(m, h, I, i => { if (i > 4 && i < 26) v.x -= 3.2; }, 0);   // rolls 67 px away during the flight
+    let bonus = 0; m.on('pinBonus', e => { bonus = e.bonus; });
+    for (let i = 0; i < 120 && !m.pin; i++) { blank(I); m.update(1 / 60); }
+    check(hit && m.pin && m.pin.a === h && m.pin.bonus === 1.25, '문설트 follows a foe rolling 67 px away, and pins hard (×1.25)', JSON.stringify({ hit, pin: !!m.pin, bonus: m.pin && m.pin.bonus }));
+  }
+  { // 다이빙 킥 on a foe getting up; 다이빙 헤드벗: the most stun, and a cost
+    const kUp = diveHitMul({ stats: { weight: 80 } }, { st: 'GET_UP' }, ATTACKS.diveKick), kDown = diveHitMul({ stats: { weight: 80 } }, { st: 'DOWN' }, ATTACKS.diveKick);
+    check(kUp.hp >= 1.5 * kDown.hp && kUp.st > kDown.st, `다이빙 킥 on a foe getting up: ×${kUp.hp} health, ×${kUp.st.toFixed(2)} stun`);
+    const most = Object.values(ATTACKS).filter(d => d.dive && !d.topStand).sort((a, b) => b.stun - a.stun)[0];
+    check(most.id === 'diveHead', `다이빙 헤드벗 has the most stun of the dives (${ATTACKS.diveHead.stun})`, most.id);
+    const cost = miss => { const { m, h, v, I } = mm('dueok', 'dohyun'); perch(m, h); if (miss) { v.side = 'out'; v.x = m.arena.ropeL - 200; } else lay(m, v, m.arena.ropeR - 150); const hp0 = h.hp; dive(m, h, I, null, 10); return (hp0 - h.hp) / h.maxHp; };
+    const hitCost = cost(false), missCost = cost(true);
+    check(hitCost > .04 && hitCost < .06 && missCost > hitCost * 1.4, `다이빙 헤드벗 costs ${Math.round(hitCost * 100)}% of the diver's health on a hit, ${Math.round(missCost * 100)}% on a miss`);
+  }
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');

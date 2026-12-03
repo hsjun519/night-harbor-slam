@@ -81,6 +81,7 @@ export class HUD {
     if (f.st === 'STAGGER') return ['비틀', '#ffd65a'];
     if (f.st === 'GRABBED') return ['잡힘', '#ff8fc4'];
     if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount > .5) return ['링 밖 ' + Math.floor(f.outCount), '#ff8a2b'];
+    if (f.side === 'in' && m.rules.ringOut === 'count' && f.outCount >= 1 && m.special && m.special.multi) return ['장외 카운트 ' + Math.floor(f.outCount), '#ffb347'];   // (falls, the iron man: it goes down slowly)
     if (f.st === 'TAGWAIT') return ['대기', UI.dim];
     return null;
   }

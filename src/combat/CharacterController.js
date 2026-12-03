@@ -12,6 +12,7 @@ import { StateMachine, STATES } from './StateMachine.js';
 import { keepsProp, propKind } from './Props.js';
 import { springboard } from './ComboSystem.js';
 import { getUpStun } from './StunSystem.js';
+import { diveSteer, diveLand } from './Dives.js';
 
 // one hold from the front: K and four directions, plus Q/E/R/F + K. A move list from before keeps its rear moves on
 // Q E R when those are empty (the career fills them itself, as they unlock).
@@ -288,6 +289,7 @@ export const CONTROL = {
     const a = f.atk;
     if (!a) { f.set('FALL', { force: true }); return; }
     a.t += dt;
+    if (a.def.dive && !f.ground) diveSteer(f, a, I, dt);   // 다이빙 엘보 steered, 문설트 after a foe rolling away
     if (f.ground && a.t > .05) { landAttack(f, a); return; }
   },
   GUARD(f, I, dt) {
@@ -503,7 +505,7 @@ function air(f, I, dt) {
 }
 // What a J from the corner would do right now, by the state of the foe in front.
 export function topPick(f) {
-  const t = f.nearestFoe(250, o => o.side === f.side && sgn(o.x - f.x) === f.face && Math.abs(o.x - f.x) > 18);
+  const t = f.nearestFoe((ATTACKS[f.char.topStand] || ATTACKS.missileDropkick).fast ? 300 : 250, o => o.side === f.side && sgn(o.x - f.x) === f.face && Math.abs(o.x - f.x) > 18);   // (the missile dropkick reaches further)
   if (!t) return { kind: 'none' };
   if (t.st === 'DOWN' || t.st === 'PINNED' || (t.st === 'HITSTUN' && t.hsKind === 'lie')) return { kind: 'down', t };
   if (t.st === 'GET_UP') return { kind: 'rising', t };
@@ -511,8 +513,8 @@ export function topPick(f) {
   return { kind: 'none', t };
 }
 function topStand(f, I, t) {
-  const d = ATTACKS[f.char.topStand] || ATTACKS.missileDropkick, dx = Math.max(0, Math.abs(t.x - f.x) - 18), T = .6;
-  f.vy = -230; f.vx = f.face * clamp(dx / T, 70, 320); f.ground = false;
+  const d = ATTACKS[f.char.topStand] || ATTACKS.missileDropkick, dx = Math.max(0, Math.abs(t.x - f.x) - 18), T = d.fast ? .48 : .6;
+  f.vy = d.fast ? -200 : -230; f.vx = f.face * clamp(dx / T, 70, d.fast ? 420 : 320); f.ground = false;
   if (startAttack(f, d)) f.match.emit('dive', { f, stand: true, id: d.id });
 }
 function dive(f, I) {
@@ -540,7 +542,7 @@ function landAttack(f, a) {
   f.match.emit('landAttack', { f, def: d, ok, landed: a.hitVictim || null });
   if (d.quake && !ok) { for (const o of f.match.fighters) if (f.isFoe(o) && o.alive && o.ground && Math.abs(o.x - f.x) < d.quake * .5 && STATES[o.st].hit && o.inv <= 0 && !o.link) f.match.combat.stunOnly(o, 8, f); }
   if (!ok && d.auxGrab) f.match.emit('auxMiss', { f, def: d });
-  f.hs = d.recover * (ok ? .62 : d.dive || d.crash ? 1.5 : 1.1);
+  f.hs = d.recover * diveLand(f, d, ok);   // (a dive's own: up quickly after a missed elbow, long after a missed splash; the headbutt's cost)
   const lie = d.fallBack ? 'downSup' : d.fallFront ? 'downProne' : d.fallSit ? 'sit' : null;
   f.vx *= .5;
   if (lie) { f.lieClip = lie; f.hsKind = 'lie'; } else { f.hsKind = 'landlag'; f.hs = Math.min(f.hs, .22); }

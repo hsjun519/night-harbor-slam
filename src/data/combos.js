@@ -256,7 +256,7 @@ export const COUNTERS = {
   stomp: { id: 'calfLock', cost: 46, name: '종아리 꺾기' },
 };
 // Space in a front hold when the finisher gauge is not full: the specials.
-export const SPECIALS = { ropeKick: 15, shoulderLift: 10, superGerman: 30 };   // 2026-12-03: 20 -> 15 and 50 -> 30 (the 619 hits harder too)
+export const SPECIALS = { ropeKick: 15, shoulderLift: 10, superGerman: 20 };   // 2026-12-03: 20 -> 15 and 50 -> 30 (the 619 hits harder too); the super German 30 -> 20 (later that day)
 // Named chains: the moves in order, ending with the last one.
 export const SIGNATURES = [
   { name: '파도 넘기', seq: ['ropeKick', 'springMoon'] },

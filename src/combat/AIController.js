@@ -244,7 +244,7 @@ export class AIController {
     // no count out (the ladder, the cell): still come back in when the fight, the ladder or the case is in the ring
     if (f.side === 'out' && ar.hasRing && m.rules.ringOut === 'none' && !t.entering && (t.side === 'in' || tUp || (m.special && m.special.ladder))) add('return', tUp ? 16 : bothOut ? .4 : 7, null);
     // the foe went out of the ring: go after them (not where leaving the ring eliminates you)
-    if (ar.hasRing && f.side === 'in' && t.side === 'out' && m.rules.ringOut !== 'elim' && m.rules.leave !== false && !t.entering && t.st !== 'ENTER_RING' && !(m.special && m.special.deck)) add('chaseOut', 5, t);   // (the deck: pins count up top only; CollapseDeck.aiChoose)
+    if (ar.hasRing && f.side === 'in' && t.side === 'out' && m.rules.ringOut !== 'elim' && m.rules.leave !== false && !t.entering && t.st !== 'ENTER_RING' && !(m.special && m.special.deck)) add(m.special && m.special.multi && m.rules.ringOut === 'count' ? 'ropeWait' : 'chaseOut', 5, t);   // (falls, the iron man: their count out is a fall for the one inside)   // (the deck: pins count up top only; CollapseDeck.aiChoose)
     if (m.rules.ringOut === 'elim' && ar.hasRing && f.side === 'in') for (const o of m.fighters) {
       if (!f.isFoe(o) || o.eliminated || (o.st !== 'HANG' && o.st !== 'APRON')) continue;
       add('knockOff', 14 - Math.abs(o.x - f.x) * .012, o);
@@ -294,7 +294,7 @@ export class AIController {
     const temp = 1 + D.err * 3;
     const pickd = this.rng.weighted(opts, o => Math.pow(o.w, 1 / temp));
     if (!this.goal || this.goal.name !== pickd.name || this.goal.data !== pickd.data) { this.goal = { name: pickd.name, data: pickd.data, t: 0 }; this.goalT = 0; }
-    this.note = { pressure: '압박', approach: '접근', retreat: '후퇴', grab: '잡기', stomp: '짓밟기', pin: '핀폴', climb: '코너 다이브', taunt: '도발', finisher: '피니셔', jumpAttack: '공중 공격', ropeRun: '로프 반동', shove: '가드 깨기', return: '링 복귀', tagOut: '교대', save: '핀 끊기', idle: '대기', chaseOut: '링 밖 추격', seated: '코너 공격', climbLadder: '사다리 오르기', setLadder: '사다리 펼치기', chaseClimb: '쫓아 오르기', pullClimber: '끌어내리기', foldLadder: '사다리 접기', hitHanger: '매달린 상대 치기', cageEscape: '철창 탈출', knockOff: '매달린 상대 떨어뜨리기', dashSig: '돌진 기술', chair: '의자 줍기', steal: '의자 뺏기', chairSwing: '체어샷' }[this.goal.name] || this.goal.name;
+    this.note = { pressure: '압박', approach: '접근', retreat: '후퇴', grab: '잡기', stomp: '짓밟기', pin: '핀폴', climb: '코너 다이브', taunt: '도발', finisher: '피니셔', jumpAttack: '공중 공격', ropeRun: '로프 반동', shove: '가드 깨기', return: '링 복귀', tagOut: '교대', save: '핀 끊기', idle: '대기', chaseOut: '링 밖 추격', ropeWait: '로프 앞 대기', seated: '코너 공격', climbLadder: '사다리 오르기', setLadder: '사다리 펼치기', chaseClimb: '쫓아 오르기', pullClimber: '끌어내리기', foldLadder: '사다리 접기', hitHanger: '매달린 상대 치기', cageEscape: '철창 탈출', knockOff: '매달린 상대 떨어뜨리기', dashSig: '돌진 기술', chair: '의자 줍기', steal: '의자 뺏기', chairSwing: '체어샷' }[this.goal.name] || this.goal.name;
   }
   pickTarget() {
     const f = this.f, m = f.match;
@@ -503,6 +503,14 @@ export class AIController {
         if (Math.abs(f.x - rx) > 12) this.move(rx, 8, Math.abs(f.x - rx) > 140);
         else { f.intent.down = true; f.intent.mx = left ? -1 : 1; }   // S toward the ropes: step through them
         if (g.t > 5) this.planT = 0;
+        break;
+      }
+      case 'ropeWait': {   // the count is theirs to beat: at the ropes on their side, facing out, a blow as they come back through
+        if (f.side !== 'in' || (t.side === 'in' && t.st !== 'ENTER_RING')) { this.planT = 0; break; }
+        const left = t.x < ar.mid, rx = left ? ar.ropeL + 44 : ar.ropeR - 44;
+        if (Math.abs(f.x - rx) > 10) this.move(rx, 8, Math.abs(f.x - rx) > 140);
+        else { f.face = left ? -1 : 1; if (this.wait <= 0 && (t.st === 'ENTER_RING' || t.side === 'in') && Math.abs(t.x - f.x) < 64 && f.fsm.is('IDLE', 'MOVE')) { this.tap('atk'); this.wait = .3; } }
+        if (g.t > 6) this.planT = 0;
         break;
       }
       case 'chairSwing': {

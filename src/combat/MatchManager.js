@@ -1,5 +1,6 @@
 // One match: owns the fighters and systems, runs the rules of each mode, the referee and the win conditions.
 import { EntranceDirector } from './Entrance.js';
+import { pinFollowTick } from './Dives.js';
 import { mash, holdStrength, holdGrip, aiMashK, pressK } from './Mash.js';
 import { Emitter, RNG, clamp, sgn } from '../core/util.js';
 import { BALANCE as B } from '../data/balance.js';
@@ -189,6 +190,7 @@ export class MatchManager extends Emitter {
     this.events.update(dt);
     this.special.update(dt);
     this.combat.update();
+    for (const f of this.fighters) if (f.pinFollow) pinFollowTick(this, f, dt);   // the crossbody's and the moonsault's pin
     this.stun.update(dt);
     if (this.cashInWarmup) this.tickCashInWarmup(dt);
     if (this.cfg.cashIn && (this.cashInPending || this.cfg.cashIn.guaranteed && this.clock >= CASH_IN_FALLBACK)) {
@@ -405,7 +407,7 @@ export class MatchManager extends Emitter {
           if (Math.floor(f.outCount) !== Math.floor(f.outCount - dt / B.countStep)) this.emit('count', { n: Math.floor(f.outCount), out: true, f });
           if (f.outCount >= B.countMax) this.countOut(f);
         }
-      } else if (f.side === 'in') { f.outCount = Math.max(0, f.outCount - dt * 4); f.wasIn = true; }
+      } else if (f.side === 'in') { f.outCount = Math.max(0, f.outCount - dt * (this.special && this.special.multi ? B.outBackMulti : 4)); f.wasIn = true; }   // (falls, the iron man: slowly, B.outBackMulti)
       // a ragdoll flying over the ropes may grab the top rope
       if (f.ropeChance > 0) { f.ropeChance -= dt; if (f.rag && f.has('dodge') && f.hp > 0) { f.ropeChance = 0; this.toHang(f); } else if (f.rag && f.hangRoll) { f.ropeChance = 0; this.toHang(f); } }
     }
