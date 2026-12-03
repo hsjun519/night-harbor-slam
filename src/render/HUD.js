@@ -209,7 +209,7 @@ export class HUD {
           const key = (mods[slot] ? inp.label(mods[slot]) + '+' : '') + inp.label('grab');
           drawText(g, `${key}  ${SYNERGY[id].name}`, 132 + i % 2 * 194, y + Math.floor(i / 2) * 14, { size: 11, color: '#ffd65a' });
         });
-      }
+      } else P.push([[inp.label('grab')], f.catchHold > 0 ? '받아치기 대기!' : `받아치기: ${(MOVES[f.moves.catch || 'backBody'] || {}).name || '받아치기'}`]);
     }
     if (f.follow && !f.follow.want) {
       const F = f.follow;

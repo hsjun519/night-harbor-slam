@@ -1,5 +1,6 @@
 // Plays two-person moves: timing, position lock, timed damage, reversals, release into ragdoll. Data driven.
 import { clamp, clamp01, sgn } from '../core/util.js';
+import { getUpStun } from './StunSystem.js';
 import { mash, holdStrength, holdGrip, aiMashK, pressK } from './Mash.js';
 import { BALANCE as B } from '../data/balance.js';
 import { MOVES } from '../data/moves.js';
@@ -44,6 +45,7 @@ export class WrestlingMoveSystem {
     };
     L.crit = !o.noCrit && m.combat.rollCrit(a);   // one roll for the whole move
     L.remainingDown = remainingDown;
+    L.fromStrong = !!v.strongDown;   // picked up out of a strong down (the stun gauge was broken)
     L.started = m.time;
     L.momentum = o.momentum || 1;
     L.synergy = o.synergy;
@@ -344,6 +346,8 @@ export class WrestlingMoveSystem {
     const standsUp = !!(move.whip || move.toSeat || move.stagger);
     const remaining = standsUp ? 0 : Math.max(0, L.remainingDown - (L.fin ? 0 : m.time - L.started));
     if (standsUp) v.strongDown = false;
+    // stood up out of a strong down: the gauge comes back as if they had got up, and cannot break again at once
+    if (standsUp && L.fromStrong && !remaining) v.breakGuard = B.rebreakGuard;
     if (!remaining && move.toSeat && v.hp > 0) { m.combo.seat(v, a, move.seatAlign ? a.face : undefined); m.emit('release', { a, v, move, L }); return; }
     // a victim spun half way round (yaw) faces the other way when let go
     const yawFlip = move.yaw && Math.cos(yawAt(move, L.t) * Math.PI / 180) < 0 ? -1 : 1;
@@ -359,11 +363,11 @@ export class WrestlingMoveSystem {
         v.whip.outMax = Math.max(1.6, Math.abs(rope - v.x) / 290 + .2);
         v.whip.max = Math.max(.85, Math.abs(rope - a.x) / 262 + .15);
       }
-      v.set('WHIPPED', { force: true }); v.stun = Math.max(v.stun, v.maxStun * .34); v.vx = dir * 290;
+      v.set('WHIPPED', { force: true }); v.stun = Math.max(v.stun, L.fromStrong ? getUpStun(v) : v.maxStun * .34); v.vx = dir * 290;
       m.emit('whip', { a, v });
       return;
     }
-    if (!remaining && move.stagger && v.hp > 0 && (v.grabCount || 0) < 2 && L.part === L.parts.length - 1) { v.ground = true; v.y = a.y; v.stun = Math.max(6, v.stun); m.combat.stagger(v, 1.0, a); v.vx = a.face * 110; v.face = move.vf > 0 ? a.face : -a.face; m.emit('release', { a, v, move, L }); return; }
+    if (!remaining && move.stagger && v.hp > 0 && (v.grabCount || 0) < 2 && L.part === L.parts.length - 1) { v.ground = true; v.y = a.y; v.stun = Math.max(L.fromStrong ? getUpStun(v) : 6, v.stun); m.combat.stagger(v, 1.0, a); v.vx = a.face * 110; v.face = move.vf > 0 ? a.face : -a.face; m.emit('release', { a, v, move, L }); return; }
     const ringout = move.tags && move.tags.includes('ringout');
     if (v.hp <= 0 && m.koAllowed(v)) m.knockOut(v, a, a.face * vel[0] * k, vel[1], vel[2] * a.face);
     else {

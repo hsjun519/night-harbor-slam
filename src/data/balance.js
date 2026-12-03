@@ -32,6 +32,9 @@ export const BALANCE = {
   guardHp: .18, guardStun: .44, guardPush: .75, perfectGuard: .13, guardBreakStagger: .9, chipMin: 1,
   dodgeTime: .42, dodgeInv: [.03, .27], dodgeSpeed: 250, dodgeCd: .62, backstepTime: .34, counterWindow: .15, counterCd: 1.1,
   // grapple
+  // the catch (K at somebody flying back from the ropes): the reach, the early press that waits for them, and after a
+  // strong down, the seconds the stun gauge cannot break again (2026-12-03: whip -> dropkick -> whip ... floored them for good)
+  catchRange: 84, catchEarly: 180, catchHold: .55, rebreakGuard: 4,
   grabRange: 50, grabHold: 2.7, grabEscape: 100, mashValue: 7.5, mashDecay: 11, carryEscape: .7, grabStrikeMax: 3, pickup: .32, switchTime: .22, reversalLead: .16, reversalWindow: .17, staggerTime: 1.0, shoveReach: 40,
   grabWalk: 46, carryHold: 4.8, carryWalk: 1.6,
   // special matches. These balance going for the prize against stopping the other one.

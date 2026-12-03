@@ -641,9 +641,11 @@ export class AIController {
     const f = this.f, w = f.whip;
     if (!w || !w.back) return;
     const a = w.by;
-    if (a && Math.abs(a.x - f.x) < 80 && w.t > .3) {
-      if (this.rng.chance(this.D.dodge * .6)) this.tap('dodge');
-      else if (this.rng.chance(this.D.counter * 1.2 + .05)) this.tap('atk');
+    if (a && Math.abs(a.x - f.x) < B.catchRange + 40 && w.t > .3) {   // decided before the catch can reach them
+      // one roll per trip back (2026-12-03: a roll every frame made the catch almost never land)
+      if (!w.aiPlan) w.aiPlan = this.rng.chance(this.D.dodge * .6) ? 'dodge' : this.rng.chance(this.D.counter * 1.2 + .05) ? 'atk' : 'none';
+      if (w.aiPlan === 'dodge') this.tap('dodge');
+      else if (w.aiPlan === 'atk') this.tap('atk');
     }
   }
   enterRing() {

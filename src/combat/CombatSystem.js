@@ -66,7 +66,7 @@ export class CombatSystem {
     if (v.st === 'FINISHER' && v.finPhase?.stage === 'stance' && (!v.finPhase.locked || v.finPhase.target === a) && facing && !d.air && a.ground) { m.finisher.connect(v, a, v.finPhase.F, false); return 'stance'; }
     if (d.shove && v.st === 'GUARD') {
       a.atk.connected = true;
-      v.stun -= 22; v.regenDelay = B.stunRegenDelay;
+      v.stun -= 22; v.regenDelay = B.stunRegenDelay; if (v.breakGuard > 0) v.stun = Math.max(1, v.stun);
       m.hitstop(.07);
       m.emit('guardBreak', { a, v, shove: true });
       if (v.stun <= 0) m.stun.breakStun(v, a, dir * 140, -120, dir); else { this.stagger(v, B.guardBreakStagger * .8, a); v.vx = dir * 120; }
@@ -216,7 +216,7 @@ export class CombatSystem {
     if (v.stun <= 0) { this.m.stun.breakStun(v, a, vx, vy, sgn(vx)); return; }
     this.launch(v, vx / Math.sqrt(v.stats.kbr), vy, sgn(vx) * 3, a);
   }
-  stunOnly(v, stun, a) { v.stun -= stun; v.regenDelay = B.stunRegenDelay; if (v.stun <= 0) this.m.stun.breakStun(v, a, 0, -120, 1); else { v.hs = .22; v.hsKind = 'stand'; v.set('HITSTUN', { force: true, clip: 'hitLow' }); } }
+  stunOnly(v, stun, a) { v.stun -= stun; if (v.breakGuard > 0) v.stun = Math.max(1, v.stun); v.regenDelay = B.stunRegenDelay; if (v.stun <= 0) this.m.stun.breakStun(v, a, 0, -120, 1); else { v.hs = .22; v.hsKind = 'stand'; v.set('HITSTUN', { force: true, clip: 'hitLow' }); } }
   stagger(v, t, a) { v.hs = t; v.set('STAGGER', { force: true }); v.vx *= .3; v.expr = 'dizzy'; v.exprT = t; if (a) v.lastHitBy = a; this.m.emit('stagger', { f: v }); }
   stale(a, id) {
     const n = a.staleList.filter(x => x === id).length;
@@ -238,7 +238,7 @@ export class CombatSystem {
     v.hp = Math.max(0, v.hp - hp); v.dmgTaken += real;
     if (real > 0) { const L = v.dmgLog || (v.dmgLog = []), t = this.m.time; L.push(t, real); while (L.length && t - L[0] > 6) L.splice(0, 2); }
     if (a) { a.dmgDealt += real; v.lastHitBy = a; }
-    if (stun > 0) v.stun -= stun;
+    if (stun > 0) { v.stun -= stun; if (v.breakGuard > 0 && v.stun < 1) v.stun = 1; }   // just after a strong down: hurt, not floored again
     if (stun > 0 || real > 0) v.regenDelay = Math.max(v.regenDelay || 0, B.stunRegenDelay);   // any damage stops the gauge from coming back for a while
     if (real > 0) this.addFin(v, real * B.finTaken);
     if (v.hp <= 0 && !o.noKO) this.m.onZeroHp(v, a);

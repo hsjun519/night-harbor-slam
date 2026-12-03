@@ -3055,6 +3055,9 @@ const BALANCE = {
   guardHp: .18, guardStun: .44, guardPush: .75, perfectGuard: .13, guardBreakStagger: .9, chipMin: 1,
   dodgeTime: .42, dodgeInv: [.03, .27], dodgeSpeed: 250, dodgeCd: .62, backstepTime: .34, counterWindow: .15, counterCd: 1.1,
   // grapple
+  // the catch (K at somebody flying back from the ropes): the reach, the early press that waits for them, and after a
+  // strong down, the seconds the stun gauge cannot break again (2026-12-03: whip -> dropkick -> whip ... floored them for good)
+  catchRange: 84, catchEarly: 180, catchHold: .55, rebreakGuard: 4,
   grabRange: 50, grabHold: 2.7, grabEscape: 100, mashValue: 7.5, mashDecay: 11, carryEscape: .7, grabStrikeMax: 3, pickup: .32, switchTime: .22, reversalLead: .16, reversalWindow: .17, staggerTime: 1.0, shoveReach: 40,
   grabWalk: 46, carryHold: 4.8, carryWalk: 1.6,
   // special matches. These balance going for the prize against stopping the other one.
@@ -5438,6 +5441,53 @@ function springboard(f) {
 
 return { ComboSystem, springboard, KEYNAME };
 })();
+// ---- combat/StunSystem.js
+__m["combat/StunSystem.js"] = (function () {
+// STUN gauge: regeneration after a quiet moment, and the knock-down when it runs out.
+const { BALANCE: B } = __m["data/balance.js"];
+// the stun gauge a body gets back when a down ends (it shrinks a little with every down)
+function getUpStun(f) { return f.maxStun * Math.max(B.stunAfterDownMin, B.stunAfterDown - B.stunAfterDownLoss * (f.downs - 1)); }
+
+class StunSystem {
+  constructor(match) { this.m = match; }
+  update(dt) {
+    for (const f of this.m.fighters) {
+      if (f.oceanOff > 0) f.oceanOff -= dt;   // 역류 wears off
+      if (!f.alive || f.regenDelay > 0) continue;
+      if (f.fsm.is('HITSTUN', 'DOWN', 'GRABBED', 'PINNED', 'KO', 'STAGGER')) continue;
+      f.stun = Math.min(f.maxStun, f.stun + B.stunRegen * f.stats.down * dt * (f.st === 'GUARD' ? .4 : 1));
+    }
+  }
+  downTime(f) { const n = Math.min(f.downs, B.downTimes.length) - 1; return B.downTimes[Math.max(0, n)]; }
+  // Floored by a chair: a short down of its own. The stun gauge is not what dropped them and the down count stays.
+  chairDown(v, a, dir) {
+    if (!v.alive || v.st === 'DOWN' || v.st === 'PINNED') return;
+    v.downTime = B.chairDownTime; v.downClock = 0; v.postMove = false; v.chairDazed = true; v.strongDown = false;
+    v.stun = Math.max(v.stun, 1);
+    v.set('DOWN', { force: true });
+    v.ragdoll(dir * 80 / v.stats.kbr, -110, dir * 2.4);
+    v.wallHit = false; v.grabImm = 0; v.combo.n = 0; v.expr = 'dizzy'; v.exprT = 1.4;
+    if (a) this.m.combat.addFin(a, 4);
+    this.m.addHype(6); this.m.hitstop(.1);
+    this.m.emit('down', { f: v, a, n: v.downs, chair: true });
+  }
+  // STUN hit zero: knock the body down.
+  breakStun(v, a, vx, vy, dir) {
+    if (!v.alive || v.strongDown) return;
+    v.stun = 0; v.downs++;
+    v.downTime = this.downTime(v); v.downClock = 0; v.postMove = false; v.strongDown = true;
+    v.set('DOWN', { force: true });
+    v.ragdoll(vx, vy, dir * 4.2);
+    v.wallHit = false; v.grabImm = 0; v.combo.n = 0; v.expr = 'dizzy'; v.exprT = v.downTime + 1;
+    if (a) { this.m.combat.addFin(a, 5); }
+    this.m.addHype(4);
+    this.m.hitstop(.12);
+    this.m.emit('down', { f: v, a, n: v.downs });
+  }
+}
+
+return { getUpStun, StunSystem };
+})();
 // ---- combat/CharacterController.js
 __m["combat/CharacterController.js"] = (function () {
 // One wrestler: stats, gauges, input buffer and the per-state control code. The same code drives humans and AI;
@@ -5451,6 +5501,7 @@ const { Ragdoll } = __m["anim/ragdoll.js"];
 const { StateMachine, STATES } = __m["combat/StateMachine.js"];
 const { keepsProp, propKind } = __m["combat/Props.js"];
 const { springboard } = __m["combat/ComboSystem.js"];
+const { getUpStun } = __m["combat/StunSystem.js"];
 // one hold from the front: K and four directions, plus Q/E/R/F + K. A move list from before keeps its rear moves on
 // Q E R when those are empty (the career fills them itself, as they unlock).
 const EXTRA_SLOTS = ['q', 'e', 'r', 'fk'];
@@ -5564,7 +5615,7 @@ class Fighter {
   // ---- per frame ----
   tick(dt) {
     this.fsm.t += dt; this.clipT += dt; this.poseT += dt;
-    for (const k of ['inv', 'grabImm', 'dodgeCd', 'counterCd', 'burstCd', 'regenDelay', 'flash', 'hitShake', 'landT', 'boost', 'exprT', 'protect', 'sigCd', 'chairImm']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['inv', 'grabImm', 'dodgeCd', 'counterCd', 'burstCd', 'regenDelay', 'flash', 'hitShake', 'landT', 'boost', 'exprT', 'protect', 'sigCd', 'chairImm', 'catchHold', 'breakGuard']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     if (this.chainT > 0) { this.chainT -= dt; if (this.chainT <= 0) this.chainN = 0; }
     if (this.standing) { this.freeT = (this.freeT || 0) + dt; if (this.freeT > 1.6) this.grabCount = 0; } else this.freeT = 0;
     if (this.combo.t > 0) { this.combo.t -= dt; if (this.combo.t <= 0) { this.combo.n = 0; this.combo.dmg = 0; } }
@@ -5895,6 +5946,7 @@ function neutral(f, I, dt) {
   }
   if (f.landT > 0) { friction(f, dt, 1); if (f.landT > .06) return; }
   if (m.phase !== 'fight' && !(m.entrance && !m.entrance.done && m.entrance.drives(f))) { friction(f, dt, 1); if (f.st === 'MOVE') f.set('IDLE'); return; }   // before the bell only an entrance walk moves
+  if (f.catchHold > 0 && f.ground && !f.prop) { const run = m.grapple.whipTarget(f); if (run) { f.catchHold = 0; if (m.grapple.catchRun(f, run, f.catchI || I)) return; } }
   if (f.has('fin')) { const sv = m.combo.seatedFoe(f); if (sv) { f.consume('fin'); if (m.combo.seatedMove(f, sv, true)) return; } }
   if (f.has('fin')) { f.consume('fin'); if (f.fin >= B.finMax) { if (m.finisher.start(f)) return; } else if (Math.abs(f.vx) < 60) { if (f.set('TAUNT')) { f.vx = 0; m.emit('taunt', { f }); return; } } }
   if (f.has('dodge') && !I.down) { f.consume('dodge'); if (startDodge(f, I)) return; }
@@ -5985,10 +6037,11 @@ function standUp(f, wait = 0, lie) {
   const quick = f.stats.spd * f.stats.jump > 1.25 && !pro && L !== 'sit';
   f.gettingUp = { wait, dur: .56, prot: f.st === 'DOWN' ? B.getUpProtect : B.hitGetUpProtect, clip: L === 'sit' ? 'getupProne' : quick ? 'kipup' : pro ? 'getupProne' : 'getupSup' };
   const wasDown = f.st === 'DOWN' || f.st === 'PINNED';
+  if (wasDown && f.strongDown) f.breakGuard = B.rebreakGuard;   // a strong down is not followed straight by another
   if (wasDown && f.chairDazed) { f.chairDazed = false; f.stun = Math.max(f.stun, f.maxStun * .6); f.chairImm = B.chairImmune; }   // for a moment another chair only rocks them
   f.set('GET_UP', { force: true });
   f.inv = Math.max(f.inv, B.getUpInv);
-  if (wasDown) { f.stun = Math.max(f.stun, f.maxStun * Math.max(B.stunAfterDownMin, B.stunAfterDown - B.stunAfterDownLoss * (f.downs - 1))); f.grabImm = 0; f.combo.n = 0; f.grabCount = 0; f.postMove = false; f.moveChain = 0; }
+  if (wasDown) { f.stun = Math.max(f.stun, getUpStun(f)); f.grabImm = 0; f.combo.n = 0; f.grabCount = 0; f.postMove = false; f.moveChain = 0; }
 }
 
 return { frontSlots, ringOutSlot, newIntent, Fighter, attackMomentum, startAttack, beginEnter, tryBurst, topPick, settle, standUp, EXTRA_SLOTS, GRAB_SLOTS, CONTROL };
@@ -6176,7 +6229,7 @@ class CombatSystem {
     if (v.st === 'FINISHER' && v.finPhase?.stage === 'stance' && (!v.finPhase.locked || v.finPhase.target === a) && facing && !d.air && a.ground) { m.finisher.connect(v, a, v.finPhase.F, false); return 'stance'; }
     if (d.shove && v.st === 'GUARD') {
       a.atk.connected = true;
-      v.stun -= 22; v.regenDelay = B.stunRegenDelay;
+      v.stun -= 22; v.regenDelay = B.stunRegenDelay; if (v.breakGuard > 0) v.stun = Math.max(1, v.stun);
       m.hitstop(.07);
       m.emit('guardBreak', { a, v, shove: true });
       if (v.stun <= 0) m.stun.breakStun(v, a, dir * 140, -120, dir); else { this.stagger(v, B.guardBreakStagger * .8, a); v.vx = dir * 120; }
@@ -6326,7 +6379,7 @@ class CombatSystem {
     if (v.stun <= 0) { this.m.stun.breakStun(v, a, vx, vy, sgn(vx)); return; }
     this.launch(v, vx / Math.sqrt(v.stats.kbr), vy, sgn(vx) * 3, a);
   }
-  stunOnly(v, stun, a) { v.stun -= stun; v.regenDelay = B.stunRegenDelay; if (v.stun <= 0) this.m.stun.breakStun(v, a, 0, -120, 1); else { v.hs = .22; v.hsKind = 'stand'; v.set('HITSTUN', { force: true, clip: 'hitLow' }); } }
+  stunOnly(v, stun, a) { v.stun -= stun; if (v.breakGuard > 0) v.stun = Math.max(1, v.stun); v.regenDelay = B.stunRegenDelay; if (v.stun <= 0) this.m.stun.breakStun(v, a, 0, -120, 1); else { v.hs = .22; v.hsKind = 'stand'; v.set('HITSTUN', { force: true, clip: 'hitLow' }); } }
   stagger(v, t, a) { v.hs = t; v.set('STAGGER', { force: true }); v.vx *= .3; v.expr = 'dizzy'; v.exprT = t; if (a) v.lastHitBy = a; this.m.emit('stagger', { f: v }); }
   stale(a, id) {
     const n = a.staleList.filter(x => x === id).length;
@@ -6348,7 +6401,7 @@ class CombatSystem {
     v.hp = Math.max(0, v.hp - hp); v.dmgTaken += real;
     if (real > 0) { const L = v.dmgLog || (v.dmgLog = []), t = this.m.time; L.push(t, real); while (L.length && t - L[0] > 6) L.splice(0, 2); }
     if (a) { a.dmgDealt += real; v.lastHitBy = a; }
-    if (stun > 0) v.stun -= stun;
+    if (stun > 0) { v.stun -= stun; if (v.breakGuard > 0 && v.stun < 1) v.stun = 1; }   // just after a strong down: hurt, not floored again
     if (stun > 0 || real > 0) v.regenDelay = Math.max(v.regenDelay || 0, B.stunRegenDelay);   // any damage stops the gauge from coming back for a while
     if (real > 0) this.addFin(v, real * B.finTaken);
     if (v.hp <= 0 && !o.noKO) this.m.onZeroHp(v, a);
@@ -6356,50 +6409,6 @@ class CombatSystem {
 }
 
 return { CombatSystem };
-})();
-// ---- combat/StunSystem.js
-__m["combat/StunSystem.js"] = (function () {
-// STUN gauge: regeneration after a quiet moment, and the knock-down when it runs out.
-const { BALANCE: B } = __m["data/balance.js"];
-class StunSystem {
-  constructor(match) { this.m = match; }
-  update(dt) {
-    for (const f of this.m.fighters) {
-      if (f.oceanOff > 0) f.oceanOff -= dt;   // 역류 wears off
-      if (!f.alive || f.regenDelay > 0) continue;
-      if (f.fsm.is('HITSTUN', 'DOWN', 'GRABBED', 'PINNED', 'KO', 'STAGGER')) continue;
-      f.stun = Math.min(f.maxStun, f.stun + B.stunRegen * f.stats.down * dt * (f.st === 'GUARD' ? .4 : 1));
-    }
-  }
-  downTime(f) { const n = Math.min(f.downs, B.downTimes.length) - 1; return B.downTimes[Math.max(0, n)]; }
-  // Floored by a chair: a short down of its own. The stun gauge is not what dropped them and the down count stays.
-  chairDown(v, a, dir) {
-    if (!v.alive || v.st === 'DOWN' || v.st === 'PINNED') return;
-    v.downTime = B.chairDownTime; v.downClock = 0; v.postMove = false; v.chairDazed = true; v.strongDown = false;
-    v.stun = Math.max(v.stun, 1);
-    v.set('DOWN', { force: true });
-    v.ragdoll(dir * 80 / v.stats.kbr, -110, dir * 2.4);
-    v.wallHit = false; v.grabImm = 0; v.combo.n = 0; v.expr = 'dizzy'; v.exprT = 1.4;
-    if (a) this.m.combat.addFin(a, 4);
-    this.m.addHype(6); this.m.hitstop(.1);
-    this.m.emit('down', { f: v, a, n: v.downs, chair: true });
-  }
-  // STUN hit zero: knock the body down.
-  breakStun(v, a, vx, vy, dir) {
-    if (!v.alive || v.strongDown) return;
-    v.stun = 0; v.downs++;
-    v.downTime = this.downTime(v); v.downClock = 0; v.postMove = false; v.strongDown = true;
-    v.set('DOWN', { force: true });
-    v.ragdoll(vx, vy, dir * 4.2);
-    v.wallHit = false; v.grabImm = 0; v.combo.n = 0; v.expr = 'dizzy'; v.exprT = v.downTime + 1;
-    if (a) { this.m.combat.addFin(a, 5); }
-    this.m.addHype(4);
-    this.m.hitstop(.12);
-    this.m.emit('down', { f: v, a, n: v.downs });
-  }
-}
-
-return { StunSystem };
 })();
 // ---- combat/GrappleSystem.js
 __m["combat/GrappleSystem.js"] = (function () {
@@ -6442,13 +6451,12 @@ class GrappleSystem {
     if (dv) { const c = this.dashCheck(f); if (c.ok) { const momentum = attackMomentum(f); f.fin -= B.dashSigCost; f.sigCd = B.dashSigCd; f.dash = false; m.emit('dashSig', { f, v: dv, id: c.id }); return m.wrestle.start(f, dv, c.id, { momentum }); } m.emit('deny', { f, why: c.why, mv: MOVES[c.id] }); }
     // catch somebody flying back from the ropes
     const run = this.whipTarget(f);
-    if (run && f.ground) {
-      f.face = sgn(run.x - f.x) || f.face;
-      const S = this.catchSynergy(f, run, I), id = S ? SYNERGY[S].b : f.moves.catch || 'backBody';
-      return m.wrestle.start(f, run, id, { noReverse: true, whipCatch: true, synergy: S, power: S ? SYNERGY[S].power : 1 });
-    }
+    if (run && f.ground) return this.catchRun(f, run, I);
     const v = this.grabTarget(f);
     if (v) return this.beginHold(f, v);
+    // still too far: the press waits for them (the prompt shows from catchEarly) instead of shoving the air
+    const early = f.ground && this.whipTarget(f, B.catchEarly);
+    if (early) { f.catchHold = B.catchHold; f.catchI = { mx: I.mx, up: I.up, down: I.down, slot: I.slot }; f.face = sgn(early.x - f.x) || f.face; m.emit('catchReady', { f, v: early }); return true; }
     const c = P.loose(f, CHAIR.pickR);
     if (c) return P.pick(f, c);
     // counter a chair coming up: K during the swing takes it
@@ -6470,7 +6478,13 @@ class GrappleSystem {
     if (f.fin < B.dashSigCost) return { ok: false, id, why: `게이지 ${B.dashSigCost} 필요` };
     return { ok: true, id, why: '' };
   }
-  whipTarget(f, range = 66) {
+  catchRun(f, run, I) {
+    const m = this.m;
+    f.face = sgn(run.x - f.x) || f.face; f.catchHold = 0; f.catchI = null;
+    const S = this.catchSynergy(f, run, I), id = S ? SYNERGY[S].b : f.moves.catch || 'backBody';
+    return m.wrestle.start(f, run, id, { noReverse: true, whipCatch: true, synergy: S, power: S ? SYNERGY[S].power : 1 });
+  }
+  whipTarget(f, range = B.catchRange) {
     return f.nearestFoe(range, o => o.side === f.side && o.st === 'WHIPPED' && o.whip?.back && o.inv <= 0 && sgn(f.x - o.x) === o.whip.dir);
   }
   catchOptions(f, v) {
@@ -6809,6 +6823,7 @@ return { compileMove, yawAt, evalPaired, pairBuffers, moveExtent };
 __m["combat/WrestlingMoveSystem.js"] = (function () {
 // Plays two-person moves: timing, position lock, timed damage, reversals, release into ragdoll. Data driven.
 const { clamp, clamp01, sgn } = __m["core/util.js"];
+const { getUpStun } = __m["combat/StunSystem.js"];
 const { mash, holdStrength, holdGrip, aiMashK, pressK } = __m["combat/Mash.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { MOVES } = __m["data/moves.js"];
@@ -6852,6 +6867,7 @@ class WrestlingMoveSystem {
     };
     L.crit = !o.noCrit && m.combat.rollCrit(a);   // one roll for the whole move
     L.remainingDown = remainingDown;
+    L.fromStrong = !!v.strongDown;   // picked up out of a strong down (the stun gauge was broken)
     L.started = m.time;
     L.momentum = o.momentum || 1;
     L.synergy = o.synergy;
@@ -7152,6 +7168,8 @@ class WrestlingMoveSystem {
     const standsUp = !!(move.whip || move.toSeat || move.stagger);
     const remaining = standsUp ? 0 : Math.max(0, L.remainingDown - (L.fin ? 0 : m.time - L.started));
     if (standsUp) v.strongDown = false;
+    // stood up out of a strong down: the gauge comes back as if they had got up, and cannot break again at once
+    if (standsUp && L.fromStrong && !remaining) v.breakGuard = B.rebreakGuard;
     if (!remaining && move.toSeat && v.hp > 0) { m.combo.seat(v, a, move.seatAlign ? a.face : undefined); m.emit('release', { a, v, move, L }); return; }
     // a victim spun half way round (yaw) faces the other way when let go
     const yawFlip = move.yaw && Math.cos(yawAt(move, L.t) * Math.PI / 180) < 0 ? -1 : 1;
@@ -7167,11 +7185,11 @@ class WrestlingMoveSystem {
         v.whip.outMax = Math.max(1.6, Math.abs(rope - v.x) / 290 + .2);
         v.whip.max = Math.max(.85, Math.abs(rope - a.x) / 262 + .15);
       }
-      v.set('WHIPPED', { force: true }); v.stun = Math.max(v.stun, v.maxStun * .34); v.vx = dir * 290;
+      v.set('WHIPPED', { force: true }); v.stun = Math.max(v.stun, L.fromStrong ? getUpStun(v) : v.maxStun * .34); v.vx = dir * 290;
       m.emit('whip', { a, v });
       return;
     }
-    if (!remaining && move.stagger && v.hp > 0 && (v.grabCount || 0) < 2 && L.part === L.parts.length - 1) { v.ground = true; v.y = a.y; v.stun = Math.max(6, v.stun); m.combat.stagger(v, 1.0, a); v.vx = a.face * 110; v.face = move.vf > 0 ? a.face : -a.face; m.emit('release', { a, v, move, L }); return; }
+    if (!remaining && move.stagger && v.hp > 0 && (v.grabCount || 0) < 2 && L.part === L.parts.length - 1) { v.ground = true; v.y = a.y; v.stun = Math.max(L.fromStrong ? getUpStun(v) : 6, v.stun); m.combat.stagger(v, 1.0, a); v.vx = a.face * 110; v.face = move.vf > 0 ? a.face : -a.face; m.emit('release', { a, v, move, L }); return; }
     const ringout = move.tags && move.tags.includes('ringout');
     if (v.hp <= 0 && m.koAllowed(v)) m.knockOut(v, a, a.face * vel[0] * k, vel[1], vel[2] * a.face);
     else {
@@ -8271,9 +8289,11 @@ class AIController {
     const f = this.f, w = f.whip;
     if (!w || !w.back) return;
     const a = w.by;
-    if (a && Math.abs(a.x - f.x) < 80 && w.t > .3) {
-      if (this.rng.chance(this.D.dodge * .6)) this.tap('dodge');
-      else if (this.rng.chance(this.D.counter * 1.2 + .05)) this.tap('atk');
+    if (a && Math.abs(a.x - f.x) < B.catchRange + 40 && w.t > .3) {   // decided before the catch can reach them
+      // one roll per trip back (2026-12-03: a roll every frame made the catch almost never land)
+      if (!w.aiPlan) w.aiPlan = this.rng.chance(this.D.dodge * .6) ? 'dodge' : this.rng.chance(this.D.counter * 1.2 + .05) ? 'atk' : 'none';
+      if (w.aiPlan === 'dodge') this.tap('dodge');
+      else if (w.aiPlan === 'atk') this.tap('atk');
     }
   }
   enterRing() {
@@ -13504,7 +13524,7 @@ class HUD {
           const key = (mods[slot] ? inp.label(mods[slot]) + '+' : '') + inp.label('grab');
           drawText(g, `${key}  ${SYNERGY[id].name}`, 132 + i % 2 * 194, y + Math.floor(i / 2) * 14, { size: 11, color: '#ffd65a' });
         });
-      }
+      } else P.push([[inp.label('grab')], f.catchHold > 0 ? '받아치기 대기!' : `받아치기: ${(MOVES[f.moves.catch || 'backBody'] || {}).name || '받아치기'}`]);
     }
     if (f.follow && !f.follow.want) {
       const F = f.follow;

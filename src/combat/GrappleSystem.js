@@ -38,13 +38,12 @@ export class GrappleSystem {
     if (dv) { const c = this.dashCheck(f); if (c.ok) { const momentum = attackMomentum(f); f.fin -= B.dashSigCost; f.sigCd = B.dashSigCd; f.dash = false; m.emit('dashSig', { f, v: dv, id: c.id }); return m.wrestle.start(f, dv, c.id, { momentum }); } m.emit('deny', { f, why: c.why, mv: MOVES[c.id] }); }
     // catch somebody flying back from the ropes
     const run = this.whipTarget(f);
-    if (run && f.ground) {
-      f.face = sgn(run.x - f.x) || f.face;
-      const S = this.catchSynergy(f, run, I), id = S ? SYNERGY[S].b : f.moves.catch || 'backBody';
-      return m.wrestle.start(f, run, id, { noReverse: true, whipCatch: true, synergy: S, power: S ? SYNERGY[S].power : 1 });
-    }
+    if (run && f.ground) return this.catchRun(f, run, I);
     const v = this.grabTarget(f);
     if (v) return this.beginHold(f, v);
+    // still too far: the press waits for them (the prompt shows from catchEarly) instead of shoving the air
+    const early = f.ground && this.whipTarget(f, B.catchEarly);
+    if (early) { f.catchHold = B.catchHold; f.catchI = { mx: I.mx, up: I.up, down: I.down, slot: I.slot }; f.face = sgn(early.x - f.x) || f.face; m.emit('catchReady', { f, v: early }); return true; }
     const c = P.loose(f, CHAIR.pickR);
     if (c) return P.pick(f, c);
     // counter a chair coming up: K during the swing takes it
@@ -66,7 +65,13 @@ export class GrappleSystem {
     if (f.fin < B.dashSigCost) return { ok: false, id, why: `게이지 ${B.dashSigCost} 필요` };
     return { ok: true, id, why: '' };
   }
-  whipTarget(f, range = 66) {
+  catchRun(f, run, I) {
+    const m = this.m;
+    f.face = sgn(run.x - f.x) || f.face; f.catchHold = 0; f.catchI = null;
+    const S = this.catchSynergy(f, run, I), id = S ? SYNERGY[S].b : f.moves.catch || 'backBody';
+    return m.wrestle.start(f, run, id, { noReverse: true, whipCatch: true, synergy: S, power: S ? SYNERGY[S].power : 1 });
+  }
+  whipTarget(f, range = B.catchRange) {
     return f.nearestFoe(range, o => o.side === f.side && o.st === 'WHIPPED' && o.whip?.back && o.inv <= 0 && sgn(f.x - o.x) === o.whip.dir);
   }
   catchOptions(f, v) {

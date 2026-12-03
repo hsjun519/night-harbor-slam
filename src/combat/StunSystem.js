@@ -1,5 +1,7 @@
 // STUN gauge: regeneration after a quiet moment, and the knock-down when it runs out.
 import { BALANCE as B } from '../data/balance.js';
+// the stun gauge a body gets back when a down ends (it shrinks a little with every down)
+export function getUpStun(f) { return f.maxStun * Math.max(B.stunAfterDownMin, B.stunAfterDown - B.stunAfterDownLoss * (f.downs - 1)); }
 
 export class StunSystem {
   constructor(match) { this.m = match; }
