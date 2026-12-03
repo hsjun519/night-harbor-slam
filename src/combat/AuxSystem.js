@@ -3,7 +3,7 @@
 //   - the dash move (번개 커터 / 돌파 태클): dashing into a standing foe; into one who just pressed L, their counter
 //   - 로프에 걸기 (a 보조 기술, free, 8 s between hangs): a foe who is down, staggering, being knocked back, dashing or
 //     coming off the ropes is whipped onto the nearest rope the way they were going and hangs there 3 s (the clock
-//     starts when they are on it). Their stun gauge cannot break while they hang, and nobody hangs them again for 5 s.
+//     starts when they are on it). A strike of yours that knocks them back can be cancelled into it (hitCancel). Their stun gauge cannot break while they hang, and nobody hangs them again for 5 s.
 //     No mashing out (2026-12-03, second list): the one way out early is L against a move, like any other reversal:
 //     in the 반동 회전 킥's window, or just before the 로프 드롭킥 lands. Both turn into 로프 반격 래리어트.
 //   - 반동 회전 킥 (I on a hung foe, energy 25; L in its window turns it round): the runner goes to the far rope, comes back off it and
@@ -169,6 +169,17 @@ export class AuxSystem {
     f.hangCd = B.ropeHangCd;
     m.emit('ropeHangStart', { a: f, v, dir });
     return true;
+  }
+  // I out of a strike that landed, in the window L and Space have (CharacterController ATTACK): 로프에 걸기 on a foe it
+  // knocked back. Without it a foe reeling from your own hit was never in reach: the strike's recovery outlasts the reel
+  hitCancel(f) {
+    const S = f.auxSet, m = this.m;
+    f.auxWant = null;
+    if (!S || !S.has('ropeHang') || f.hangCd > 0 || !f.ground || f.prop || f.link || m.phase !== 'fight') return false;
+    const v = this.hangTarget(f);
+    if (!v) return false;
+    f.atk = null; f.set('IDLE', { force: true });
+    return this.ropeHang(f, v);
   }
   // the whipped body reaches the rope (CharacterController WHIPPED)
   hangOn(v, dir) {

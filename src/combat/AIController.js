@@ -193,6 +193,7 @@ export class AIController {
     this.kickAt = clamp(.4 + this.rng.next() * 1.2, 0, Math.max(0, three - p.need / rate - .15));
   }
   pinMash(p, dt) { if (p.t > (this.kickAt != null ? this.kickAt : 99)) return this.rng.chance(dt * this.D.mash * 1.4) ? 1 : 0; return this.rng.chance(dt * this.D.mash * .25) ? 1 : 0; }
+  wantsHangCancel() { return this.rng.chance(.03 + this.D.pick * .1); }   // rare: the 로프에 걸기 goal does most of its hanging
   wantsHang() { const f = this.f; return this.rng.chance(this.D.hang * .5 * (.55 + f.hp / f.maxHp * .7)); }
   // ---- goals ----
   plan() {
@@ -677,6 +678,11 @@ export class AIController {
   // 보조 기술 that answer what the foe is doing (the same options and costs a person has)
   auxReact(dt) {
     const f = this.f, m = f.match;
+    // 로프에 걸기 out of its own strike that landed (AuxSystem.hitCancel): the last hit of its chain or a big one, now and then
+    if (f.st === 'ATTACK' && f.atk && f.atk.connected && !f.atk.hangTry && (f.atk.chain === f.chain.length - 1 || f.atk.def.lv >= 3) && f.auxSet && f.auxSet.has('ropeHang') && f.hangCd <= 0 && m.aux.hangTarget(f)) {
+      f.atk.hangTry = 1;
+      if (this.wantsHangCancel()) { f.auxWant = 'ropeHang'; this.tap('aux'); this.note = '로프에 걸기'; return true; }
+    }
     if (!f.auxSet || !f.auxSet.has('cutterCounter') || f.sigCd > 0 || f.fin < B.cutterCounterCost || !f.ground || !f.fsm.is('IDLE', 'MOVE', 'GUARD')) return false;
     const v = m.aux.counterTarget(f);
     if (!v) return false;
@@ -729,5 +735,10 @@ export class AIController {
     else if (b === 'attack') { if (t && Math.abs(t.x - f.x) < 60) { f.face = sgn(t.x - f.x); if (this.rng.chance(dt * 3)) this.tap('atk'); } }
     else if (b === 'dodge') { if (this.defend(dt)) return; }
     else if (b === 'ai') { this.behavior = null; }
+    else if (b === 'charge' && t) {   // 파식대 학원's 역습 커터 lesson: back off along the ring, then run at them; again and again
+      const ar = f.match.arena, dir = sgn(t.x - f.x) || f.face, far = Math.abs(t.x - f.x), wall = dir > 0 ? ar.ropeL + 70 : ar.ropeR - 70;
+      if (!this.chargeGo) { if (far < 260 && Math.abs(f.x - wall) > 14) I.mx = -dir; else { this.chargeGo = 1; this.chargeT = 0; } }
+      else { this.chargeT += dt; f.face = dir; I.mx = dir; f.running = true; if (far < 36 || this.chargeT > 2.6 || !f.fsm.is('IDLE', 'MOVE')) { this.chargeGo = 0; f.running = false; } }
+    }
   }
 }

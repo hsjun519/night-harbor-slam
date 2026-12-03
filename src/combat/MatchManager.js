@@ -287,7 +287,7 @@ export class MatchManager extends Emitter {
     const now = this.time, log = v.dmgLog || [];
     let recent = 0; for (let i = 0; i < log.length; i += 2) if (now - log[i] <= 5) recent += log[i + 1];
     const total = Math.min(1, v.dmgTaken / Math.max(1, v.maxHp)), big = v.bigAt != null && now - v.bigAt <= B.pinBigWindow;
-    const need = (B.pinBase + B.pinTotal * total + B.pinRecent * Math.min(B.pinRecentCap, recent / Math.max(1, v.maxHp)) + (big ? B.pinBig : 0) + B.pinPerTry * (v.pinTries - 1)) * (1 + ((o.bonus || 1) - 1) * B.pinFollowK);
+    const need = (B.pinBase + B.pinTotal * total + B.pinRecent * Math.min(B.pinRecentCap, recent / Math.max(1, v.maxHp)) + (big ? B.pinBig : 0) + (v.hp <= 0 ? B.pinSpent : 0) + B.pinPerTry * (v.pinTries - 1)) * (1 + ((o.bonus || 1) - 1) * B.pinFollowK);
     this.pin = { a, v, t: 0, count: 0, next: o.quick ? .4 : .55, kick: 0, need, struggle: 0, bonus: o.bonus || 1, pressure: clamp((need - 30) / 150, 0, 1), big };
     a.pin = v.pin = this.pin;
     this.ref.act = 'count'; this.ref.target = v;

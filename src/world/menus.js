@@ -11,6 +11,8 @@ import { drawPortrait } from '../render/head.js';
 import { CHARACTERS } from '../data/characters.js';
 import { MOVES, FINISHERS } from '../data/moves.js';
 import { ATTACKS } from '../data/balance.js';
+import { AUX, AUX_LESSON, AUX_SLOT3_LV, AUX_MASTERY, auxSlotOpen, auxKeys } from '../data/auxMoves.js';
+import { COUNTERS, SPECIALS } from '../data/combos.js';
 import { questActive, questDeadline, questText } from './quests.js';
 import { BALANCE as B } from '../data/balance.js';
 import { MODES } from '../combat/MatchManager.js';
@@ -527,12 +529,51 @@ export class SynergyMenu extends Menu {
   }
 }
 
+// 파식대 학원's I lessons: pay, then the practice ring (the situation first, then the move); a lesson not finished is
+// free the next time
+export class AuxLessonMenu extends Menu {
+  list() { return Object.keys(AUX_LESSON); }
+  update(dt) {
+    super.update(dt); const L = this.list(), c = this.c, d = c.d, A = this.game.audio, W = this.W;
+    this.nav(L.length);
+    if (this.back()) return;
+    if (!this.ok() || !L[this.sel]) return;
+    const id = L[this.sel], T = AUX_LESSON[id], known = (d.aux && d.aux.known) || [];
+    if (known.includes(id)) { W.toast('이미 배운 보조 기술이다. Tab → 상황 기술에서 I 칸에 넣는다.'); return; }
+    if (d.fame < T.fame) { A.sfx('deny'); W.toast(`명성 ${T.fame} 이상 필요`, '#ff8a8a'); return; }
+    const paid = d.auxPaid && d.auxPaid[id];
+    if (!paid && !c.pay(T.price)) { A.sfx('deny'); W.toast('수업료가 모자란다', '#ff8a8a'); return; }
+    d.auxPaid = d.auxPaid || {}; d.auxPaid[id] = 1; c.save(); W.closeTop(); A.sfx('ok'); W.auxLesson(id);
+  }
+  draw(u) {
+    const d = this.c.d, L = this.list(), known = (d.aux && d.aux.known) || [], key = this.game.input.label('aux');
+    this.frame(u, `파식대 학원 — 보조 기술 강습 (${key} 키)`, 60, 24, 520, 312, '#ff8a2b');
+    L.forEach((id, i) => {
+      const X = AUX[id], T = AUX_LESSON[id], y = 50 + i * 54, on = i === this.sel, has = known.includes(id), paid = d.auxPaid && d.auxPaid[id];
+      rect(u, on ? '#26315f' : '#141a36', 72, y, 496, 50);
+      drawText(u, X.name + (has ? ' [습득]' : ''), 80, y + 3, { size: 11, color: has ? UI.faint : on ? '#ffffff' : '#ffb347', bold: !has });
+      drawText(u, fitText('조건: ' + auxKeys(X.how, a => this.game.input.label(a)), 390), 80, y + 18, { size: 11, color: '#9be3ff' });
+      drawText(u, fitText(X.desc, 404), 80, y + 33, { size: 11, color: UI.dim });   // clear of the energy on the right
+      if (!has) {
+        drawText(u, paid ? '무료(다시 받기)' : fmtMoney(T.price), 560, y + 3, { size: 11, align: 'r', color: UI.money });
+        drawText(u, `명성 ${T.fame}`, 560, y + 18, { size: 11, align: 'r', color: d.fame >= T.fame ? UI.fame : '#ff8a8a' });
+      }
+      drawText(u, X.cost ? `에너지 ${X.cost}` : '에너지 없음', 560, y + 33, { size: 11, align: 'r', color: UI.faint });
+    });
+    drawText(u, `배운 기술은 Tab → 상황 기술에서 ${key} 칸에 넣는다 · 칸은 둘, 레벨 ${AUX_SLOT3_LV}에 셋째 칸`, 320, 270, { size: 11, align: 'c', color: '#c9d4ff' });
+    this.foot(u, '↑↓ 고르기 · Enter 수업료 내고 연습 링으로 · Esc 나가기', 320);
+  }
+}
+
 // ---- Tab: player info ----
 // One layout for all five tabs, so the eye always knows where to go: the tabs, a slim header (who, level, XP, the
 // finisher), the tab's list on the left, everything about the selected line in the panel on the right, and this
 // tab's keys at the bottom. Nothing is said twice and nothing runs over an edge.
 const POS_NAMES = { front: '정면 잡기', rear: '정면 잡기' }, SLOT_KEYS = SLOT_KEY;
-const INFO_TABS = [['능력치', '#6be38a'], ['커리어', '#49d6ff'], ['기술', '#ffd65a'], ['소지품', '#ff9ad5'], ['시너지', '#c98aff']];
+const INFO_TABS = [['능력치', '#6be38a'], ['커리어', '#49d6ff'], ['기술', '#ffd65a'], ['소지품', '#ff9ad5'], ['시너지', '#c98aff'], ['상황 기술', '#ff8a2b']];
+// 상황 기술: how each counter with energy goes (COUNTERS' keys), and the page's groups in order
+const COUNTER_HOW = { dash: '돌진 기술이나 서 있는 몸으로 날아드는 다이브에 맞기 직전 L', run: '달려오며 치는 공격에 맞기 직전 L', heavy: '서서 치는 큰 공격에 맞기 직전 L', stomp: '쓰러져 있을 때 짓밟기에 맞기 직전 L' };
+const SIT_GROUPS = [['aux', 'I 보조 기술 칸', '파식대 학원 강습으로 배운다'], ['i', 'I 그 밖의 상황', '누구나'], ['space', 'Space 에너지 기술', '정면으로 잡은 뒤'], ['corner', '코너', '앉히기 · 코너 위'], ['counter', 'L 에너지 반격', '맞기 직전']];
 const STAT_HELP = {
   hp: '체력의 크기. 많을수록 오래 버틴다.',
   stun: '기절 게이지의 크기. 클수록 휘청거리지 않는다.',
@@ -612,6 +653,7 @@ export class InfoMenu extends Menu {
     if (this.tab === 0) return Object.keys(STAT_GROWTH);
     if (this.tab === 2) { const r = []; for (const s of ['n', 'f', 'b', 'u', 'd', 'q', 'e', 'r', 'fk']) r.push({ pos: 'front', s }); r.push({ pos: 'catch' }, { pos: 'counter' }); return r; }
     if (this.tab === 3) return ['bandage', 'bigBandage', 'champBandage', 'drink'].filter(k => (d.items[k] || 0) > 0);
+    if (this.tab === 5) return this.sitRows();
     if (this.tab === 4) {   // learnable first, then learned, then the ones still missing a move
       if (!d.synBook) return [];
       return synRows(d).map((id, i) => [id, i]).sort((a, b) => SYN_ORDER[synStatus(d, a[0])] - SYN_ORDER[synStatus(d, b[0])] || a[1] - b[1]).map(e => e[0]);
@@ -623,8 +665,9 @@ export class InfoMenu extends Menu {
     const inp = this.game.input, A = this.game.audio, c = this.c, d = c.d;
     if (this.pick) { this.pickUpdate(); return; }
     if (this.pickFin) { this.finUpdate(); return; }
+    if (this.pickAux) { this.auxPickUpdate(); return; }
     if (this.tab === 2 && inp.rawPressed('KeyF')) { const L = c.finKnown(); if (L.length > 1) { this.pickFin = { i: Math.max(0, L.indexOf(d.finisher)), list: L.slice() }; A.sfx('ok'); } else { A.sfx('deny'); this.W.toast('아직 다른 피니셔를 모른다'); } return; }
-    if (inp.pressed('left') || inp.pressed('right')) { this.tab = (this.tab + (inp.pressed('left') ? 4 : 1)) % 5; this.sel = 0; this.top = 0; A.sfx('ui'); }
+    if (inp.pressed('left') || inp.pressed('right')) { this.tab = (this.tab + (inp.pressed('left') ? 5 : 1)) % 6; this.sel = 0; this.top = 0; A.sfx('ui'); }
     const R = this.rows();
     this.nav(R.length);
     if (inp.pressed('info') || this.back()) { if (inp.pressed('info')) this.W.closeTop(); return; }
@@ -636,6 +679,14 @@ export class InfoMenu extends Menu {
         if (!list.length) { A.sfx('deny'); this.W.toast('이 칸에 쓸 수 있는 기술을 아직 모른다'); return; }
         this.pick = { pos: r.pos, s: r.s, i: Math.max(0, list.indexOf(sp ? d.moves[r.pos] : d.moves[r.pos][r.s])), list }; A.sfx('ok');
       }
+      if (this.tab === 5) {
+        const r = R[this.sel], A0 = d.aux || { known: [], slots: [] };
+        if (r.g !== 'aux') return;
+        if (!auxSlotOpen(d, r.i)) { A.sfx('deny'); this.W.toast(`레벨 ${AUX_SLOT3_LV}에 열리는 칸이다`); return; }
+        if (!A0.known.length) { A.sfx('deny'); this.W.toast('배운 보조 기술이 없다. 부두의 파식대 학원 강습에서 배운다.'); return; }
+        const list = [null, ...A0.known];
+        this.pickAux = { slot: r.i, list, i: Math.max(0, list.indexOf(A0.slots[r.i] || null)) }; A.sfx('ok');
+      }
       if (this.tab === 3) { const k = R[this.sel], it = SHOP_ITEMS.find(i => i.id === k); d.items[k]--; if (it.inj) { const h = c.healInjury(it.inj); this.W.toast(`${it.name} 사용: 부상 -${Math.round(h)}%`, '#c86bff'); } if (it.fat) { d.fatigue = Math.max(0, d.fatigue - it.fat); this.W.toast(`${it.name}: 피로 -${it.fat}`, '#9be36b'); } A.sfx('heal'); c.save(); if (this.sel >= this.rows().length) this.sel = Math.max(0, this.rows().length - 1); }
     }
   }
@@ -646,6 +697,13 @@ export class InfoMenu extends Menu {
     if (inp.menuPressed('cancel')) { this.pick = null; A.sfx('back'); return; }
     if (inp.menuPressed('confirm')) { if (P.s) this.c.equipMove(P.pos, P.s, P.list[P.i]); else this.c.equipSpecial(P.pos, P.list[P.i]); this.pick = null; A.sfx('good'); this.c.save(); }
   }
+  auxPickUpdate() {
+    const inp = this.game.input, A = this.game.audio, P = this.pickAux;
+    if (inp.pressed('up')) { P.i = (P.i + P.list.length - 1) % P.list.length; A.sfx('ui'); }
+    if (inp.pressed('down')) { P.i = (P.i + 1) % P.list.length; A.sfx('ui'); }
+    if (inp.menuPressed('cancel')) { this.pickAux = null; A.sfx('back'); return; }
+    if (inp.menuPressed('confirm')) { const id = P.list[P.i] || null; this.c.equipAux(P.slot, id); this.pickAux = null; A.sfx('good'); this.c.save(); this.W.toast(id ? `${this.game.input.label('aux')} 칸 ${P.slot + 1}: ${AUX[id].name}` : `${this.game.input.label('aux')} 칸 ${P.slot + 1}을 비웠다`, '#ff8a2b'); }
+  }
   finUpdate() {
     const inp = this.game.input, A = this.game.audio, P = this.pickFin, d = this.c.d;
     if (inp.pressed('up')) { P.i = (P.i + P.list.length - 1) % P.list.length; A.sfx('ui'); }
@@ -655,7 +713,8 @@ export class InfoMenu extends Menu {
   }
   keysText() {
     const T = this.tab, base = '←→ 탭 · Tab/Esc 닫기';
-    if (this.pick || this.pickFin) return '↑↓ 고르기 · Enter 장착 · Esc 취소';
+    if (this.pick || this.pickFin || this.pickAux) return '↑↓ 고르기 · Enter 장착 · Esc 취소';
+    if (T === 5) return `↑↓ 고르기 · Enter I 칸 바꾸기 · ${base}`;
     if (T === 0) return `↑↓ 고르기 · Enter 포인트 쓰기 · ${base}`;
     if (T === 2) return `↑↓ 고르기 · Enter 기술 바꾸기 · F 피니셔 바꾸기 · ${base}`;
     if (T === 3) return this.rows().length ? `↑↓ 고르기 · Enter 쓰기 · ${base}` : base;
@@ -669,18 +728,19 @@ export class InfoMenu extends Menu {
     panel(u, 12, 10, 616, 340, { accent: col });
     this.drawTabs(u);
     this.drawHeader(u);
-    [this.drawStats, this.drawCareer, this.drawMoves, this.drawItems, this.drawSynergy][T].call(this, u, col);
+    [this.drawStats, this.drawCareer, this.drawMoves, this.drawItems, this.drawSynergy, this.drawSituation][T].call(this, u, col);
     drawText(u, this.keysText(), 320, 331, { size: 11, align: 'c', color: UI.faint });
     if (this.pickFin) this.drawFinPick(u);
     if (this.pick) this.drawPick(u);
+    if (this.pickAux) this.drawAuxPick(u);
   }
   drawTabs(u) {
     const d = this.c.d, ready = d.synBook ? synRows(d).filter(id => synStatus(d, id) === 'ready').length : 0;
     INFO_TABS.forEach(([name, col], i) => {
-      const x = 20 + i * 120, on = i === this.tab, badge = i === 0 && d.points > 0 ? d.points : i === 2 ? this.c.newCount('moves') + this.c.newCount('evo') : i === 4 ? ready + this.c.newCount('syn') : 0;
-      rect(u, on ? '#26315f' : '#111735', x, 16, 116, 20);
-      if (on) rect(u, col, x, 34, 116, 2);
-      const tw = textWidth(name, 14, 1, on), bw = badge ? textWidth(String(badge), 11) + 8 : 0, tx = x + 58 - (tw + (badge ? bw + 4 : 0)) / 2;
+      const x = 20 + i * 100, on = i === this.tab, badge = i === 0 && d.points > 0 ? d.points : i === 2 ? this.c.newCount('moves') + this.c.newCount('evo') : i === 4 ? ready + this.c.newCount('syn') : i === 5 ? this.c.newCount('aux') : 0;
+      rect(u, on ? '#26315f' : '#111735', x, 16, 96, 20);
+      if (on) rect(u, col, x, 34, 96, 2);
+      const tw = textWidth(name, 14, 1, on), bw = badge ? textWidth(String(badge), 11) + 8 : 0, tx = x + 48 - (tw + (badge ? bw + 4 : 0)) / 2;
       drawText(u, name, tx, 19, { color: on ? '#ffffff' : UI.dim, bold: on });
       if (badge) { rect(u, i === 0 ? '#2f8a4a' : '#8a6a1a', tx + tw + 4, 20, bw, 13); drawText(u, String(badge), tx + tw + 4 + bw / 2, 21, { size: 11, align: 'c', color: '#ffffff' }); }
     });
@@ -885,6 +945,107 @@ export class InfoMenu extends Menu {
     P.text(S.how, '#9be3ff', 4);
     if (S.power > 1) P.kv('위력', `${S.power}배`, '#ffd65a');
     if (st !== 'learned') P.kv('수업료', d.synPaid && d.synPaid[id] ? '무료(다시 배우기)' : fmtMoney(S.cost), '#ffd65a');
+  }
+  // ---- 상황 기술: the I slots (equipped here), then what I, Space, the corner and L with energy do, each with where it
+  // goes, the energy, health and stun, and its mastery
+  sitRows() {
+    const c = this.c, d = c.d, R = [0, 1, 2].map(i => ({ g: 'aux', i }));
+    const dash = CHARACTERS.rookie.dashSig || (c.stats.weight >= 105 ? 'spear' : 'cutter');
+    R.push({ g: 'i', id: dash, key: 'I', how: '달리다가 서 있는 상대 앞에서 I', cost: B.dashSigCost });
+    R.push({ g: 'i', id: 'reboundKick', key: 'I', how: '로프에 걸린 상대에게 I (로프에 걸기를 장착했을 때)', cost: B.reboundKickCost });
+    for (const [id, how] of [['ropeKick', '정면으로 잡고, 바라보는 쪽 로프 가까이에서 Space'], ['shoulderLift', '정면으로 잡고 로프에서 멀 때 Space · 멘 채로 K: 일렉트릭 체어 드롭 · 코너 앞에서 K: 턴버클에 앉힌다'], ['superGerman', '턴버클에 앉힌 상대 앞에서 Space']]) R.push({ g: 'space', id, key: 'Space', how, cost: SPECIALS[id] });
+    R.push({ g: 'corner', id: 'cornerBackdrop', key: 'K', how: '턴버클에 앉힌 상대 앞에서 K', cost: 0 }, { g: 'corner', id: 'elecChair', key: 'K', how: '어깨에 멘 상대를 링 가운데에서 K', cost: 0 });
+    R.push({ g: 'corner', dive: d.moves.topStand || 'missileDropkick', key: 'J', how: '코너 위에서 서 있는 상대에게 J' }, { g: 'corner', dive: d.moves.topDown || c.styleDef.dive, key: 'J', how: '코너 위에서 누운 상대에게 J' });
+    for (const [k, C] of Object.entries(COUNTERS)) R.push({ g: 'counter', id: C.id, name: C.name, key: 'L', how: COUNTER_HOW[k] || '맞기 직전 L', cost: C.cost });
+    return R;
+  }
+  drawSituation(u, col) {
+    const c = this.c, d = c.d, R = this.rows(), A0 = d.aux || { known: [], slots: [] }, ik = this.game.input.label('aux');
+    const keyOf = k => (k === 'I' ? ik : k === 'Space' ? this.game.input.label('fin') : k === 'K' ? this.game.input.label('grab') : k === 'L' ? this.game.input.label('dodge') : this.game.input.label('atk'));
+    const lines = [];
+    for (const [g, name, note] of SIT_GROUPS) { lines.push({ h: name, note }); R.forEach((r, i) => { if (r.g === g) lines.push({ r, i }); }); }
+    const VIS = 13, at = lines.findIndex(L => L.i === this.sel);
+    if (at - 1 < this.top) this.top = Math.max(0, at - 1);
+    if (at >= this.top + VIS) this.top = at - VIS + 1;
+    lines.slice(this.top, this.top + VIS).forEach((L, j) => {
+      const y = 80 + j * 18;
+      if (L.h) { infoHead(u, L.h, 24, y + 3, col, L.note); return; }
+      const r = L.r, on = L.i === this.sel && !this.pickAux;
+      infoRow(u, 22, y, 370, 16, on, col);
+      if (r.g === 'aux') {
+        const id = A0.slots[r.i], open = auxSlotOpen(d, r.i), X = id && AUX[id];
+        keycap(u, ik, 27, y + 1); drawText(u, String(r.i + 1), 44, y + 2, { size: 11, color: UI.faint });
+        if (!open) { drawText(u, `잠김 · 레벨 ${AUX_SLOT3_LV}에 열린다`, 82, y + 2, { size: 11, color: UI.faint }); return; }
+        const nw = X && this.news.aux && this.news.aux.includes(id);
+        if (nw) drawText(u, '새', 82, y + 2, { size: 11, color: '#ff8a2b', bold: true });
+        drawText(u, X ? X.name : A0.known.length ? '비어 있음 · Enter로 넣기' : '비어 있음 · 파식대 학원에서 배운다', nw ? 98 : 82, y + 2, { size: 11, color: X ? (on ? '#ffffff' : '#ffb347') : UI.faint });
+        if (X) { drawText(u, X.cost ? `에너지 ${X.cost}` : '', 250, y + 2, { size: 11, color: UI.dim }); const I = masteryInfo(c.masteryOf(AUX_MASTERY[id])); gauge(u, 306, y + 7, 42, 3, I.k, 'fin', { col: I.max ? '#ffd65a' : '#49d6ff' }); drawText(u, lvText(I.lv), 388, y + 2, { size: 11, align: 'r', color: I.lv ? '#9be3ff' : UI.faint }); }
+        return;
+      }
+      const kw = keycap(u, keyOf(r.key), 27, y + 1), name = r.dive ? (ATTACKS[r.dive] || {}).name : r.name || (MOVES[r.id] || {}).name;
+      drawText(u, fitText(name || '-', 150), Math.max(82, 27 + kw + 6), y + 2, { size: 11, color: on ? '#ffffff' : '#c9d4ff' });
+      if (r.cost) drawText(u, `에너지 ${r.cost}`, 250, y + 2, { size: 11, color: UI.dim });
+      if (r.id) { const I = masteryInfo(c.masteryOf(r.id)); gauge(u, 306, y + 7, 42, 3, I.k, 'fin', { col: I.max ? '#ffd65a' : '#49d6ff' }); drawText(u, lvText(I.lv), 388, y + 2, { size: 11, align: 'r', color: I.lv ? '#9be3ff' : UI.faint }); }
+    });
+    if (lines.length > VIS) drawText(u, `${this.sel + 1} / ${R.length}`, 386, 315, { size: 11, align: 'r', color: UI.faint });
+    const r = R[this.sel]; if (!r) return;
+    const P = infoPane(u, 400, 78, 218, 240, col);
+    if (r.g === 'aux') {
+      const id = A0.slots[r.i], X = id && AUX[id];
+      P.foot(auxSlotOpen(d, r.i) ? (A0.known.length ? 'Enter: 넣을 기술 고르기 · 빼기' : '부두의 파식대 학원 → 보조 기술 강습') : `레벨 ${AUX_SLOT3_LV}에 열린다`, '#ff8a2b');
+      P.label(`${ik} 칸 ${r.i + 1} · 배운 기술 ${A0.known.length}개`);
+      if (!X) { P.title(auxSlotOpen(d, r.i) ? '비어 있음' : '잠긴 칸', UI.dim); P.text(A0.known.length ? '배운 보조 기술을 넣는다. 조건이 맞는 순간 화면 아래에 기술 이름이 뜨고, 그때 누른다.' : '보조 기술은 부두의 파식대 학원에서 연습 링 강습으로 배운다. 상황을 먼저 만들고, 그다음 누르는 기술이다.'); return; }
+      P.title(X.name, '#ffb347');
+      P.text(auxKeys(X.how, a => this.game.input.label(a)), '#9be3ff', 3);
+      P.text(X.desc, '#c9d4ff', 4);
+      P.rule();
+      P.kv('에너지', X.cost ? String(X.cost) : '없음');
+      if (X.cd) P.kv('다시 쓰기까지', `${X.cd}초`);
+      const I = masteryInfo(c.masteryOf(AUX_MASTERY[id]));
+      P.kv('숙련', lvText(I.lv), I.max ? '#ffd65a' : '#9be3ff'); P.bar(I.k, 'fin', I.max ? '#ffd65a' : '#49d6ff');
+      return;
+    }
+    if (r.dive) {
+      const D = ATTACKS[r.dive] || {};
+      P.foot('코너 위에서 쓰는 기술은 상대가 서 있는지 누웠는지로 정해진다', UI.dim);
+      P.label(`${keyOf('J')} · 코너 위`);
+      P.title(D.name || '-');
+      P.text(r.how, '#9be3ff', 2);
+      P.text(D.desc || '', '#c9d4ff', 5);
+      P.rule();
+      P.kv('기절', String(D.stun || 0));
+      return;
+    }
+    const m = MOVES[r.id] || {};
+    P.label(`${keyOf(r.key)} · ${r.cost ? `에너지 ${r.cost}` : '에너지 없음'}`);
+    P.title(r.name || m.name || '-');
+    P.text(r.how, '#9be3ff', 3);
+    if (m.desc) P.text(m.desc, '#c9d4ff', 3);
+    P.rule();
+    if (m.hp != null) P.kv('피해 · 기절', `${m.hp} · ${m.stun || 0}`);
+    const I = masteryInfo(c.masteryOf(r.id));
+    P.kv('숙련', lvText(I.lv), I.max ? '#ffd65a' : '#9be3ff'); P.bar(I.k, 'fin', I.max ? '#ffd65a' : '#49d6ff');
+    P.kv('숙련 피해', `+${Math.round(I.bonus * 100)}%`);
+  }
+  drawAuxPick(u) {
+    const P = this.pickAux, d = this.c.d, cur = (d.aux && d.aux.slots[P.slot]) || null, ik = this.game.input.label('aux');
+    fade(u, .4);
+    panel(u, 120, 84, 400, 232, { accent: '#ff8a2b' });
+    drawText(u, `${ik} 칸 ${P.slot + 1}에 넣을 보조 기술`, 132, 92, { color: '#ff8a2b', bold: true });
+    P.list.slice(0, 9).forEach((id, i) => {
+      const on = i === P.i, y = 112 + i * 18;
+      infoRow(u, 130, y, 200, 16, on, '#ff8a2b');
+      drawText(u, id ? AUX[id].name : '(비우기)', 136, y + 2, { size: 11, color: on ? '#ffffff' : id ? '#ffb347' : UI.faint });
+      if (id === cur) rect(u, '#6be38a', 316, y + 6, 5, 5);
+    });
+    const id = P.list[P.i], X = id && AUX[id];
+    const Q = infoPane(u, 338, 110, 172, 196, '#ff8a2b');
+    if (!X) { Q.title('비우기', UI.dim); Q.text('이 칸을 비워 둔다.'); return; }
+    Q.title(X.name, '#ffb347');
+    if (id === cur) Q.label('● 지금 이 칸에 있다', '#6be38a');
+    else if (d.aux.slots.includes(id)) Q.label(`지금 칸 ${d.aux.slots.indexOf(id) + 1}에 있다: 옮긴다`, UI.dim);
+    Q.text(auxKeys(X.how, a => this.game.input.label(a)), '#9be3ff', 3);
+    Q.text(X.desc, '#c9d4ff', 4);
   }
   // the move picker and the finisher picker: a list and the selected one's card
   drawPick(u) {

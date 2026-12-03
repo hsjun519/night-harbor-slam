@@ -1,6 +1,7 @@
 // A match on screen: simulation + camera + effects + sound + HUD + pause + results.
 import { VIEW_W, VIEW_H, clamp, damp, fmtTime, sgn, josa } from '../core/util.js';
 import { SIGNATURES, SPECIALS } from '../data/combos.js';
+import { AUX_HIT } from '../data/auxMoves.js';
 import { MatchManager, MODES } from '../combat/MatchManager.js';
 import { OCEAN_AD, ArenaRenderer } from '../render/ArenaRenderer.js';
 import { FighterRenderer } from '../render/FighterRenderer.js';
@@ -59,6 +60,7 @@ export class MatchScene {
     this.wire();
     this.tut = cfg.tutorial ? new Tutorial(this) : null; this.tutDone = false;
     this.lesson = cfg.lesson || null; this.lessonDone = 0;
+    if (this.lesson && this.lesson.aux) this.auxLessonSetup();
     const tint = this.m.arenaDef.tint || [1, 1, 1];
     game.screen.resetFx(); game.screen.goal.tint = tint.slice(); game.screen.fx.tint = tint.slice();
     game.audio.music(cfg.music || (cfg.mode === 'rumble' || cfg.mode === 'royal' ? 'rumble' : cfg.boss ? 'boss' : 'match'));
@@ -70,16 +72,29 @@ export class MatchScene {
   }
   // a lesson in the gym ring: what to do, at the bottom where it hides nothing (the grab menu is up top); the first
   // 시너지 lesson ticks its steps off one by one
+  // 파식대 학원's I lesson: where it starts, what the dummy does, and the move it waits for
+  auxLessonSetup() {
+    const L = this.lesson, m = this.m, ar = m.arena, h = m.human, v = m.fighters.find(f => f !== h);
+    if (!h || !v) return;
+    if (v.ai) v.ai.behavior = L.dummy || 'idle';
+    if (L.place === 'corner') { h.x = ar.ropeL + 26; h.face = -1; v.x = ar.ropeL + 150; v.face = -1; }
+    else { h.x = ar.mid - 70; h.face = 1; v.x = ar.mid + 90; v.face = -1; }
+    const done = () => { if (!this.lessonDone) { this.lessonDone = m.time; this.lessonStep = L.steps.length; this.game.audio.sfx('good'); } };
+    m.on('auxHit', e => { if (e.a === h && e.id === AUX_HIT[L.aux]) done(); });
+    m.on('ropeHung', e => { if (L.aux === 'ropeHang' && e.a === h) done(); });
+  }
   drawLesson(u) {
-    const L = this.lesson, S = L.steps && L.tutor ? L.steps : null, h = S ? 58 : 32, y = 318 - h;
+    const L = this.lesson, S = L.steps && (L.tutor || L.aux) ? L.steps : null, h = S ? 58 : 32, y = 318 - h;
     rect(u, 'rgba(5,6,15,.84)', 0, y, VIEW_W, h); rect(u, this.lessonDone ? '#6be38a' : '#ffd65a', 0, y, VIEW_W, 1);
-    drawText(u, `백 관장: ${L.name} — ${L.how}`, VIEW_W / 2, y + 3, { size: 11, align: 'c', color: this.lessonDone ? '#6be38a' : '#ffd65a' });
+    let top = `${L.by || '백 관장'}: ${L.name} — ${L.how}`;
+    while (top.length > 8 && textWidth(top, 11) > VIEW_W - 12) top = top.slice(0, -2) + '…';   // a long condition never runs off the screen
+    drawText(u, top, VIEW_W / 2, y + 3, { size: 11, align: 'c', color: this.lessonDone ? '#6be38a' : '#ffd65a' });
     if (S) {   // the step to do now, big; the ones done ticked off beside it
       const st = Math.min(S.length, this.lessonDone ? S.length : this.lessonStep || 0), marks = S.map((_, i) => (i < st ? '✓' : i === st ? '▶' : '·')).join(' ');
       drawText(u, marks, 40, y + 20, { size: 11, color: '#6be38a' });
-      drawText(u, st >= S.length ? '세 단계를 모두 해냈다!' : `단계 ${st + 1}/${S.length}: ${S[st]}`, VIEW_W / 2 + 20, y + 20, { size: 11, align: 'c', color: '#ffffff', bold: true });
+      drawText(u, st >= S.length ? '모든 단계를 해냈다!' : `단계 ${st + 1}/${S.length}: ${S[st]}`, VIEW_W / 2 + 20, y + 20, { size: 11, align: 'c', color: '#ffffff', bold: true });
     }
-    drawText(u, this.lessonDone ? '그거다! 몸이 기억했다.' : '더미에게 한 번 제대로 이어 보자 · Esc: 그만두기', VIEW_W / 2, y + h - 14, { size: 11, align: 'c', color: '#c9d4ff' });
+    drawText(u, this.lessonDone ? '그거다! 몸이 기억했다.' : L.aux ? '상황을 만들고, 기술 이름이 아래에 뜨면 누른다 · Esc: 그만두기' : '더미에게 한 번 제대로 이어 보자 · Esc: 그만두기', VIEW_W / 2, y + h - 14, { size: 11, align: 'c', color: '#c9d4ff' });
   }
   // a line said in the ring, over somebody's head (who: a character id, or 'me')
   sayLine(who, text, life = 2.6) {
@@ -439,6 +454,8 @@ export class MatchScene {
     if (this.tut) this.tut.update(dt);
     this.tipTick(dt);
     if (this.lessonDone && this.m.time - this.lessonDone > 2.2) { this.lessonDone = -1; this.finish(true); }
+    { const L = this.lesson, h = this.m.human; if (L && L.aux && !this.lessonDone && h && this.m.aux.options(h).some(o => o.id === L.aux && o.ok)) this.lessonStep = Math.max(this.lessonStep || 0, 1); }   // the situation is made: the move is there to use
+    { const h = this.m.human; if (h && this.cfg.career && !this.lesson && !this.tut && h.auxSet && !h.auxSet.size && !this.auxNone && this.game.input.pressed('aux') && !this.m.aux.ready(h)) { this.auxNone = 1; this.hud.toast(`${this.game.input.label('aux')} 보조 기술이 없다 — 부두의 파식대 학원 강습에서 배운다 (${this.game.input.label('info')} → 상황 기술)`, '#ffb347'); } }
     if (this.blackT > 0) this.blackT = Math.max(0, this.blackT - dt);
     for (const s of this.says) s.t += dt; if (this.says.length) this.says = this.says.filter(s => s.t < s.life);
     if (this.cfg.talk && m.phase === 'fight' && m.rules.time && m.rules.time - m.clock <= 60) this.talkOn('lastMinute');

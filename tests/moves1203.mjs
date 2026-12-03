@@ -789,5 +789,187 @@ const dropkickIn = (m, h, v, I, each) => {   // h dashes at the hung foe and jum
   }
 }
 
+// ---- 보조 기술 slots (2026-12-03, second list): a new career has none and learns them as 파식대 학원 lessons; two I
+// slots and a third at level 10; a career from before keeps its style's two and is told once; each lesson's situation,
+// from where the lesson starts, can be made and the move lands
+{
+  const { Career } = await import('../src/world/CareerManager.js');
+  const { WorldScene } = await import('../src/world/WorldScene.js');
+  const { AUX_LESSON, AUX_SLOT3_LV, AUX_DEFAULT } = await import('../src/data/auxMoves.js');
+  const { LOOKS } = await import('../src/data/looks.js');
+  const PAD = { aux: 'RT', atk: 'X', grab: 'Y', dodge: 'B', up: 'A', info: 'Back', fin: 'RB' };
+  const world = (c, lab) => Object.assign(Object.create(WorldScene.prototype), { c, game: { settings: { entrance: 0 }, input: { label: a => (lab ? lab[a] : { aux: 'I', atk: 'J', grab: 'K', dodge: 'L', up: 'W' }[a]) || a } }, player: { x: 600 } });
+  const c = Career.create(3, { name: '보조', style: 'tech', look: LOOKS.rookie });
+  check(c.d.aux && !c.d.aux.known.length && c.d.aux.slots.length === 3 && c.d.aux.slots.every(s => !s) && c.entrant0().aux.length === 0, 'a new career starts with no 보조 기술 and three empty I slots', JSON.stringify(c.d.aux));
+  {
+    const m = new MatchManager({ mode: 'single', arena: 'hall', seed: 3, skipIntro: true, entrants: [c.entrant0(), { char: 'dohyun', ctrl: 'dummy' }] });
+    check(m.fighters[0].auxSet && m.fighters[0].auxSet.size === 0, 'in a match the new career carries none (the dash move is not a 보조 기술)');
+  }
+  check(c.learnAux('cutterCounter') && !c.learnAux('cutterCounter') && c.d.aux.known.join() === 'cutterCounter' && c.d.aux.slots[0] === 'cutterCounter' && c.newCount('aux') === 1 && c.tabNews().some(s => /보조 기술/.test(s)), 'a lesson learned: known once, straight into the first empty slot, marked new for Tab', JSON.stringify({ A: c.d.aux, news: c.tabNews() }));
+  c.learnAux('ropeHang'); c.learnAux('wavePop');
+  check(c.d.aux.known.length === 3 && c.d.aux.slots.join() === 'cutterCounter,ropeHang,' && c.auxEquipped().join() === 'cutterCounter,ropeHang', 'a third learned before level 10 waits: two slots', JSON.stringify(c.d.aux));
+  check(!c.equipAux(2, 'wavePop') && c.d.aux.slots[2] === null, `the third slot is locked below level ${AUX_SLOT3_LV}`);
+  c.d.level = AUX_SLOT3_LV;
+  check(c.equipAux(2, 'wavePop') && c.auxEquipped().join() === 'cutterCounter,ropeHang,wavePop', `level ${AUX_SLOT3_LV}: the third slot takes 파도 굴리기`);
+  check(c.equipAux(0, 'wavePop') && c.d.aux.slots.join() === 'wavePop,ropeHang,', 'one move, one slot: put in slot 1 it leaves slot 3', JSON.stringify(c.d.aux.slots));
+  check(!c.equipAux(1, 'ropeSpear') && c.equipAux(1, null) && c.d.aux.slots[1] === null && c.equipAux(1, 'cutterCounter'), 'a move not learned does not go in; a slot can be emptied and filled again');
+  {
+    const m = new MatchManager({ mode: 'single', arena: 'hall', seed: 3, skipIntro: true, entrants: [c.entrant0(), { char: 'dohyun', ctrl: 'dummy' }] });
+    const S = m.fighters[0].auxSet;
+    check(S.size === 2 && S.has('wavePop') && S.has('cutterCounter'), 'the match carries exactly what is in the slots', JSON.stringify([...S]));
+  }
+  c.seenTab(5);
+  check(c.newCount('aux') === 0 && !c.tabNews().some(s => /보조 기술/.test(s)), 'opening 상황 기술 clears the new mark');
+  {
+    const o = Career.create(2, { name: '옛날', style: 'power', look: LOOKS.rookie });
+    delete o.d.aux; delete o.d.flags.auxTip;
+    o.migrate();
+    const L = AUX_DEFAULT.power;
+    check(o.d.aux.known.join() === L.join() && o.d.aux.slots.join() === L.join() + ',' && o.d.flags.auxTip === 'due' && o.auxEquipped().join() === L.join(), 'a career from before the slots keeps its style\'s two, equipped, and is told once', JSON.stringify(o.d.aux));
+    o.d.flags.auxTip = 'seen'; o.migrate();
+    check(o.d.aux.known.length === 2 && o.d.flags.auxTip === 'seen', 'loading it again changes nothing');
+  }
+  { // the lesson's match: the practice ring, the one move, full energy, the steps with the player's own keys
+    const W = world(c, PAD);
+    const bad = Object.keys(AUX_LESSON).filter(id => {
+      const cfg = W.matchConfig('auxLesson', { aux: id, kind: 'auxLesson' }), L = cfg.lesson, me = cfg.entrants[0];
+      return !(cfg.mode === 'practice' && cfg.arena === 'gym' && me.aux.join() === id && me.fin === 100 && !me.synergies && cfg.entrants[1].char === 'dummy' && L.aux === id && L.dummy === AUX_LESSON[id].dummy && L.steps.length === 2 && /RT/.test(L.how) && L.steps.every(s => !/(^|[^A-Za-z])[IJKW](?![A-Za-z])/.test(s)));
+    });
+    check(!bad.length, 'each lesson: the gym, only that move, full energy, the dummy\'s part, and the steps in the player\'s keys (a pad here)', bad.join());
+  }
+  // the lessons themselves, from where MatchScene.auxLessonSetup puts everybody
+  const lesson = id => {
+    const cfg = world(c).matchConfig('auxLesson', { aux: id, kind: 'auxLesson' }), L = cfg.lesson;
+    const m = new MatchManager(Object.assign({}, cfg, { seed: 5 })), h = m.fighters[0], v = m.fighters[1], ar = m.arena;
+    v.ai.behavior = L.dummy || 'idle';
+    if (L.place === 'corner') { h.x = ar.ropeL + 26; h.face = -1; v.x = ar.ropeL + 150; v.face = -1; } else { h.x = ar.mid - 70; h.face = 1; v.x = ar.mid + 90; v.face = -1; }
+    let hit = null; m.on('auxHit', e => { if (e.a === h && !hit) hit = e; }); m.on('ropeHung', e => { if (e.a === h && !hit) hit = { id: 'ropeHung' }; });
+    return { m, h, v, ar, I: h.intent, hit: () => hit, opt: () => m.aux.options(h).find(x => x.id === id) };
+  };
+  { // 역습 커터: the dummy backs off and runs at you; I as it comes in
+    const T = lesson('cutterCounter'), { m, h, v, I } = T;
+    let seen = 0, n = 0, back = 0;
+    for (; n < 60 * 12 && !T.hit(); n++) {
+      blank(I);
+      const o = T.opt(); if (o && o.ok) seen++;
+      if (Math.abs(v.x - h.x) > 200) back = 1;
+      if (o && o.ok && Math.abs(v.x - h.x) < 96) I.aux = true;
+      m.update(1 / 60);
+    }
+    check(back && seen && T.hit() && T.hit().id === 'cutterCounterMove', `역습 커터 lesson: the dummy backs off, runs in, I lands (${(n / 60).toFixed(1)} s)`, JSON.stringify({ back, seen, hit: T.hit() && T.hit().id }));
+  }
+  { // 반동 작살: run to the rope behind you, come back off it, I in front of the dummy
+    const T = lesson('ropeSpear'), { m, h, v, I } = T;
+    let phase = 0, n = 0, seen = 0, tap = 0; m.on('rope', e => { if (e.f === h) phase = 2; });
+    for (; n < 60 * 6 && !T.hit(); n++) {
+      blank(I);
+      if (phase < 2) { tap++; I.mx = tap === 1 || tap > 4 ? -1 : 0; }   // left, let go, left and hold: a run
+      else { I.mx = 1; const o = T.opt(); if (o && o.ok) { seen++; if (v.x - h.x < 150) I.aux = true; } }
+      m.update(1 / 60);
+    }
+    check(seen && T.hit() && T.hit().id === 'ropeSpearMove', `반동 작살 lesson: off the far rope and into the dummy (${(n / 60).toFixed(1)} s)`, JSON.stringify({ phase, seen, hit: T.hit() && T.hit().id, h: h.st, x: h.x | 0, v: v.x | 0 }));
+  }
+  { // 파도 굴리기: the lesson starts facing the corner: W climbs, I from the top onto the dummy
+    const T = lesson('wavePop'), { m, h, I } = T;
+    blank(I); I.jump = true; m.update(1 / 60);
+    let n = 0; for (; n < 90 && h.st !== 'PERCH'; n++) { blank(I); m.update(1 / 60); }
+    const up = h.st === 'PERCH', o = T.opt();
+    for (let k = 0; k < 90 && !T.hit(); k++) { blank(I); if (k === 2) I.aux = true; m.update(1 / 60); }
+    check(up && o && o.ok && T.hit() && T.hit().id === 'wavePopMove', '파도 굴리기 lesson: W at the start climbs, I from the top takes the dummy', JSON.stringify({ up, st: h.st, o: !!o, hit: T.hit() && T.hit().id }));
+  }
+  // 로프에 걸기: walk up, a strike (J, or the K shove), and I the moment it lands: the strike is cancelled into the hang
+  // (before, the strike's recovery outlasted the reel: 0 frames to press I in)
+  const strikeThenI = (key, o = {}) => {
+    const T = lesson('ropeHang'), { m, h, v, I } = T;
+    if (o.cd) h.hangCd = o.cd;
+    if (o.set) h.auxSet = new Set(o.set);
+    let n = 0, struck = 0, stand = 0, landed = 0;
+    for (; n < 60 * 4 && !T.hit(); n++) {
+      blank(I);
+      if (!struck && Math.abs(v.x - h.x) > (o.far || 44)) I.mx = 1;
+      else if (!struck && ++stand > 8) { I[key] = true; struck = n; }
+      if (struck && h.atk && h.atk.connected) landed = 1;
+      if (struck && n > struck + 2 && h.st === 'ATTACK') I.aux = true;
+      m.update(1 / 60);
+    }
+    return { T, h, v, landed, n };
+  };
+  {
+    const J = strikeThenI('atk'), K = strikeThenI('grab');
+    check(J.landed && J.T.hit() && J.T.hit().id === 'ropeHung', `로프에 걸기 lesson: J lands, I straight after hangs the dummy (${(J.n / 60).toFixed(1)} s)`, JSON.stringify({ landed: J.landed, hit: J.T.hit(), v: J.v.st }));
+    check(K.landed && K.T.hit() && K.T.hit().id === 'ropeHung', `… and after the K shove (${(K.n / 60).toFixed(1)} s)`, JSON.stringify({ landed: K.landed, hit: K.T.hit(), v: K.v.st }));
+    const miss = strikeThenI('atk', { far: 120 }), cd = strikeThenI('atk', { cd: 5 }), none = strikeThenI('atk', { set: ['cutterCounter'] });
+    check(!miss.T.hit() && !cd.T.hit() && cd.landed && !none.T.hit() && none.landed, 'no hang out of a strike that missed, while the 8 s wait runs, or without 로프에 걸기 in the slots', JSON.stringify({ miss: !!miss.T.hit(), cd: !!cd.T.hit(), none: !!none.T.hit() }));
+  }
+  { // the AI under the same rule (hard, only 로프에 걸기, a dummy that stands there): with its dice for it forced it
+    // cancels like a person; at its own rate it is rare (the 로프에 걸기 goal does most of its hanging)
+    const ai = force => {
+      const m = new MatchManager({ mode: 'single', arena: 'hall', seed: 8, skipIntro: true, entrants: [{ char: 'rookie', ctrl: 'ai', difficulty: 'hard', aux: ['ropeHang'] }, { char: 'dohyun', ctrl: 'dummy' }] });
+      const a = m.fighters[0], d = m.fighters[1]; d.ai.behavior = 'idle';
+      if (force) a.ai.wantsHangCancel = () => true;
+      const orig = m.aux.hitCancel.bind(m.aux); let cancels = 0, hung = 0;
+      m.aux.hitCancel = f => { const r = orig(f); if (r && f === a) cancels++; return r; };
+      m.on('ropeHung', e => { if (e.a === a) hung++; });
+      for (let n = 0; n < 60 * 40; n++) { if (d.hp < 30) d.hp = d.maxHp; m.update(1 / 60); }
+      return { cancels, hung };
+    };
+    const F = ai(true), N = ai(false);
+    check(F.cancels > 0 && F.hung >= F.cancels, `the AI cancels its own strikes into 로프에 걸기 by the same rule (dice forced: ${F.cancels} cancels, ${F.hung} hangs in 40 s)`);
+    check(N.cancels <= 2, `at its own rate it seldom does (${N.cancels} cancels, ${N.hung} hangs in 40 s)`);
+  }
+}
+// ---- the 보조 기술 menus driven by keys (2026-12-03): Tab's 상황 기술 page puts a learned move in a slot (Enter there
+// once did nothing: the rows keep their group in `g`); 파식대 학원's menu takes the fee once and checks fame and money;
+// the lesson's result teaches the move or leaves the retake free
+{
+  const { Career } = await import('../src/world/CareerManager.js');
+  const { WorldScene } = await import('../src/world/WorldScene.js');
+  const { InfoMenu, AuxLessonMenu } = await import('../src/world/menus.js');
+  const { LOOKS } = await import('../src/data/looks.js');
+  const keys = new Set(), menuKeys = new Set(), toasts = [];
+  const game = { settings: { entrance: 0 }, input: { pressed: k => keys.has(k), menuPressed: k => menuKeys.has(k), rawPressed: () => false, label: a => ({ aux: 'I', info: 'Tab', fin: 'Space', grab: 'K', dodge: 'L', atk: 'J', up: 'W' })[a] || a }, audio: { sfx() {} } };
+  const mkW = c => { const W = Object.assign(Object.create(WorldScene.prototype), { c, game, closed: 0, lessonFor: null }); W.toast = t => toasts.push(t); W.closeTop = () => { W.closed++; }; W.auxLesson = id => { W.lessonFor = id; }; return W; };
+  const press = (menu, k, conf) => { keys.clear(); menuKeys.clear(); (conf ? menuKeys : keys).add(k); menu.update(1 / 60); keys.clear(); menuKeys.clear(); };
+  {
+    const c = Career.create(1, { name: '메뉴', style: 'all', look: LOOKS.rookie }), W = mkW(c);
+    c.learnAux('cutterCounter'); c.learnAux('ropeHang');
+    const T = new InfoMenu(W, 5), R = T.rows();
+    check(R.length === 16 && R.slice(0, 3).every((r, i) => r.g === 'aux' && r.i === i), `상황 기술: the three I slots first, ${R.length} rows in all`, JSON.stringify(R.slice(0, 4)));
+    press(T, 'down'); press(T, 'confirm', true);
+    const P = T.pickAux && { slot: T.pickAux.slot, list: T.pickAux.list.join(), i: T.pickAux.i };
+    check(P && P.slot === 1 && P.list === ',cutterCounter,ropeHang' && P.i === 2, 'Enter on slot 2 opens the picker on what is in it', JSON.stringify(P));
+    press(T, 'up'); press(T, 'confirm', true);
+    check(!T.pickAux && c.d.aux.slots.join() === ',cutterCounter,', 'picking 역습 커터 for slot 2 moves it there from slot 1', JSON.stringify(c.d.aux.slots));
+    press(T, 'confirm', true); press(T, 'up'); press(T, 'confirm', true);
+    check(!T.pickAux && c.d.aux.slots.join() === ',,', '(비우기) empties the slot', JSON.stringify(c.d.aux.slots));
+    toasts.length = 0; press(T, 'down'); press(T, 'confirm', true);
+    check(!T.pickAux && toasts.some(t => /레벨 10/.test(t)), 'the locked third slot says when it opens', JSON.stringify(toasts));
+    press(T, 'down'); press(T, 'confirm', true);
+    check(!T.pickAux && T.sel === 3, 'Enter on a row that is not a slot does nothing');
+  }
+  {
+    const c = Career.create(2, { name: '학원', style: 'all', look: LOOKS.rookie }), d = c.d, W = mkW(c);
+    d.money = 60000; d.fame = 0;
+    const M = new AuxLessonMenu(W);
+    press(M, 'confirm', true);
+    check(W.lessonFor === 'ropeHang' && d.money === 30000 && d.auxPaid.ropeHang === 1 && W.closed === 1, 'the lesson menu: 로프에 걸기 paid (₩30,000) and off to the practice ring', JSON.stringify({ money: d.money, paid: d.auxPaid, go: W.lessonFor }));
+    W.lessonFor = null; press(M, 'confirm', true);
+    check(W.lessonFor === 'ropeHang' && d.money === 30000, 'a lesson not finished is free the next time');
+    W.lessonFor = null; toasts.length = 0; press(M, 'down'); press(M, 'confirm', true);
+    check(!W.lessonFor && toasts.some(t => /명성 10/.test(t)), '역습 커터 wants fame 10', JSON.stringify(toasts));
+    d.fame = 10; toasts.length = 0; press(M, 'confirm', true);
+    check(!W.lessonFor && d.money === 30000 && toasts.some(t => /모자란다/.test(t)), 'and ₩45,000: not enough money, nothing taken', JSON.stringify(toasts));
+    // the lesson's result
+    const R = Object.assign(Object.create(WorldScene.prototype), { c, game });
+    R.toast = t => toasts.push(t);
+    toasts.length = 0; R.afterMatch({ kind: 'auxLesson', offer: { aux: 'ropeHang', kind: 'auxLesson' }, res: { lesson: false, quit: true } });
+    check(!d.aux.known.length && toasts.some(t => /수업료 없이/.test(t)), 'quit before the move landed: not learned, the retake is free');
+    toasts.length = 0; const day = d.day, fat = d.fatigue;
+    R.afterMatch({ kind: 'auxLesson', offer: { aux: 'ropeHang', kind: 'auxLesson' }, res: { lesson: true } });
+    check(d.aux.known.join() === 'ropeHang' && d.aux.slots[0] === 'ropeHang' && toasts.some(t => /습득: 로프에 걸기/.test(t)) && d.day === day && d.fatigue === fat, 'the move landed: learned, in slot 1, and the lesson costs no time or fatigue', JSON.stringify({ A: d.aux, toasts }));
+    toasts.length = 0; press(M, 'up'); press(M, 'confirm', true);
+    check(M.sel === 0 && !W.lessonFor && toasts.some(t => /이미 배운/.test(t)), 'a move already learned is not sold again', JSON.stringify({ sel: M.sel, toasts }));
+  }
+}
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');
 process.exit(fails ? 1 : 0);

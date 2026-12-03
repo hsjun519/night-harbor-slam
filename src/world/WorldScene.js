@@ -50,6 +50,7 @@ import { beggarState, beggarTalk, thanksSteps, lessonReady } from './beggar.js';
 import { Dialogue } from './Dialogue.js';
 import { SLOT_NAMES, saleOn, merchantOn, BUFF_NAMES, GANG, LEARNABLE, learnedText, OW, SLOT_KEY, slotOpen } from './CareerManager.js';
 import * as Menus from './menus.js';
+import { AUX, AUX_LESSON, AUX_SLOT3_LV, auxKeys } from '../data/auxMoves.js';
 import { Training } from './Training.js';
 import { Actor } from './Actor.js';
 import { HARBOR, harborRepaired, harborFull, harborLeft, harborRatio, worldReady, donate, signReport } from './harbor.js';
@@ -418,7 +419,7 @@ export class WorldScene {
         this.game.go(() => { W2.afterMatch({ kind, offer, res }); return W2; });
       });
     };
-    if (kind !== 'practice' && kind !== 'spar' && kind !== 'synLesson' && offer?.challenge !== 'forced' && d.injury >= B.injuryDanger) {
+    if (kind !== 'practice' && kind !== 'spar' && kind !== 'synLesson' && kind !== 'auxLesson' && offer?.challenge !== 'forced' && d.injury >= B.injuryDanger) {
       this.open(new Menus.Confirm(this, `부상이 ${Math.round(d.injury)}%입니다. 이 경기에서 100%가 되면 선수 생명이 끝납니다(게임 오버). 그래도 나갈까요?`, go, { danger: 1 }));
       return;
     }
@@ -454,6 +455,11 @@ export class WorldScene {
     if (kind === 'questSpar') return { mode: 'single', arena: 'basement', entrants: [me, foe(o.opp)], career: 1, title: '연습 상대', skipIntro: false, introTime: 2.4, music: 'gym' };
     if (kind === 'questTeach') return { mode: 'practice', arena: 'gym', entrants: [Object.assign(me, { fin: 100 }), { char: o.opp, ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { move: o.move, name: '기술 알려 주기', how: `${CHARACTERS[o.opp].name}에게 '${MOVES[o.move].name}'을(를) 걸어 주자 (잡고 그 칸의 키)` } };
     // a 시너지 lesson: the gym ring, the dummy, the moves lent to the slots for the hour
+    if (kind === 'auxLesson') {   // 파식대 학원's I lesson: only that one in the slots, full energy, a dummy doing its part
+      const X = AUX[o.aux], T = AUX_LESSON[o.aux], K = t => auxKeys(t, a => this.game.input.label(a));
+      const L = Object.assign(me, { aux: [o.aux], fin: 100, synergies: null });
+      return { mode: 'practice', arena: 'gym', entrants: [L, { char: 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { id: o.aux, aux: o.aux, by: '파식대 강사', name: X.name, how: K(X.how), steps: T.steps.map(K), dummy: T.dummy, place: T.place } };
+    }
     if (kind === 'synLesson') { const S = SYNERGY[o.syn], mv = JSON.parse(JSON.stringify(c.d.moves)); if (MOVES[S.a] && MOVES[S.a].pos !== 'dash' && !Object.values(mv.front).includes(S.a)) mv.front.n = S.a; if (S.seq && !Object.values(mv.front).includes('irishWhip')) mv.front.f = 'irishWhip'; if (S.seq) mv.catch = S.a; const L = Object.assign(me, { moves: mv, synergies: [o.syn], fin: 100 }); if (MOVES[S.a] && MOVES[S.a].pos === 'dash') L.char = Object.assign({}, L.char, { dashSig: S.a }); return { mode: 'practice', arena: 'gym', entrants: [L, { char: 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { id: o.syn, name: S.name, how: this.synergyKeys(S.how), tutor: !!o.tutor, steps: synSteps(S, this.game.input) } }; }   // only the lesson's 시너지: two catches on the same key never steal it (Codex 2026-11-29)
     if (kind === 'practice' || kind === 'spar') return { mode: 'practice', arena: 'gym', entrants: [me, { char: o && o.opp || 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym' };
     if (o && o.mitb) { const id = o.mitbFoe && CHARACTERS[o.mitbFoe] ? o.mitbFoe : c.mitbFoe(); return { entrances: c.entranceOpt(kind, o, this.game.settings), mode: 'single', special: 'ladder', mitb: true, arena: c.titleVenue.arena, entrants: [me, foe(id)], career: 1, title: '머니 인 더 뱅크', music: 'rumble', introTime: 3.6, dda: d.dda }; }
@@ -506,6 +512,7 @@ export class WorldScene {
     if (res.quit && kind === 'practice') { this.toast('연습을 마쳤다.'); return; }
     if (kind === 'questSpar') { this.finishQuest('spar', res.won ? QUEST.sparWin : 0); c.spendSlot(1).forEach(m => this.toast(m, '#ffb347')); c.save(); return; }
     if (kind === 'questTeach') { if (res.lesson) this.finishQuest('teach'); else this.toast('아직 기술을 보여 주지 못했다.', '#c9d4ff'); c.save(); return; }
+    if (kind === 'auxLesson') { const X = AUX[offer.aux]; if (res.lesson) { c.learnAux(offer.aux); c.save(); this.game.audio.sfx('good'); this.toast(`보조 기술 습득: ${X.name} — Tab → 상황 기술에서 I 칸을 확인하자`, '#ff8a2b'); } else { c.save(); this.toast('강습을 끝까지 하지 못했다. 다음엔 수업료 없이 다시 받는다.', '#ffb347'); } return; }
     if (kind === 'synLesson') { const S = SYNERGY[offer.syn]; if (res.lesson) { c.learnSynergy(offer.syn); if (offer.tutor || c.d.flags.synTutorDue === offer.syn) { c.d.flags.synTutor = 1; c.d.flags.synTutorDue = null; } c.save(); this.game.audio.sfx('good'); this.toast(`시너지 습득: ${S.name}`, '#6be38a'); this.lesson = offer.tutor ? [{ who: 'trainer', text: `그거다! ${S.name}. 시너지는 그렇게 잇는 거다.` }, { who: 'trainer', text: '다른 조합은 사전(Tab → 시너지)에 다 나와 있다. 두 기술을 갖추면 노랗게 뜬다. 그땐 수업료 들고 와라. 하하!' }] : [{ who: 'trainer', text: `그거다. ${S.name}. 몸이 기억할 때까지 링에서 써 봐라.` }]; } else this.toast('수업을 끝내지 못했다. 다시 오면 수업료 없이 가르쳐 준다.', '#c9d4ff'); return; }
     const sum = c.applyResult(kind === 'spar' ? 'practice' : kind, res, { offer });
     // the official match cut short: the harbour, the ship, the dark hall, and three sailors in the ring
@@ -609,6 +616,7 @@ export class WorldScene {
     if (this.overlays.length) { this.overlays[this.overlays.length - 1].update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.dialog) { this.dialog.update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.c.d.synNews && this.c.d.synNews.length && !fading) { const k = this.c.d.synNews.shift(), S = SYNERGY[k], d1 = this.c.d; if (S && S.kind === 'syn' && !d1.flags.synTutor && !d1.flags.synTutorDue) { d1.flags.synTutorDue = k; this.c.save(); this.synTutorCome(); } if (S) this.toast(`시너지가 추가되었습니다: ${needMoves(S).map(synName).join(' + ')} → ${S.name} (${S.kind === 'syn' ? '백 관장' : '파식대 학원'})`, '#ffd65a'); }
+    if (this.c.d.flags.auxTip === 'due' && !fading) { this.c.d.flags.auxTip = 1; this.c.save(); this.say([{ who: null, name: '알림', text: `{y}${this.game.input.label('aux')} 키 보조 기술{/}이 생겼다. 지금 쓰던 두 기술은 그대로다. ${this.game.input.label('info')} → {y}상황 기술{/}에서 칸에 넣고 빼며, 조건·에너지·숙련도도 거기서 본다.` }, { who: null, name: '알림', text: `새 보조 기술은 부두의 {y}파식대 학원{/}에서 연습 링 강습으로 배운다. 칸은 둘, 레벨 ${AUX_SLOT3_LV}에 하나 더 열린다.` }]); return; }
     if (this.c.d.flags.seasonEnd && !fading) { this.c.d.flags.seasonEnd = false; this.open(new Menus.SeasonEndMenu(this)); return; }
     if (!fading && this.loc === 'lobby' && !this.oceanBusy && !this.endBusy && this.offerFogFight(true)) return;
     if (!fading && !this.escaping && this.loc === 'ship10' && oceanState(this.c.d) === 'ESCAPE_SEQUENCE' && p.x >= ESCAPE_X - 50) { this.escaping = true; this.playCine(escapeCine(this), { onEnd: () => { this.escaping = false; } }); return; }
@@ -875,7 +883,14 @@ export class WorldScene {
   academyTalk() {
     const d = this.c.d;
     if (d.day < 3 && d.season === 1) { this.say([{ who: null, name: '파식대 학원', text: '"연계·시너지 전문 — 3일차부터 개강". 창문 너머로 칠판에 기술 이름들이 빼곡하다.' }]); return; }
-    this.say([{ who: null, name: '파식대 학원', text: '"파도를 식히는 대학원, 파식대". 칠판 가득 기술 이름과 화살표. 연계와 특수 시너지의 서를 판다. 비싸지만 강하다.' }, { act: () => this.open(new Menus.SynergyMenu(this, 'academy')) }]);
+    const ik = this.game.input.label('aux');
+    this.say([{ who: null, name: '파식대 학원', text: `"파도를 식히는 대학원, 파식대". 칠판 가득 기술 이름과 화살표. 연계와 특수 시너지의 서를 팔고, ${ik} 키 보조 기술을 연습 링에서 가르친다.` },
+      { choice: [{ label: '연계·특수 시너지의 서', act: () => this.open(new Menus.SynergyMenu(this, 'academy')) }, { label: `보조 기술 강습 (${ik} 키)`, act: () => this.open(new Menus.AuxLessonMenu(this)) }, { label: '그만두기', go: [] }] }]);
+  }
+  // 파식대 학원's I lesson: paid in the menu; a word from the teacher, then the practice ring
+  auxLesson(id) {
+    const X = AUX[id], key = this.game.input.label('aux');
+    this.say([{ who: null, name: '파식대 강사', text: `${X.name}. ${auxKeys(X.how, a => this.game.input.label(a))}.` }, { who: null, name: '파식대 강사', text: `연습 링에서 그 상황을 먼저 만들어라. 기술 이름이 화면 아래에 뜨면 그때 ${key}다.` }, { act: () => this.startMatch('auxLesson', { aux: id, kind: 'auxLesson' }) }]);
   }
   // ---- 부두 복구와 세계 무대, and the endings ----
   signLines() {

@@ -3,6 +3,7 @@ import { playerStage } from '../data/entrances.js';
 import { dayIndex, marketMorning, WEIGHT_FOOD_CAP } from './market.js';
 import { questActive, questMorning } from './quests.js';
 import { SYNERGY, needMoves, synReady } from '../data/synergy.js';
+import { AUX, AUX_DEFAULT, AUX_SLOT3_LV, auxSlotOpen } from '../data/auxMoves.js';
 import { BR, isBR, brState, brAfterMatch, brOffer, brLobbyFix } from './blackRope.js';
 import { RNG, clamp, deepClone, fmtMoney, josa } from '../core/util.js';
 import { Save } from '../core/SaveManager.js';
@@ -178,6 +179,7 @@ export class Career {
       moves: deepClone(S.moves), known: Array.from(new Set(Object.values(S.moves.front).concat(Object.values(S.moves.rear), [S.moves.catch, S.moves.counter]))), finisher: S.finisher,
     });
     c.d.league = c.newLeague(1);
+    c.d.aux = { known: [], slots: [null, null, null] };   // 보조 기술 (I): none until 파식대 학원's lessons
     c.frontOnly();
     c.save(true);
     return c;
@@ -198,6 +200,8 @@ export class Career {
   // old saves: 이동 속도 + 점프력 become 민첩성 (the larger level; the smaller one comes back as points), 크리티컬 starts at 0
   migrate() {
     this.d.injury = injuryValue(this.d.injury);
+    // careers from before the I slots (2026-12-03) keep the two 보조 기술 they fought with, and are told about them once
+    if (!this.d.aux) { const L = AUX_DEFAULT[this.d.style] || AUX_DEFAULT.all; this.d.aux = { known: L.slice(), slots: [L[0] || null, L[1] || null, null] }; if (this.d.flags) this.d.flags.auxTip = 'due'; }
     this.d.weightGain = this.weightGain;
     const q = this.d.quest;
     if (q && !q.done && q.dueAt == null) {
@@ -404,7 +408,7 @@ export class Career {
   entrant0(ctrl = 'human') {
     const S = this.styleDef, bf = this.d.buffs || {}, st = Object.assign({}, this.stats), fat = this.d.fatigue, mv = this.d.moves;
     if (bf.atk) st.atk *= bf.atk;
-    return { char: Object.assign({}, CHARACTERS.rookie, { id: 'player', name: this.d.name, nick: S.label, style: this.d.style, look: this.look(), stance: S.stance, stats: st, chain: S.chain, run: S.run, air: S.air, dive: mv.topDown || S.dive, topStand: mv.topStand || 'missileDropkick', ground: 'stomp', moves: this.d.moves, finisher: this.d.finisher, color: '#3fe0d0', lines: { win: '해냈다!', lose: '다음엔…', intro: '시작이다.' } }), ctrl, name: this.d.name, stats: st, hpStart: fat > 70 ? .9 : 1, fin: Math.max(this.d.flags.pajeon ? 20 : fat < 20 ? 10 : 0, bf.finStart || 0), mastery: this.masteryPower(), synergies: (this.d.syn || []).slice() };
+    return { char: Object.assign({}, CHARACTERS.rookie, { id: 'player', name: this.d.name, nick: S.label, style: this.d.style, look: this.look(), stance: S.stance, stats: st, chain: S.chain, run: S.run, air: S.air, dive: mv.topDown || S.dive, topStand: mv.topStand || 'missileDropkick', ground: 'stomp', moves: this.d.moves, finisher: this.d.finisher, color: '#3fe0d0', lines: { win: '해냈다!', lose: '다음엔…', intro: '시작이다.' } }), ctrl, name: this.d.name, stats: st, hpStart: fat > 70 ? .9 : 1, fin: Math.max(this.d.flags.pajeon ? 20 : fat < 20 ? 10 : 0, bf.finStart || 0), mastery: this.masteryPower(), synergies: (this.d.syn || []).slice(), aux: this.auxEquipped() };
   }
   rumbleReady() { return !!ringOutSlot(this.d.moves?.front, slot => slotOpen(this.d, slot)); }
   // ---- time ----
@@ -753,6 +757,7 @@ export class Career {
     const lv0 = d.level;
     out.ups = this.addXp(xp);
     for (const s in SLOT_UNLOCK) if (lv0 < SLOT_UNLOCK[s] && d.level >= SLOT_UNLOCK[s]) out.lines.push(`정면 잡기 칸 ${SLOT_KEY[s]} 열림! Tab → 기술에서 기술을 넣자`);
+    if (lv0 < AUX_SLOT3_LV && d.level >= AUX_SLOT3_LV) out.lines.push('보조 기술(I) 셋째 칸 열림! Tab → 상황 기술에서 넣자');
     out.rankAfter = this.rank;
     this.trackFog(out.rankBefore, heldBefore, !!c && ['official', 'title'].includes(kind) && !res.quit && !res.result.forfeit && res.result.how !== 'nocontest');
     d.lastResult = { won, draw, opp: c ? c.oppName : '', kind, how: res.result.how, day: d.day, inj: out.injury, rank: out.rankAfter, oppId: c ? c.opp : null, season: d.season };
@@ -785,9 +790,10 @@ export class Career {
     if (this.newCount('moves')) out.push(`새 기술 ${this.newCount('moves')}`);
     if (this.newCount('syn')) out.push(`새 시너지 ${this.newCount('syn')}`);
     if (this.newCount('evo')) out.push(`기술 진화 ${this.newCount('evo')}`);
+    if (this.newCount('aux')) out.push(`새 보조 기술 ${this.newCount('aux')}`);
     return out;
   }
-  seenTab(tab) { const N = this.d.tabNew; if (!N) return; if (tab === 2) { N.moves = []; N.evo = []; } else if (tab === 4) N.syn = []; }
+  seenTab(tab) { const N = this.d.tabNew; if (!N) return; if (tab === 2) { N.moves = []; N.evo = []; } else if (tab === 4) N.syn = []; else if (tab === 5) N.aux = []; }
   synergyState(id) { const d = this.d, S = SYNERGY[id]; return d.syn.includes(id) ? 'learned' : synReady(d.known, S) ? 'ready' : 'missing'; }
   weeklyOffer() {
     const d = this.d, key = 'wf' + d.season + '_' + d.day;
@@ -825,6 +831,23 @@ export class Career {
     const d = this.d, G = GANG[this.gangTier()], up = { easy: 'normal', normal: 'hard', hard: 'hard' };
     const gang = G.who.map(id => { const S = CHARACTERS[id].stats, k = G.k * (id === 'myeolchi' ? .92 : 1), p = .55 + .45 * k; return { char: id, ctrl: 'ai', difficulty: d.season >= 2 ? up[G.ai] : G.ai, team: 1, waitTurn: G.wait, armed: G.armed.includes(id) ? 1 : 0, late: G.late && G.late[id] || 0, stats: { hp: S.hp * k, stun: S.stun * Math.min(1, k + .06), atk: S.atk * p, grp: S.grp * p } }; });
     return { G, gang, events: [] };
+  }
+  // 보조 기술 (I): learned in 파식대 학원's lessons; two slots and a third at level 10 (data/auxMoves.js)
+  auxEquipped() { const A = this.d.aux; return A ? A.slots.filter((id, i) => id && AUX[id] && A.known.includes(id) && auxSlotOpen(this.d, i)) : []; }
+  learnAux(id) {
+    const A = this.d.aux || (this.d.aux = { known: [], slots: [null, null, null] });
+    if (!AUX[id] || A.known.includes(id)) return false;
+    A.known.push(id); this.markNew('aux', id);
+    const i = A.slots.findIndex((s, k) => !s && auxSlotOpen(this.d, k));
+    if (i >= 0) A.slots[i] = id;
+    return true;
+  }
+  equipAux(i, id) {
+    const A = this.d.aux;
+    if (!A || !auxSlotOpen(this.d, i) || (id && !A.known.includes(id))) return false;
+    for (let k = 0; k < A.slots.length; k++) if (A.slots[k] === id) A.slots[k] = null;
+    A.slots[i] = id || null;
+    return true;
   }
   equipMove(pos, slot, id) { if (MOVES[id] && this.d.known.includes(id) && (pos !== 'front' || slotOpen(this.d, slot))) this.d.moves[pos][slot] = id; }
   equipSpecial(kind, id) { if (MOVES[id] && this.d.known.includes(id) && MOVES[id].pos === kind) this.d.moves[kind] = id; }

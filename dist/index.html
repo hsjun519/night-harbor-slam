@@ -3201,7 +3201,7 @@ const BALANCE = {
   // mashing (combat/Mash.js): J only, each press worth mashHuman for a person (it used to take J K L at once);
   // strength from mashShiftFrom up makes the key jump to K or L every mashShiftSlow..mashShiftFast s; a wrong key costs mashWrong
   mashHuman: 2.8, mashWrong: .3, mashFirst: 1.4, mashShiftFrom: .34, mashShiftSlow: 2.6, mashShiftFast: 1.15, mashBoss: .3, mashBig: .22, mashCarry: .42, mashHard: .4,   // (2026-11-30: easier, the key changes less often)
-  pinStep: .92, pinBase: 26, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5, pinTotal: 70, pinRecent: 150, pinRecentCap: .45, pinBig: 48, pinBigWindow: 6, pinFollowK: .25,
+  pinStep: .92, pinBase: 26, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5, pinTotal: 70, pinRecent: 150, pinRecentCap: .45, pinBig: 48, pinBigWindow: 6, pinFollowK: .25, pinSpent: 60,   // pinSpent: pinned at 0 health (a match without KO): nothing more is taken from them, so the damage terms stop growing; a spent body kicks out of a three only by mashing hard (2026-12-03)
   // tag
   tagHeal: 3.2, tagStun: 9.8, tagRange: 46, tagMaxHeal: .5,
   // rumble
@@ -3684,7 +3684,7 @@ __m["data/auxMoves.js"] = (function () {
 // 보조 기술: what the I key can do besides the dash move (2026-12-03). A fighter carries a few (a career buys them as
 // lessons at 파식대 학원; everybody else gets two by style). The moves themselves live in combat/AuxSystem.js.
 const AUX = {
-  ropeHang: { name: '로프에 걸기', how: '쓰러졌거나 휘청이거나 밀려나거나 달리던 상대 앞에서 I', desc: '상대를 가던 쪽 로프에 3초 동안 걸어 둔다. 걸린 상대에게 달려들며 J는 로프 드롭킥, I는 반동 회전 킥(에너지 25).', cost: 0, cd: 8 },
+  ropeHang: { name: '로프에 걸기', how: '쓰러졌거나 휘청이거나 밀려나거나 달리던 상대 앞에서 I (맞힌 직후에도 된다)', desc: '상대를 가던 쪽 로프에 3초 동안 걸어 둔다. 걸린 상대에게 달려들며 J는 로프 드롭킥, I는 반동 회전 킥(에너지 25).', cost: 0, cd: 8 },
   ropeSpear: { name: '반동 작살', how: '내가 로프 반동을 받아 달려 나올 때 I', desc: '반동을 실어 몸을 날려 상대 허리를 꿰뚫는다. 빗나가면 넘어진다.', cost: 20, cd: 0 },
   cutterCounter: { name: '역습 커터', how: '달려오거나 로프에서 튕겨 오는 상대 앞에서 I', desc: '달려드는 상대의 목을 감아 커터로 내리꽂는다. 타이밍이 어긋나면 헛손질.', cost: 15, cd: 6 },
   wavePop: { name: '파도 굴리기', how: '코너 위에서 서 있는 상대에게 I', desc: '코너 위에서 뛰어내리며 상대를 감아 굴려 그대로 누른다. 잡기라 막기를 뚫는다.', cost: 0, cd: 0 },
@@ -3692,10 +3692,28 @@ const AUX = {
 const AUX_DEFAULT = {
   air: ['ropeHang', 'wavePop'], tech: ['ropeHang', 'cutterCounter'], power: ['ropeSpear', 'ropeHang'], heavy: ['ropeSpear', 'ropeHang'], brawl: ['ropeSpear', 'cutterCounter'], all: ['ropeHang', 'ropeSpear'],
 };
+// a career's lessons at 파식대 학원: the price, the fame it takes, what the dummy does meanwhile (AIController.dummy) and
+// the two steps the practice ring asks for: the situation, then the move. `place`: where the lesson starts (MatchScene)
+const AUX_LESSON = {
+  ropeHang: { price: 30000, fame: 0, dummy: 'idle', place: 'mid', steps: ['J로 더미를 때린다 (K 밀치기도 된다)', '맞힌 직후 I: 밀려나는 더미를 로프에 건다'] },
+  cutterCounter: { price: 45000, fame: 10, dummy: 'charge', place: 'mid', steps: ['더미가 달려온다: 정면에서 기다린다', '부딪히기 직전에 I: 역습 커터'] },
+  ropeSpear: { price: 50000, fame: 15, dummy: 'idle', place: 'mid', steps: ['같은 방향 두 번 + 꾹: 더미 반대쪽 로프로 달려가 튕겨 나온다', '튕겨 나와 달리는 동안 더미 앞에서 I: 반동 작살'] },
+  wavePop: { price: 55000, fame: 20, dummy: 'idle', place: 'corner', steps: ['코너를 바라본 채 W: 코너 위에 선다', '서 있는 더미를 보고 I: 파도 굴리기'] },
+};
+// the key letters in these texts as the player's own keys: label(action) is InputManager.label (rebinding, a pad)
+const KEY_OF = { I: 'aux', J: 'atk', K: 'grab', L: 'dodge', W: 'up' };
+function auxKeys(t, label) { return label ? String(t).replace(/(^|[^A-Za-z])([IJKLW])(?![A-Za-z])/g, (m, a, k) => a + label(KEY_OF[k])) : String(t); }
+// the career's I slots: two, a third from this level
+const AUX_SLOT3_LV = 10;
+function auxSlotOpen(d, i) { return i < 2 || (d.level || 1) >= AUX_SLOT3_LV; }
+// what lands when each one lands (AuxSystem's auxHit; 로프에 걸기 has its own ropeHung)
+const AUX_HIT = { ropeSpear: 'ropeSpearMove', cutterCounter: 'cutterCounterMove', wavePop: 'wavePopMove' };
+// the move whose mastery each one counts toward
+const AUX_MASTERY = { ropeHang: 'ropeHang', ropeSpear: 'ropeSpearMove', cutterCounter: 'cutterCounterMove', wavePop: 'wavePopMove' };
 // o.aux: the career's own list (bought lessons, possibly none); otherwise the character's, otherwise by style
 function auxLoadout(char, o = {}) { return new Set(o.aux || (char && char.aux) || AUX_DEFAULT[char && char.style] || AUX_DEFAULT.all); }
 
-return { auxLoadout, AUX, AUX_DEFAULT };
+return { auxKeys, auxSlotOpen, auxLoadout, AUX, AUX_DEFAULT, AUX_LESSON, AUX_SLOT3_LV, AUX_HIT, AUX_MASTERY };
 })();
 // ---- data/evolutionMoves.js
 __m["data/evolutionMoves.js"] = (function () {
@@ -5953,6 +5971,7 @@ const CONTROL = {
     if (a.connected && a.t > d.startup + d.active + .02) {
       if (f.has('fin') && f.fin >= B.finMax && f.match.finisher.start(f)) { f.consume('fin'); return; }
       if (f.has('dodge') && !I.down && startDodge(f, I)) { f.consume('dodge'); return; }
+      if (f.has('aux') && f.match.aux.hitCancel(f)) { f.consume('aux'); return; }   // 로프에 걸기 on the foe it knocked back
     }
     if (a.t >= total) recover(f);
   },
@@ -8085,6 +8104,7 @@ class AIController {
     this.kickAt = clamp(.4 + this.rng.next() * 1.2, 0, Math.max(0, three - p.need / rate - .15));
   }
   pinMash(p, dt) { if (p.t > (this.kickAt != null ? this.kickAt : 99)) return this.rng.chance(dt * this.D.mash * 1.4) ? 1 : 0; return this.rng.chance(dt * this.D.mash * .25) ? 1 : 0; }
+  wantsHangCancel() { return this.rng.chance(.03 + this.D.pick * .1); }   // rare: the 로프에 걸기 goal does most of its hanging
   wantsHang() { const f = this.f; return this.rng.chance(this.D.hang * .5 * (.55 + f.hp / f.maxHp * .7)); }
   // ---- goals ----
   plan() {
@@ -8569,6 +8589,11 @@ class AIController {
   // 보조 기술 that answer what the foe is doing (the same options and costs a person has)
   auxReact(dt) {
     const f = this.f, m = f.match;
+    // 로프에 걸기 out of its own strike that landed (AuxSystem.hitCancel): the last hit of its chain or a big one, now and then
+    if (f.st === 'ATTACK' && f.atk && f.atk.connected && !f.atk.hangTry && (f.atk.chain === f.chain.length - 1 || f.atk.def.lv >= 3) && f.auxSet && f.auxSet.has('ropeHang') && f.hangCd <= 0 && m.aux.hangTarget(f)) {
+      f.atk.hangTry = 1;
+      if (this.wantsHangCancel()) { f.auxWant = 'ropeHang'; this.tap('aux'); this.note = '로프에 걸기'; return true; }
+    }
     if (!f.auxSet || !f.auxSet.has('cutterCounter') || f.sigCd > 0 || f.fin < B.cutterCounterCost || !f.ground || !f.fsm.is('IDLE', 'MOVE', 'GUARD')) return false;
     const v = m.aux.counterTarget(f);
     if (!v) return false;
@@ -8621,6 +8646,11 @@ class AIController {
     else if (b === 'attack') { if (t && Math.abs(t.x - f.x) < 60) { f.face = sgn(t.x - f.x); if (this.rng.chance(dt * 3)) this.tap('atk'); } }
     else if (b === 'dodge') { if (this.defend(dt)) return; }
     else if (b === 'ai') { this.behavior = null; }
+    else if (b === 'charge' && t) {   // 파식대 학원's 역습 커터 lesson: back off along the ring, then run at them; again and again
+      const ar = f.match.arena, dir = sgn(t.x - f.x) || f.face, far = Math.abs(t.x - f.x), wall = dir > 0 ? ar.ropeL + 70 : ar.ropeR - 70;
+      if (!this.chargeGo) { if (far < 260 && Math.abs(f.x - wall) > 14) I.mx = -dir; else { this.chargeGo = 1; this.chargeT = 0; } }
+      else { this.chargeT += dt; f.face = dir; I.mx = dir; f.running = true; if (far < 36 || this.chargeT > 2.6 || !f.fsm.is('IDLE', 'MOVE')) { this.chargeGo = 0; f.running = false; } }
+    }
   }
 }
 
@@ -8633,7 +8663,7 @@ __m["combat/AuxSystem.js"] = (function () {
 //   - the dash move (번개 커터 / 돌파 태클): dashing into a standing foe; into one who just pressed L, their counter
 //   - 로프에 걸기 (a 보조 기술, free, 8 s between hangs): a foe who is down, staggering, being knocked back, dashing or
 //     coming off the ropes is whipped onto the nearest rope the way they were going and hangs there 3 s (the clock
-//     starts when they are on it). Their stun gauge cannot break while they hang, and nobody hangs them again for 5 s.
+//     starts when they are on it). A strike of yours that knocks them back can be cancelled into it (hitCancel). Their stun gauge cannot break while they hang, and nobody hangs them again for 5 s.
 //     No mashing out (2026-12-03, second list): the one way out early is L against a move, like any other reversal:
 //     in the 반동 회전 킥's window, or just before the 로프 드롭킥 lands. Both turn into 로프 반격 래리어트.
 //   - 반동 회전 킥 (I on a hung foe, energy 25; L in its window turns it round): the runner goes to the far rope, comes back off it and
@@ -8798,6 +8828,17 @@ class AuxSystem {
     f.hangCd = B.ropeHangCd;
     m.emit('ropeHangStart', { a: f, v, dir });
     return true;
+  }
+  // I out of a strike that landed, in the window L and Space have (CharacterController ATTACK): 로프에 걸기 on a foe it
+  // knocked back. Without it a foe reeling from your own hit was never in reach: the strike's recovery outlasts the reel
+  hitCancel(f) {
+    const S = f.auxSet, m = this.m;
+    f.auxWant = null;
+    if (!S || !S.has('ropeHang') || f.hangCd > 0 || !f.ground || f.prop || f.link || m.phase !== 'fight') return false;
+    const v = this.hangTarget(f);
+    if (!v) return false;
+    f.atk = null; f.set('IDLE', { force: true });
+    return this.ropeHang(f, v);
   }
   // the whipped body reaches the rope (CharacterController WHIPPED)
   hangOn(v, dir) {
@@ -10875,7 +10916,7 @@ class MatchManager extends Emitter {
     const now = this.time, log = v.dmgLog || [];
     let recent = 0; for (let i = 0; i < log.length; i += 2) if (now - log[i] <= 5) recent += log[i + 1];
     const total = Math.min(1, v.dmgTaken / Math.max(1, v.maxHp)), big = v.bigAt != null && now - v.bigAt <= B.pinBigWindow;
-    const need = (B.pinBase + B.pinTotal * total + B.pinRecent * Math.min(B.pinRecentCap, recent / Math.max(1, v.maxHp)) + (big ? B.pinBig : 0) + B.pinPerTry * (v.pinTries - 1)) * (1 + ((o.bonus || 1) - 1) * B.pinFollowK);
+    const need = (B.pinBase + B.pinTotal * total + B.pinRecent * Math.min(B.pinRecentCap, recent / Math.max(1, v.maxHp)) + (big ? B.pinBig : 0) + (v.hp <= 0 ? B.pinSpent : 0) + B.pinPerTry * (v.pinTries - 1)) * (1 + ((o.bonus || 1) - 1) * B.pinFollowK);
     this.pin = { a, v, t: 0, count: 0, next: o.quick ? .4 : .55, kick: 0, need, struggle: 0, bonus: o.bonus || 1, pressure: clamp((need - 30) / 150, 0, 1), big };
     a.pin = v.pin = this.pin;
     this.ref.act = 'count'; this.ref.target = v;
@@ -12089,6 +12130,7 @@ const { playerStage } = __m["data/entrances.js"];
 const { dayIndex, marketMorning, WEIGHT_FOOD_CAP } = __m["world/market.js"];
 const { questActive, questMorning } = __m["world/quests.js"];
 const { SYNERGY, needMoves, synReady } = __m["data/synergy.js"];
+const { AUX, AUX_DEFAULT, AUX_SLOT3_LV, auxSlotOpen } = __m["data/auxMoves.js"];
 const { BR, isBR, brState, brAfterMatch, brOffer, brLobbyFix } = __m["world/blackRope.js"];
 const { RNG, clamp, deepClone, fmtMoney, josa } = __m["core/util.js"];
 const { Save } = __m["core/SaveManager.js"];
@@ -12263,6 +12305,7 @@ class Career {
       moves: deepClone(S.moves), known: Array.from(new Set(Object.values(S.moves.front).concat(Object.values(S.moves.rear), [S.moves.catch, S.moves.counter]))), finisher: S.finisher,
     });
     c.d.league = c.newLeague(1);
+    c.d.aux = { known: [], slots: [null, null, null] };   // 보조 기술 (I): none until 파식대 학원's lessons
     c.frontOnly();
     c.save(true);
     return c;
@@ -12283,6 +12326,8 @@ class Career {
   // old saves: 이동 속도 + 점프력 become 민첩성 (the larger level; the smaller one comes back as points), 크리티컬 starts at 0
   migrate() {
     this.d.injury = injuryValue(this.d.injury);
+    // careers from before the I slots (2026-12-03) keep the two 보조 기술 they fought with, and are told about them once
+    if (!this.d.aux) { const L = AUX_DEFAULT[this.d.style] || AUX_DEFAULT.all; this.d.aux = { known: L.slice(), slots: [L[0] || null, L[1] || null, null] }; if (this.d.flags) this.d.flags.auxTip = 'due'; }
     this.d.weightGain = this.weightGain;
     const q = this.d.quest;
     if (q && !q.done && q.dueAt == null) {
@@ -12489,7 +12534,7 @@ class Career {
   entrant0(ctrl = 'human') {
     const S = this.styleDef, bf = this.d.buffs || {}, st = Object.assign({}, this.stats), fat = this.d.fatigue, mv = this.d.moves;
     if (bf.atk) st.atk *= bf.atk;
-    return { char: Object.assign({}, CHARACTERS.rookie, { id: 'player', name: this.d.name, nick: S.label, style: this.d.style, look: this.look(), stance: S.stance, stats: st, chain: S.chain, run: S.run, air: S.air, dive: mv.topDown || S.dive, topStand: mv.topStand || 'missileDropkick', ground: 'stomp', moves: this.d.moves, finisher: this.d.finisher, color: '#3fe0d0', lines: { win: '해냈다!', lose: '다음엔…', intro: '시작이다.' } }), ctrl, name: this.d.name, stats: st, hpStart: fat > 70 ? .9 : 1, fin: Math.max(this.d.flags.pajeon ? 20 : fat < 20 ? 10 : 0, bf.finStart || 0), mastery: this.masteryPower(), synergies: (this.d.syn || []).slice() };
+    return { char: Object.assign({}, CHARACTERS.rookie, { id: 'player', name: this.d.name, nick: S.label, style: this.d.style, look: this.look(), stance: S.stance, stats: st, chain: S.chain, run: S.run, air: S.air, dive: mv.topDown || S.dive, topStand: mv.topStand || 'missileDropkick', ground: 'stomp', moves: this.d.moves, finisher: this.d.finisher, color: '#3fe0d0', lines: { win: '해냈다!', lose: '다음엔…', intro: '시작이다.' } }), ctrl, name: this.d.name, stats: st, hpStart: fat > 70 ? .9 : 1, fin: Math.max(this.d.flags.pajeon ? 20 : fat < 20 ? 10 : 0, bf.finStart || 0), mastery: this.masteryPower(), synergies: (this.d.syn || []).slice(), aux: this.auxEquipped() };
   }
   rumbleReady() { return !!ringOutSlot(this.d.moves?.front, slot => slotOpen(this.d, slot)); }
   // ---- time ----
@@ -12838,6 +12883,7 @@ class Career {
     const lv0 = d.level;
     out.ups = this.addXp(xp);
     for (const s in SLOT_UNLOCK) if (lv0 < SLOT_UNLOCK[s] && d.level >= SLOT_UNLOCK[s]) out.lines.push(`정면 잡기 칸 ${SLOT_KEY[s]} 열림! Tab → 기술에서 기술을 넣자`);
+    if (lv0 < AUX_SLOT3_LV && d.level >= AUX_SLOT3_LV) out.lines.push('보조 기술(I) 셋째 칸 열림! Tab → 상황 기술에서 넣자');
     out.rankAfter = this.rank;
     this.trackFog(out.rankBefore, heldBefore, !!c && ['official', 'title'].includes(kind) && !res.quit && !res.result.forfeit && res.result.how !== 'nocontest');
     d.lastResult = { won, draw, opp: c ? c.oppName : '', kind, how: res.result.how, day: d.day, inj: out.injury, rank: out.rankAfter, oppId: c ? c.opp : null, season: d.season };
@@ -12870,9 +12916,10 @@ class Career {
     if (this.newCount('moves')) out.push(`새 기술 ${this.newCount('moves')}`);
     if (this.newCount('syn')) out.push(`새 시너지 ${this.newCount('syn')}`);
     if (this.newCount('evo')) out.push(`기술 진화 ${this.newCount('evo')}`);
+    if (this.newCount('aux')) out.push(`새 보조 기술 ${this.newCount('aux')}`);
     return out;
   }
-  seenTab(tab) { const N = this.d.tabNew; if (!N) return; if (tab === 2) { N.moves = []; N.evo = []; } else if (tab === 4) N.syn = []; }
+  seenTab(tab) { const N = this.d.tabNew; if (!N) return; if (tab === 2) { N.moves = []; N.evo = []; } else if (tab === 4) N.syn = []; else if (tab === 5) N.aux = []; }
   synergyState(id) { const d = this.d, S = SYNERGY[id]; return d.syn.includes(id) ? 'learned' : synReady(d.known, S) ? 'ready' : 'missing'; }
   weeklyOffer() {
     const d = this.d, key = 'wf' + d.season + '_' + d.day;
@@ -12910,6 +12957,23 @@ class Career {
     const d = this.d, G = GANG[this.gangTier()], up = { easy: 'normal', normal: 'hard', hard: 'hard' };
     const gang = G.who.map(id => { const S = CHARACTERS[id].stats, k = G.k * (id === 'myeolchi' ? .92 : 1), p = .55 + .45 * k; return { char: id, ctrl: 'ai', difficulty: d.season >= 2 ? up[G.ai] : G.ai, team: 1, waitTurn: G.wait, armed: G.armed.includes(id) ? 1 : 0, late: G.late && G.late[id] || 0, stats: { hp: S.hp * k, stun: S.stun * Math.min(1, k + .06), atk: S.atk * p, grp: S.grp * p } }; });
     return { G, gang, events: [] };
+  }
+  // 보조 기술 (I): learned in 파식대 학원's lessons; two slots and a third at level 10 (data/auxMoves.js)
+  auxEquipped() { const A = this.d.aux; return A ? A.slots.filter((id, i) => id && AUX[id] && A.known.includes(id) && auxSlotOpen(this.d, i)) : []; }
+  learnAux(id) {
+    const A = this.d.aux || (this.d.aux = { known: [], slots: [null, null, null] });
+    if (!AUX[id] || A.known.includes(id)) return false;
+    A.known.push(id); this.markNew('aux', id);
+    const i = A.slots.findIndex((s, k) => !s && auxSlotOpen(this.d, k));
+    if (i >= 0) A.slots[i] = id;
+    return true;
+  }
+  equipAux(i, id) {
+    const A = this.d.aux;
+    if (!A || !auxSlotOpen(this.d, i) || (id && !A.known.includes(id))) return false;
+    for (let k = 0; k < A.slots.length; k++) if (A.slots[k] === id) A.slots[k] = null;
+    A.slots[i] = id || null;
+    return true;
   }
   equipMove(pos, slot, id) { if (MOVES[id] && this.d.known.includes(id) && (pos !== 'front' || slotOpen(this.d, slot))) this.d.moves[pos][slot] = id; }
   equipSpecial(kind, id) { if (MOVES[id] && this.d.known.includes(id) && MOVES[id].pos === kind) this.d.moves[kind] = id; }
@@ -17175,6 +17239,7 @@ __m["scenes/MatchScene.js"] = (function () {
 // A match on screen: simulation + camera + effects + sound + HUD + pause + results.
 const { VIEW_W, VIEW_H, clamp, damp, fmtTime, sgn, josa } = __m["core/util.js"];
 const { SIGNATURES, SPECIALS } = __m["data/combos.js"];
+const { AUX_HIT } = __m["data/auxMoves.js"];
 const { MatchManager, MODES } = __m["combat/MatchManager.js"];
 const { OCEAN_AD, ArenaRenderer } = __m["render/ArenaRenderer.js"];
 const { FighterRenderer } = __m["render/FighterRenderer.js"];
@@ -17231,6 +17296,7 @@ class MatchScene {
     this.wire();
     this.tut = cfg.tutorial ? new Tutorial(this) : null; this.tutDone = false;
     this.lesson = cfg.lesson || null; this.lessonDone = 0;
+    if (this.lesson && this.lesson.aux) this.auxLessonSetup();
     const tint = this.m.arenaDef.tint || [1, 1, 1];
     game.screen.resetFx(); game.screen.goal.tint = tint.slice(); game.screen.fx.tint = tint.slice();
     game.audio.music(cfg.music || (cfg.mode === 'rumble' || cfg.mode === 'royal' ? 'rumble' : cfg.boss ? 'boss' : 'match'));
@@ -17242,16 +17308,29 @@ class MatchScene {
   }
   // a lesson in the gym ring: what to do, at the bottom where it hides nothing (the grab menu is up top); the first
   // 시너지 lesson ticks its steps off one by one
+  // 파식대 학원's I lesson: where it starts, what the dummy does, and the move it waits for
+  auxLessonSetup() {
+    const L = this.lesson, m = this.m, ar = m.arena, h = m.human, v = m.fighters.find(f => f !== h);
+    if (!h || !v) return;
+    if (v.ai) v.ai.behavior = L.dummy || 'idle';
+    if (L.place === 'corner') { h.x = ar.ropeL + 26; h.face = -1; v.x = ar.ropeL + 150; v.face = -1; }
+    else { h.x = ar.mid - 70; h.face = 1; v.x = ar.mid + 90; v.face = -1; }
+    const done = () => { if (!this.lessonDone) { this.lessonDone = m.time; this.lessonStep = L.steps.length; this.game.audio.sfx('good'); } };
+    m.on('auxHit', e => { if (e.a === h && e.id === AUX_HIT[L.aux]) done(); });
+    m.on('ropeHung', e => { if (L.aux === 'ropeHang' && e.a === h) done(); });
+  }
   drawLesson(u) {
-    const L = this.lesson, S = L.steps && L.tutor ? L.steps : null, h = S ? 58 : 32, y = 318 - h;
+    const L = this.lesson, S = L.steps && (L.tutor || L.aux) ? L.steps : null, h = S ? 58 : 32, y = 318 - h;
     rect(u, 'rgba(5,6,15,.84)', 0, y, VIEW_W, h); rect(u, this.lessonDone ? '#6be38a' : '#ffd65a', 0, y, VIEW_W, 1);
-    drawText(u, `백 관장: ${L.name} — ${L.how}`, VIEW_W / 2, y + 3, { size: 11, align: 'c', color: this.lessonDone ? '#6be38a' : '#ffd65a' });
+    let top = `${L.by || '백 관장'}: ${L.name} — ${L.how}`;
+    while (top.length > 8 && textWidth(top, 11) > VIEW_W - 12) top = top.slice(0, -2) + '…';   // a long condition never runs off the screen
+    drawText(u, top, VIEW_W / 2, y + 3, { size: 11, align: 'c', color: this.lessonDone ? '#6be38a' : '#ffd65a' });
     if (S) {   // the step to do now, big; the ones done ticked off beside it
       const st = Math.min(S.length, this.lessonDone ? S.length : this.lessonStep || 0), marks = S.map((_, i) => (i < st ? '✓' : i === st ? '▶' : '·')).join(' ');
       drawText(u, marks, 40, y + 20, { size: 11, color: '#6be38a' });
-      drawText(u, st >= S.length ? '세 단계를 모두 해냈다!' : `단계 ${st + 1}/${S.length}: ${S[st]}`, VIEW_W / 2 + 20, y + 20, { size: 11, align: 'c', color: '#ffffff', bold: true });
+      drawText(u, st >= S.length ? '모든 단계를 해냈다!' : `단계 ${st + 1}/${S.length}: ${S[st]}`, VIEW_W / 2 + 20, y + 20, { size: 11, align: 'c', color: '#ffffff', bold: true });
     }
-    drawText(u, this.lessonDone ? '그거다! 몸이 기억했다.' : '더미에게 한 번 제대로 이어 보자 · Esc: 그만두기', VIEW_W / 2, y + h - 14, { size: 11, align: 'c', color: '#c9d4ff' });
+    drawText(u, this.lessonDone ? '그거다! 몸이 기억했다.' : L.aux ? '상황을 만들고, 기술 이름이 아래에 뜨면 누른다 · Esc: 그만두기' : '더미에게 한 번 제대로 이어 보자 · Esc: 그만두기', VIEW_W / 2, y + h - 14, { size: 11, align: 'c', color: '#c9d4ff' });
   }
   // a line said in the ring, over somebody's head (who: a character id, or 'me')
   sayLine(who, text, life = 2.6) {
@@ -17611,6 +17690,8 @@ class MatchScene {
     if (this.tut) this.tut.update(dt);
     this.tipTick(dt);
     if (this.lessonDone && this.m.time - this.lessonDone > 2.2) { this.lessonDone = -1; this.finish(true); }
+    { const L = this.lesson, h = this.m.human; if (L && L.aux && !this.lessonDone && h && this.m.aux.options(h).some(o => o.id === L.aux && o.ok)) this.lessonStep = Math.max(this.lessonStep || 0, 1); }   // the situation is made: the move is there to use
+    { const h = this.m.human; if (h && this.cfg.career && !this.lesson && !this.tut && h.auxSet && !h.auxSet.size && !this.auxNone && this.game.input.pressed('aux') && !this.m.aux.ready(h)) { this.auxNone = 1; this.hud.toast(`${this.game.input.label('aux')} 보조 기술이 없다 — 부두의 파식대 학원 강습에서 배운다 (${this.game.input.label('info')} → 상황 기술)`, '#ffb347'); } }
     if (this.blackT > 0) this.blackT = Math.max(0, this.blackT - dt);
     for (const s of this.says) s.t += dt; if (this.says.length) this.says = this.says.filter(s => s.t < s.life);
     if (this.cfg.talk && m.phase === 'fight' && m.rules.time && m.rules.time - m.clock <= 60) this.talkOn('lastMinute');
@@ -19840,6 +19921,8 @@ const { drawPortrait } = __m["render/head.js"];
 const { CHARACTERS } = __m["data/characters.js"];
 const { MOVES, FINISHERS } = __m["data/moves.js"];
 const { ATTACKS } = __m["data/balance.js"];
+const { AUX, AUX_LESSON, AUX_SLOT3_LV, AUX_MASTERY, auxSlotOpen, auxKeys } = __m["data/auxMoves.js"];
+const { COUNTERS, SPECIALS } = __m["data/combos.js"];
 const { questActive, questDeadline, questText } = __m["world/quests.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { MODES } = __m["combat/MatchManager.js"];
@@ -20355,12 +20438,51 @@ class SynergyMenu extends Menu {
   }
 }
 
+// 파식대 학원's I lessons: pay, then the practice ring (the situation first, then the move); a lesson not finished is
+// free the next time
+class AuxLessonMenu extends Menu {
+  list() { return Object.keys(AUX_LESSON); }
+  update(dt) {
+    super.update(dt); const L = this.list(), c = this.c, d = c.d, A = this.game.audio, W = this.W;
+    this.nav(L.length);
+    if (this.back()) return;
+    if (!this.ok() || !L[this.sel]) return;
+    const id = L[this.sel], T = AUX_LESSON[id], known = (d.aux && d.aux.known) || [];
+    if (known.includes(id)) { W.toast('이미 배운 보조 기술이다. Tab → 상황 기술에서 I 칸에 넣는다.'); return; }
+    if (d.fame < T.fame) { A.sfx('deny'); W.toast(`명성 ${T.fame} 이상 필요`, '#ff8a8a'); return; }
+    const paid = d.auxPaid && d.auxPaid[id];
+    if (!paid && !c.pay(T.price)) { A.sfx('deny'); W.toast('수업료가 모자란다', '#ff8a8a'); return; }
+    d.auxPaid = d.auxPaid || {}; d.auxPaid[id] = 1; c.save(); W.closeTop(); A.sfx('ok'); W.auxLesson(id);
+  }
+  draw(u) {
+    const d = this.c.d, L = this.list(), known = (d.aux && d.aux.known) || [], key = this.game.input.label('aux');
+    this.frame(u, `파식대 학원 — 보조 기술 강습 (${key} 키)`, 60, 24, 520, 312, '#ff8a2b');
+    L.forEach((id, i) => {
+      const X = AUX[id], T = AUX_LESSON[id], y = 50 + i * 54, on = i === this.sel, has = known.includes(id), paid = d.auxPaid && d.auxPaid[id];
+      rect(u, on ? '#26315f' : '#141a36', 72, y, 496, 50);
+      drawText(u, X.name + (has ? ' [습득]' : ''), 80, y + 3, { size: 11, color: has ? UI.faint : on ? '#ffffff' : '#ffb347', bold: !has });
+      drawText(u, fitText('조건: ' + auxKeys(X.how, a => this.game.input.label(a)), 390), 80, y + 18, { size: 11, color: '#9be3ff' });
+      drawText(u, fitText(X.desc, 404), 80, y + 33, { size: 11, color: UI.dim });   // clear of the energy on the right
+      if (!has) {
+        drawText(u, paid ? '무료(다시 받기)' : fmtMoney(T.price), 560, y + 3, { size: 11, align: 'r', color: UI.money });
+        drawText(u, `명성 ${T.fame}`, 560, y + 18, { size: 11, align: 'r', color: d.fame >= T.fame ? UI.fame : '#ff8a8a' });
+      }
+      drawText(u, X.cost ? `에너지 ${X.cost}` : '에너지 없음', 560, y + 33, { size: 11, align: 'r', color: UI.faint });
+    });
+    drawText(u, `배운 기술은 Tab → 상황 기술에서 ${key} 칸에 넣는다 · 칸은 둘, 레벨 ${AUX_SLOT3_LV}에 셋째 칸`, 320, 270, { size: 11, align: 'c', color: '#c9d4ff' });
+    this.foot(u, '↑↓ 고르기 · Enter 수업료 내고 연습 링으로 · Esc 나가기', 320);
+  }
+}
+
 // ---- Tab: player info ----
 // One layout for all five tabs, so the eye always knows where to go: the tabs, a slim header (who, level, XP, the
 // finisher), the tab's list on the left, everything about the selected line in the panel on the right, and this
 // tab's keys at the bottom. Nothing is said twice and nothing runs over an edge.
 const POS_NAMES = { front: '정면 잡기', rear: '정면 잡기' }, SLOT_KEYS = SLOT_KEY;
-const INFO_TABS = [['능력치', '#6be38a'], ['커리어', '#49d6ff'], ['기술', '#ffd65a'], ['소지품', '#ff9ad5'], ['시너지', '#c98aff']];
+const INFO_TABS = [['능력치', '#6be38a'], ['커리어', '#49d6ff'], ['기술', '#ffd65a'], ['소지품', '#ff9ad5'], ['시너지', '#c98aff'], ['상황 기술', '#ff8a2b']];
+// 상황 기술: how each counter with energy goes (COUNTERS' keys), and the page's groups in order
+const COUNTER_HOW = { dash: '돌진 기술이나 서 있는 몸으로 날아드는 다이브에 맞기 직전 L', run: '달려오며 치는 공격에 맞기 직전 L', heavy: '서서 치는 큰 공격에 맞기 직전 L', stomp: '쓰러져 있을 때 짓밟기에 맞기 직전 L' };
+const SIT_GROUPS = [['aux', 'I 보조 기술 칸', '파식대 학원 강습으로 배운다'], ['i', 'I 그 밖의 상황', '누구나'], ['space', 'Space 에너지 기술', '정면으로 잡은 뒤'], ['corner', '코너', '앉히기 · 코너 위'], ['counter', 'L 에너지 반격', '맞기 직전']];
 const STAT_HELP = {
   hp: '체력의 크기. 많을수록 오래 버틴다.',
   stun: '기절 게이지의 크기. 클수록 휘청거리지 않는다.',
@@ -20440,6 +20562,7 @@ class InfoMenu extends Menu {
     if (this.tab === 0) return Object.keys(STAT_GROWTH);
     if (this.tab === 2) { const r = []; for (const s of ['n', 'f', 'b', 'u', 'd', 'q', 'e', 'r', 'fk']) r.push({ pos: 'front', s }); r.push({ pos: 'catch' }, { pos: 'counter' }); return r; }
     if (this.tab === 3) return ['bandage', 'bigBandage', 'champBandage', 'drink'].filter(k => (d.items[k] || 0) > 0);
+    if (this.tab === 5) return this.sitRows();
     if (this.tab === 4) {   // learnable first, then learned, then the ones still missing a move
       if (!d.synBook) return [];
       return synRows(d).map((id, i) => [id, i]).sort((a, b) => SYN_ORDER[synStatus(d, a[0])] - SYN_ORDER[synStatus(d, b[0])] || a[1] - b[1]).map(e => e[0]);
@@ -20451,8 +20574,9 @@ class InfoMenu extends Menu {
     const inp = this.game.input, A = this.game.audio, c = this.c, d = c.d;
     if (this.pick) { this.pickUpdate(); return; }
     if (this.pickFin) { this.finUpdate(); return; }
+    if (this.pickAux) { this.auxPickUpdate(); return; }
     if (this.tab === 2 && inp.rawPressed('KeyF')) { const L = c.finKnown(); if (L.length > 1) { this.pickFin = { i: Math.max(0, L.indexOf(d.finisher)), list: L.slice() }; A.sfx('ok'); } else { A.sfx('deny'); this.W.toast('아직 다른 피니셔를 모른다'); } return; }
-    if (inp.pressed('left') || inp.pressed('right')) { this.tab = (this.tab + (inp.pressed('left') ? 4 : 1)) % 5; this.sel = 0; this.top = 0; A.sfx('ui'); }
+    if (inp.pressed('left') || inp.pressed('right')) { this.tab = (this.tab + (inp.pressed('left') ? 5 : 1)) % 6; this.sel = 0; this.top = 0; A.sfx('ui'); }
     const R = this.rows();
     this.nav(R.length);
     if (inp.pressed('info') || this.back()) { if (inp.pressed('info')) this.W.closeTop(); return; }
@@ -20464,6 +20588,14 @@ class InfoMenu extends Menu {
         if (!list.length) { A.sfx('deny'); this.W.toast('이 칸에 쓸 수 있는 기술을 아직 모른다'); return; }
         this.pick = { pos: r.pos, s: r.s, i: Math.max(0, list.indexOf(sp ? d.moves[r.pos] : d.moves[r.pos][r.s])), list }; A.sfx('ok');
       }
+      if (this.tab === 5) {
+        const r = R[this.sel], A0 = d.aux || { known: [], slots: [] };
+        if (r.g !== 'aux') return;
+        if (!auxSlotOpen(d, r.i)) { A.sfx('deny'); this.W.toast(`레벨 ${AUX_SLOT3_LV}에 열리는 칸이다`); return; }
+        if (!A0.known.length) { A.sfx('deny'); this.W.toast('배운 보조 기술이 없다. 부두의 파식대 학원 강습에서 배운다.'); return; }
+        const list = [null, ...A0.known];
+        this.pickAux = { slot: r.i, list, i: Math.max(0, list.indexOf(A0.slots[r.i] || null)) }; A.sfx('ok');
+      }
       if (this.tab === 3) { const k = R[this.sel], it = SHOP_ITEMS.find(i => i.id === k); d.items[k]--; if (it.inj) { const h = c.healInjury(it.inj); this.W.toast(`${it.name} 사용: 부상 -${Math.round(h)}%`, '#c86bff'); } if (it.fat) { d.fatigue = Math.max(0, d.fatigue - it.fat); this.W.toast(`${it.name}: 피로 -${it.fat}`, '#9be36b'); } A.sfx('heal'); c.save(); if (this.sel >= this.rows().length) this.sel = Math.max(0, this.rows().length - 1); }
     }
   }
@@ -20474,6 +20606,13 @@ class InfoMenu extends Menu {
     if (inp.menuPressed('cancel')) { this.pick = null; A.sfx('back'); return; }
     if (inp.menuPressed('confirm')) { if (P.s) this.c.equipMove(P.pos, P.s, P.list[P.i]); else this.c.equipSpecial(P.pos, P.list[P.i]); this.pick = null; A.sfx('good'); this.c.save(); }
   }
+  auxPickUpdate() {
+    const inp = this.game.input, A = this.game.audio, P = this.pickAux;
+    if (inp.pressed('up')) { P.i = (P.i + P.list.length - 1) % P.list.length; A.sfx('ui'); }
+    if (inp.pressed('down')) { P.i = (P.i + 1) % P.list.length; A.sfx('ui'); }
+    if (inp.menuPressed('cancel')) { this.pickAux = null; A.sfx('back'); return; }
+    if (inp.menuPressed('confirm')) { const id = P.list[P.i] || null; this.c.equipAux(P.slot, id); this.pickAux = null; A.sfx('good'); this.c.save(); this.W.toast(id ? `${this.game.input.label('aux')} 칸 ${P.slot + 1}: ${AUX[id].name}` : `${this.game.input.label('aux')} 칸 ${P.slot + 1}을 비웠다`, '#ff8a2b'); }
+  }
   finUpdate() {
     const inp = this.game.input, A = this.game.audio, P = this.pickFin, d = this.c.d;
     if (inp.pressed('up')) { P.i = (P.i + P.list.length - 1) % P.list.length; A.sfx('ui'); }
@@ -20483,7 +20622,8 @@ class InfoMenu extends Menu {
   }
   keysText() {
     const T = this.tab, base = '←→ 탭 · Tab/Esc 닫기';
-    if (this.pick || this.pickFin) return '↑↓ 고르기 · Enter 장착 · Esc 취소';
+    if (this.pick || this.pickFin || this.pickAux) return '↑↓ 고르기 · Enter 장착 · Esc 취소';
+    if (T === 5) return `↑↓ 고르기 · Enter I 칸 바꾸기 · ${base}`;
     if (T === 0) return `↑↓ 고르기 · Enter 포인트 쓰기 · ${base}`;
     if (T === 2) return `↑↓ 고르기 · Enter 기술 바꾸기 · F 피니셔 바꾸기 · ${base}`;
     if (T === 3) return this.rows().length ? `↑↓ 고르기 · Enter 쓰기 · ${base}` : base;
@@ -20497,18 +20637,19 @@ class InfoMenu extends Menu {
     panel(u, 12, 10, 616, 340, { accent: col });
     this.drawTabs(u);
     this.drawHeader(u);
-    [this.drawStats, this.drawCareer, this.drawMoves, this.drawItems, this.drawSynergy][T].call(this, u, col);
+    [this.drawStats, this.drawCareer, this.drawMoves, this.drawItems, this.drawSynergy, this.drawSituation][T].call(this, u, col);
     drawText(u, this.keysText(), 320, 331, { size: 11, align: 'c', color: UI.faint });
     if (this.pickFin) this.drawFinPick(u);
     if (this.pick) this.drawPick(u);
+    if (this.pickAux) this.drawAuxPick(u);
   }
   drawTabs(u) {
     const d = this.c.d, ready = d.synBook ? synRows(d).filter(id => synStatus(d, id) === 'ready').length : 0;
     INFO_TABS.forEach(([name, col], i) => {
-      const x = 20 + i * 120, on = i === this.tab, badge = i === 0 && d.points > 0 ? d.points : i === 2 ? this.c.newCount('moves') + this.c.newCount('evo') : i === 4 ? ready + this.c.newCount('syn') : 0;
-      rect(u, on ? '#26315f' : '#111735', x, 16, 116, 20);
-      if (on) rect(u, col, x, 34, 116, 2);
-      const tw = textWidth(name, 14, 1, on), bw = badge ? textWidth(String(badge), 11) + 8 : 0, tx = x + 58 - (tw + (badge ? bw + 4 : 0)) / 2;
+      const x = 20 + i * 100, on = i === this.tab, badge = i === 0 && d.points > 0 ? d.points : i === 2 ? this.c.newCount('moves') + this.c.newCount('evo') : i === 4 ? ready + this.c.newCount('syn') : i === 5 ? this.c.newCount('aux') : 0;
+      rect(u, on ? '#26315f' : '#111735', x, 16, 96, 20);
+      if (on) rect(u, col, x, 34, 96, 2);
+      const tw = textWidth(name, 14, 1, on), bw = badge ? textWidth(String(badge), 11) + 8 : 0, tx = x + 48 - (tw + (badge ? bw + 4 : 0)) / 2;
       drawText(u, name, tx, 19, { color: on ? '#ffffff' : UI.dim, bold: on });
       if (badge) { rect(u, i === 0 ? '#2f8a4a' : '#8a6a1a', tx + tw + 4, 20, bw, 13); drawText(u, String(badge), tx + tw + 4 + bw / 2, 21, { size: 11, align: 'c', color: '#ffffff' }); }
     });
@@ -20713,6 +20854,107 @@ class InfoMenu extends Menu {
     P.text(S.how, '#9be3ff', 4);
     if (S.power > 1) P.kv('위력', `${S.power}배`, '#ffd65a');
     if (st !== 'learned') P.kv('수업료', d.synPaid && d.synPaid[id] ? '무료(다시 배우기)' : fmtMoney(S.cost), '#ffd65a');
+  }
+  // ---- 상황 기술: the I slots (equipped here), then what I, Space, the corner and L with energy do, each with where it
+  // goes, the energy, health and stun, and its mastery
+  sitRows() {
+    const c = this.c, d = c.d, R = [0, 1, 2].map(i => ({ g: 'aux', i }));
+    const dash = CHARACTERS.rookie.dashSig || (c.stats.weight >= 105 ? 'spear' : 'cutter');
+    R.push({ g: 'i', id: dash, key: 'I', how: '달리다가 서 있는 상대 앞에서 I', cost: B.dashSigCost });
+    R.push({ g: 'i', id: 'reboundKick', key: 'I', how: '로프에 걸린 상대에게 I (로프에 걸기를 장착했을 때)', cost: B.reboundKickCost });
+    for (const [id, how] of [['ropeKick', '정면으로 잡고, 바라보는 쪽 로프 가까이에서 Space'], ['shoulderLift', '정면으로 잡고 로프에서 멀 때 Space · 멘 채로 K: 일렉트릭 체어 드롭 · 코너 앞에서 K: 턴버클에 앉힌다'], ['superGerman', '턴버클에 앉힌 상대 앞에서 Space']]) R.push({ g: 'space', id, key: 'Space', how, cost: SPECIALS[id] });
+    R.push({ g: 'corner', id: 'cornerBackdrop', key: 'K', how: '턴버클에 앉힌 상대 앞에서 K', cost: 0 }, { g: 'corner', id: 'elecChair', key: 'K', how: '어깨에 멘 상대를 링 가운데에서 K', cost: 0 });
+    R.push({ g: 'corner', dive: d.moves.topStand || 'missileDropkick', key: 'J', how: '코너 위에서 서 있는 상대에게 J' }, { g: 'corner', dive: d.moves.topDown || c.styleDef.dive, key: 'J', how: '코너 위에서 누운 상대에게 J' });
+    for (const [k, C] of Object.entries(COUNTERS)) R.push({ g: 'counter', id: C.id, name: C.name, key: 'L', how: COUNTER_HOW[k] || '맞기 직전 L', cost: C.cost });
+    return R;
+  }
+  drawSituation(u, col) {
+    const c = this.c, d = c.d, R = this.rows(), A0 = d.aux || { known: [], slots: [] }, ik = this.game.input.label('aux');
+    const keyOf = k => (k === 'I' ? ik : k === 'Space' ? this.game.input.label('fin') : k === 'K' ? this.game.input.label('grab') : k === 'L' ? this.game.input.label('dodge') : this.game.input.label('atk'));
+    const lines = [];
+    for (const [g, name, note] of SIT_GROUPS) { lines.push({ h: name, note }); R.forEach((r, i) => { if (r.g === g) lines.push({ r, i }); }); }
+    const VIS = 13, at = lines.findIndex(L => L.i === this.sel);
+    if (at - 1 < this.top) this.top = Math.max(0, at - 1);
+    if (at >= this.top + VIS) this.top = at - VIS + 1;
+    lines.slice(this.top, this.top + VIS).forEach((L, j) => {
+      const y = 80 + j * 18;
+      if (L.h) { infoHead(u, L.h, 24, y + 3, col, L.note); return; }
+      const r = L.r, on = L.i === this.sel && !this.pickAux;
+      infoRow(u, 22, y, 370, 16, on, col);
+      if (r.g === 'aux') {
+        const id = A0.slots[r.i], open = auxSlotOpen(d, r.i), X = id && AUX[id];
+        keycap(u, ik, 27, y + 1); drawText(u, String(r.i + 1), 44, y + 2, { size: 11, color: UI.faint });
+        if (!open) { drawText(u, `잠김 · 레벨 ${AUX_SLOT3_LV}에 열린다`, 82, y + 2, { size: 11, color: UI.faint }); return; }
+        const nw = X && this.news.aux && this.news.aux.includes(id);
+        if (nw) drawText(u, '새', 82, y + 2, { size: 11, color: '#ff8a2b', bold: true });
+        drawText(u, X ? X.name : A0.known.length ? '비어 있음 · Enter로 넣기' : '비어 있음 · 파식대 학원에서 배운다', nw ? 98 : 82, y + 2, { size: 11, color: X ? (on ? '#ffffff' : '#ffb347') : UI.faint });
+        if (X) { drawText(u, X.cost ? `에너지 ${X.cost}` : '', 250, y + 2, { size: 11, color: UI.dim }); const I = masteryInfo(c.masteryOf(AUX_MASTERY[id])); gauge(u, 306, y + 7, 42, 3, I.k, 'fin', { col: I.max ? '#ffd65a' : '#49d6ff' }); drawText(u, lvText(I.lv), 388, y + 2, { size: 11, align: 'r', color: I.lv ? '#9be3ff' : UI.faint }); }
+        return;
+      }
+      const kw = keycap(u, keyOf(r.key), 27, y + 1), name = r.dive ? (ATTACKS[r.dive] || {}).name : r.name || (MOVES[r.id] || {}).name;
+      drawText(u, fitText(name || '-', 150), Math.max(82, 27 + kw + 6), y + 2, { size: 11, color: on ? '#ffffff' : '#c9d4ff' });
+      if (r.cost) drawText(u, `에너지 ${r.cost}`, 250, y + 2, { size: 11, color: UI.dim });
+      if (r.id) { const I = masteryInfo(c.masteryOf(r.id)); gauge(u, 306, y + 7, 42, 3, I.k, 'fin', { col: I.max ? '#ffd65a' : '#49d6ff' }); drawText(u, lvText(I.lv), 388, y + 2, { size: 11, align: 'r', color: I.lv ? '#9be3ff' : UI.faint }); }
+    });
+    if (lines.length > VIS) drawText(u, `${this.sel + 1} / ${R.length}`, 386, 315, { size: 11, align: 'r', color: UI.faint });
+    const r = R[this.sel]; if (!r) return;
+    const P = infoPane(u, 400, 78, 218, 240, col);
+    if (r.g === 'aux') {
+      const id = A0.slots[r.i], X = id && AUX[id];
+      P.foot(auxSlotOpen(d, r.i) ? (A0.known.length ? 'Enter: 넣을 기술 고르기 · 빼기' : '부두의 파식대 학원 → 보조 기술 강습') : `레벨 ${AUX_SLOT3_LV}에 열린다`, '#ff8a2b');
+      P.label(`${ik} 칸 ${r.i + 1} · 배운 기술 ${A0.known.length}개`);
+      if (!X) { P.title(auxSlotOpen(d, r.i) ? '비어 있음' : '잠긴 칸', UI.dim); P.text(A0.known.length ? '배운 보조 기술을 넣는다. 조건이 맞는 순간 화면 아래에 기술 이름이 뜨고, 그때 누른다.' : '보조 기술은 부두의 파식대 학원에서 연습 링 강습으로 배운다. 상황을 먼저 만들고, 그다음 누르는 기술이다.'); return; }
+      P.title(X.name, '#ffb347');
+      P.text(auxKeys(X.how, a => this.game.input.label(a)), '#9be3ff', 3);
+      P.text(X.desc, '#c9d4ff', 4);
+      P.rule();
+      P.kv('에너지', X.cost ? String(X.cost) : '없음');
+      if (X.cd) P.kv('다시 쓰기까지', `${X.cd}초`);
+      const I = masteryInfo(c.masteryOf(AUX_MASTERY[id]));
+      P.kv('숙련', lvText(I.lv), I.max ? '#ffd65a' : '#9be3ff'); P.bar(I.k, 'fin', I.max ? '#ffd65a' : '#49d6ff');
+      return;
+    }
+    if (r.dive) {
+      const D = ATTACKS[r.dive] || {};
+      P.foot('코너 위에서 쓰는 기술은 상대가 서 있는지 누웠는지로 정해진다', UI.dim);
+      P.label(`${keyOf('J')} · 코너 위`);
+      P.title(D.name || '-');
+      P.text(r.how, '#9be3ff', 2);
+      P.text(D.desc || '', '#c9d4ff', 5);
+      P.rule();
+      P.kv('기절', String(D.stun || 0));
+      return;
+    }
+    const m = MOVES[r.id] || {};
+    P.label(`${keyOf(r.key)} · ${r.cost ? `에너지 ${r.cost}` : '에너지 없음'}`);
+    P.title(r.name || m.name || '-');
+    P.text(r.how, '#9be3ff', 3);
+    if (m.desc) P.text(m.desc, '#c9d4ff', 3);
+    P.rule();
+    if (m.hp != null) P.kv('피해 · 기절', `${m.hp} · ${m.stun || 0}`);
+    const I = masteryInfo(c.masteryOf(r.id));
+    P.kv('숙련', lvText(I.lv), I.max ? '#ffd65a' : '#9be3ff'); P.bar(I.k, 'fin', I.max ? '#ffd65a' : '#49d6ff');
+    P.kv('숙련 피해', `+${Math.round(I.bonus * 100)}%`);
+  }
+  drawAuxPick(u) {
+    const P = this.pickAux, d = this.c.d, cur = (d.aux && d.aux.slots[P.slot]) || null, ik = this.game.input.label('aux');
+    fade(u, .4);
+    panel(u, 120, 84, 400, 232, { accent: '#ff8a2b' });
+    drawText(u, `${ik} 칸 ${P.slot + 1}에 넣을 보조 기술`, 132, 92, { color: '#ff8a2b', bold: true });
+    P.list.slice(0, 9).forEach((id, i) => {
+      const on = i === P.i, y = 112 + i * 18;
+      infoRow(u, 130, y, 200, 16, on, '#ff8a2b');
+      drawText(u, id ? AUX[id].name : '(비우기)', 136, y + 2, { size: 11, color: on ? '#ffffff' : id ? '#ffb347' : UI.faint });
+      if (id === cur) rect(u, '#6be38a', 316, y + 6, 5, 5);
+    });
+    const id = P.list[P.i], X = id && AUX[id];
+    const Q = infoPane(u, 338, 110, 172, 196, '#ff8a2b');
+    if (!X) { Q.title('비우기', UI.dim); Q.text('이 칸을 비워 둔다.'); return; }
+    Q.title(X.name, '#ffb347');
+    if (id === cur) Q.label('● 지금 이 칸에 있다', '#6be38a');
+    else if (d.aux.slots.includes(id)) Q.label(`지금 칸 ${d.aux.slots.indexOf(id) + 1}에 있다: 옮긴다`, UI.dim);
+    Q.text(auxKeys(X.how, a => this.game.input.label(a)), '#9be3ff', 3);
+    Q.text(X.desc, '#c9d4ff', 4);
   }
   // the move picker and the finisher picker: a list and the selected one's card
   drawPick(u) {
@@ -20940,7 +21182,7 @@ const menuTime = fmtTime;
 const menuTW = textWidth;
 const menuMix = mixHex;
 
-return { Confirm, OffersMenu, ArenaMenu, ShopMenu, ClinicMenu, MerchantMenu, WaveMenu, VendingMenu, FoodMenu, StockMenu, LearnMenu, synRows, synStatus, SynergyMenu, InfoMenu, MapMenu, RankMenu, PauseMenu, ResultMenu, SeasonEndMenu, GameOverScene, matchName, menuSlots, menuDays, menuTime, menuTW, menuMix };
+return { Confirm, OffersMenu, ArenaMenu, ShopMenu, ClinicMenu, MerchantMenu, WaveMenu, VendingMenu, FoodMenu, StockMenu, LearnMenu, synRows, synStatus, SynergyMenu, AuxLessonMenu, InfoMenu, MapMenu, RankMenu, PauseMenu, ResultMenu, SeasonEndMenu, GameOverScene, matchName, menuSlots, menuDays, menuTime, menuTW, menuMix };
 })();
 // ---- world/endingStory.js
 __m["world/endingStory.js"] = (function () {
@@ -21168,6 +21410,7 @@ const { beggarState, beggarTalk, thanksSteps, lessonReady } = __m["world/beggar.
 const { Dialogue } = __m["world/Dialogue.js"];
 const { SLOT_NAMES, saleOn, merchantOn, BUFF_NAMES, GANG, LEARNABLE, learnedText, OW, SLOT_KEY, slotOpen } = __m["world/CareerManager.js"];
 const Menus = __m["world/menus.js"];
+const { AUX, AUX_LESSON, AUX_SLOT3_LV, auxKeys } = __m["data/auxMoves.js"];
 const { Training } = __m["world/Training.js"];
 const { Actor } = __m["world/Actor.js"];
 const { HARBOR, harborRepaired, harborFull, harborLeft, harborRatio, worldReady, donate, signReport } = __m["world/harbor.js"];
@@ -21535,7 +21778,7 @@ class WorldScene {
         this.game.go(() => { W2.afterMatch({ kind, offer, res }); return W2; });
       });
     };
-    if (kind !== 'practice' && kind !== 'spar' && kind !== 'synLesson' && offer?.challenge !== 'forced' && d.injury >= B.injuryDanger) {
+    if (kind !== 'practice' && kind !== 'spar' && kind !== 'synLesson' && kind !== 'auxLesson' && offer?.challenge !== 'forced' && d.injury >= B.injuryDanger) {
       this.open(new Menus.Confirm(this, `부상이 ${Math.round(d.injury)}%입니다. 이 경기에서 100%가 되면 선수 생명이 끝납니다(게임 오버). 그래도 나갈까요?`, go, { danger: 1 }));
       return;
     }
@@ -21571,6 +21814,11 @@ class WorldScene {
     if (kind === 'questSpar') return { mode: 'single', arena: 'basement', entrants: [me, foe(o.opp)], career: 1, title: '연습 상대', skipIntro: false, introTime: 2.4, music: 'gym' };
     if (kind === 'questTeach') return { mode: 'practice', arena: 'gym', entrants: [Object.assign(me, { fin: 100 }), { char: o.opp, ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { move: o.move, name: '기술 알려 주기', how: `${CHARACTERS[o.opp].name}에게 '${MOVES[o.move].name}'을(를) 걸어 주자 (잡고 그 칸의 키)` } };
     // a 시너지 lesson: the gym ring, the dummy, the moves lent to the slots for the hour
+    if (kind === 'auxLesson') {   // 파식대 학원's I lesson: only that one in the slots, full energy, a dummy doing its part
+      const X = AUX[o.aux], T = AUX_LESSON[o.aux], K = t => auxKeys(t, a => this.game.input.label(a));
+      const L = Object.assign(me, { aux: [o.aux], fin: 100, synergies: null });
+      return { mode: 'practice', arena: 'gym', entrants: [L, { char: 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { id: o.aux, aux: o.aux, by: '파식대 강사', name: X.name, how: K(X.how), steps: T.steps.map(K), dummy: T.dummy, place: T.place } };
+    }
     if (kind === 'synLesson') { const S = SYNERGY[o.syn], mv = JSON.parse(JSON.stringify(c.d.moves)); if (MOVES[S.a] && MOVES[S.a].pos !== 'dash' && !Object.values(mv.front).includes(S.a)) mv.front.n = S.a; if (S.seq && !Object.values(mv.front).includes('irishWhip')) mv.front.f = 'irishWhip'; if (S.seq) mv.catch = S.a; const L = Object.assign(me, { moves: mv, synergies: [o.syn], fin: 100 }); if (MOVES[S.a] && MOVES[S.a].pos === 'dash') L.char = Object.assign({}, L.char, { dashSig: S.a }); return { mode: 'practice', arena: 'gym', entrants: [L, { char: 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym', lesson: { id: o.syn, name: S.name, how: this.synergyKeys(S.how), tutor: !!o.tutor, steps: synSteps(S, this.game.input) } }; }   // only the lesson's 시너지: two catches on the same key never steal it (Codex 2026-11-29)
     if (kind === 'practice' || kind === 'spar') return { mode: 'practice', arena: 'gym', entrants: [me, { char: o && o.opp || 'dummy', ctrl: 'dummy', difficulty: 'normal' }], practice: { infinite: true }, skipIntro: true, career: 1, music: 'gym' };
     if (o && o.mitb) { const id = o.mitbFoe && CHARACTERS[o.mitbFoe] ? o.mitbFoe : c.mitbFoe(); return { entrances: c.entranceOpt(kind, o, this.game.settings), mode: 'single', special: 'ladder', mitb: true, arena: c.titleVenue.arena, entrants: [me, foe(id)], career: 1, title: '머니 인 더 뱅크', music: 'rumble', introTime: 3.6, dda: d.dda }; }
@@ -21623,6 +21871,7 @@ class WorldScene {
     if (res.quit && kind === 'practice') { this.toast('연습을 마쳤다.'); return; }
     if (kind === 'questSpar') { this.finishQuest('spar', res.won ? QUEST.sparWin : 0); c.spendSlot(1).forEach(m => this.toast(m, '#ffb347')); c.save(); return; }
     if (kind === 'questTeach') { if (res.lesson) this.finishQuest('teach'); else this.toast('아직 기술을 보여 주지 못했다.', '#c9d4ff'); c.save(); return; }
+    if (kind === 'auxLesson') { const X = AUX[offer.aux]; if (res.lesson) { c.learnAux(offer.aux); c.save(); this.game.audio.sfx('good'); this.toast(`보조 기술 습득: ${X.name} — Tab → 상황 기술에서 I 칸을 확인하자`, '#ff8a2b'); } else { c.save(); this.toast('강습을 끝까지 하지 못했다. 다음엔 수업료 없이 다시 받는다.', '#ffb347'); } return; }
     if (kind === 'synLesson') { const S = SYNERGY[offer.syn]; if (res.lesson) { c.learnSynergy(offer.syn); if (offer.tutor || c.d.flags.synTutorDue === offer.syn) { c.d.flags.synTutor = 1; c.d.flags.synTutorDue = null; } c.save(); this.game.audio.sfx('good'); this.toast(`시너지 습득: ${S.name}`, '#6be38a'); this.lesson = offer.tutor ? [{ who: 'trainer', text: `그거다! ${S.name}. 시너지는 그렇게 잇는 거다.` }, { who: 'trainer', text: '다른 조합은 사전(Tab → 시너지)에 다 나와 있다. 두 기술을 갖추면 노랗게 뜬다. 그땐 수업료 들고 와라. 하하!' }] : [{ who: 'trainer', text: `그거다. ${S.name}. 몸이 기억할 때까지 링에서 써 봐라.` }]; } else this.toast('수업을 끝내지 못했다. 다시 오면 수업료 없이 가르쳐 준다.', '#c9d4ff'); return; }
     const sum = c.applyResult(kind === 'spar' ? 'practice' : kind, res, { offer });
     // the official match cut short: the harbour, the ship, the dark hall, and three sailors in the ring
@@ -21726,6 +21975,7 @@ class WorldScene {
     if (this.overlays.length) { this.overlays[this.overlays.length - 1].update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.dialog) { this.dialog.update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.c.d.synNews && this.c.d.synNews.length && !fading) { const k = this.c.d.synNews.shift(), S = SYNERGY[k], d1 = this.c.d; if (S && S.kind === 'syn' && !d1.flags.synTutor && !d1.flags.synTutorDue) { d1.flags.synTutorDue = k; this.c.save(); this.synTutorCome(); } if (S) this.toast(`시너지가 추가되었습니다: ${needMoves(S).map(synName).join(' + ')} → ${S.name} (${S.kind === 'syn' ? '백 관장' : '파식대 학원'})`, '#ffd65a'); }
+    if (this.c.d.flags.auxTip === 'due' && !fading) { this.c.d.flags.auxTip = 1; this.c.save(); this.say([{ who: null, name: '알림', text: `{y}${this.game.input.label('aux')} 키 보조 기술{/}이 생겼다. 지금 쓰던 두 기술은 그대로다. ${this.game.input.label('info')} → {y}상황 기술{/}에서 칸에 넣고 빼며, 조건·에너지·숙련도도 거기서 본다.` }, { who: null, name: '알림', text: `새 보조 기술은 부두의 {y}파식대 학원{/}에서 연습 링 강습으로 배운다. 칸은 둘, 레벨 ${AUX_SLOT3_LV}에 하나 더 열린다.` }]); return; }
     if (this.c.d.flags.seasonEnd && !fading) { this.c.d.flags.seasonEnd = false; this.open(new Menus.SeasonEndMenu(this)); return; }
     if (!fading && this.loc === 'lobby' && !this.oceanBusy && !this.endBusy && this.offerFogFight(true)) return;
     if (!fading && !this.escaping && this.loc === 'ship10' && oceanState(this.c.d) === 'ESCAPE_SEQUENCE' && p.x >= ESCAPE_X - 50) { this.escaping = true; this.playCine(escapeCine(this), { onEnd: () => { this.escaping = false; } }); return; }
@@ -21992,7 +22242,14 @@ class WorldScene {
   academyTalk() {
     const d = this.c.d;
     if (d.day < 3 && d.season === 1) { this.say([{ who: null, name: '파식대 학원', text: '"연계·시너지 전문 — 3일차부터 개강". 창문 너머로 칠판에 기술 이름들이 빼곡하다.' }]); return; }
-    this.say([{ who: null, name: '파식대 학원', text: '"파도를 식히는 대학원, 파식대". 칠판 가득 기술 이름과 화살표. 연계와 특수 시너지의 서를 판다. 비싸지만 강하다.' }, { act: () => this.open(new Menus.SynergyMenu(this, 'academy')) }]);
+    const ik = this.game.input.label('aux');
+    this.say([{ who: null, name: '파식대 학원', text: `"파도를 식히는 대학원, 파식대". 칠판 가득 기술 이름과 화살표. 연계와 특수 시너지의 서를 팔고, ${ik} 키 보조 기술을 연습 링에서 가르친다.` },
+      { choice: [{ label: '연계·특수 시너지의 서', act: () => this.open(new Menus.SynergyMenu(this, 'academy')) }, { label: `보조 기술 강습 (${ik} 키)`, act: () => this.open(new Menus.AuxLessonMenu(this)) }, { label: '그만두기', go: [] }] }]);
+  }
+  // 파식대 학원's I lesson: paid in the menu; a word from the teacher, then the practice ring
+  auxLesson(id) {
+    const X = AUX[id], key = this.game.input.label('aux');
+    this.say([{ who: null, name: '파식대 강사', text: `${X.name}. ${auxKeys(X.how, a => this.game.input.label(a))}.` }, { who: null, name: '파식대 강사', text: `연습 링에서 그 상황을 먼저 만들어라. 기술 이름이 화면 아래에 뜨면 그때 ${key}다.` }, { act: () => this.startMatch('auxLesson', { aux: id, kind: 'auxLesson' }) }]);
   }
   // ---- 부두 복구와 세계 무대, and the endings ----
   signLines() {

@@ -282,6 +282,7 @@ export const CONTROL = {
     if (a.connected && a.t > d.startup + d.active + .02) {
       if (f.has('fin') && f.fin >= B.finMax && f.match.finisher.start(f)) { f.consume('fin'); return; }
       if (f.has('dodge') && !I.down && startDodge(f, I)) { f.consume('dodge'); return; }
+      if (f.has('aux') && f.match.aux.hitCancel(f)) { f.consume('aux'); return; }   // 로프에 걸기 on the foe it knocked back
     }
     if (a.t >= total) recover(f);
   },

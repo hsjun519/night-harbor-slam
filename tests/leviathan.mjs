@@ -492,9 +492,10 @@ function whip(m, h, v, dir = 1) {
     }
     check(hauls >= 2 && knocks >= 2 && !chase, `the computer at the head, the climber half worn: hauls ${hauls}/${n}, knocks back ${knocks}/${n}, never goes down after them`, JSON.stringify({ hauls, knocks, chase }));
   }
-  { // the computer against the computer: plates go, both ladders are used, every match ends with a pin in the ring
+  { // the computer against the computer: plates go, both ladders are used, every match ends with a pin in the ring.
+    // 16 matches: plates gone swing a lot from one set of 8 to the next (1 to 7 at 2026-12-03's HEAD, seeds 1-48)
     let ended = 0, n = 0, holes = 0; const ups = { '-1': 0, '1': 0 };
-    for (let s = 1; s <= 8; s++) {
+    for (let s = 1; s <= 16; s++) {
       const m = new MatchManager({ mode: 'pin', special: 'deck', arena: 'deck9', rules: { ko: false, pin: true, ringOut: 'none' }, seed: s * 23, skipIntro: true, entrants: [{ char: 'simyeon', ctrl: 'ai', difficulty: 'expert' }, { char: 'heugik', ctrl: 'ai', difficulty: 'hard' }] });
       m.on('deckCollapse', () => holes++); m.on('deckClimbTop', e => ups[e.side]++);
       let t = 0; while (m.phase !== 'end' && t < 600) { m.update(1 / 60); t += 1 / 60; }
