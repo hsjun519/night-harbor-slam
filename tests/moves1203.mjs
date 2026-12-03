@@ -6,7 +6,7 @@ import { getUpStun } from '../src/combat/StunSystem.js';
 
 let fails = 0;
 const check = (ok, what, extra = '') => { if (ok) console.log('ok  ', what); else { fails++; console.log('FAIL', what, extra); } };
-const blank = I => { I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false; I.slot = null; if ('sit' in I) I.sit = false; };
+const blank = I => { I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.aux = false; I.slot = null; if ('sit' in I) I.sit = false; };
 function match(o = {}) {
   const m = new MatchManager({ mode: 'single', arena: o.arena || 'hall', seed: o.seed || 3, skipIntro: true, entrants: [{ char: o.me || 'haneul', ctrl: 'human' }, { char: o.foe || 'dohyun', ctrl: o.foeCtrl || 'dummy', difficulty: o.diff || 'normal' }] });
   for (let i = 0; i < 30; i++) m.update(1 / 60);
@@ -94,6 +94,58 @@ const run = (m, n, each) => { for (let i = 0; i < n; i++) { if (each) each(i); m
   const { TUTORIAL } = await import('../src/scenes/Tutorial.js');
   const i = TUTORIAL.findIndex(s => s.goal === '잡고 Space로 에너지 기술');
   check(i > 0 && TUTORIAL[i].on.special && /로프 회전 킥/.test(TUTORIAL[i].say) && /어깨 메기/.test(TUTORIAL[i].say), 'the basics have a Space step (로프 회전 킥 near the ropes, 어깨 메기 in the middle)');
+}
+
+// ---- the I key (상황 기술): the dash move lives there now; K while dashing is a plain grab
+{
+  const dashTo = (m, h, v, I) => { for (let i = 0; i < 3; i++) { blank(I); I.mx = 1; m.update(1 / 60); } for (let i = 0; i < 3; i++) { blank(I); m.update(1 / 60); } for (let i = 0; i < 150 && Math.abs(v.x - h.x) > 54; i++) { blank(I); I.mx = 1; m.update(1 / 60); } };
+  const set = o => { const r = match(o); const ar = r.m.arena; r.h.x = ar.mid - 150; r.h.face = 1; r.v.x = ar.mid + 20; r.v.face = -1; r.h.fin = 40; return r; };
+  { // I: the dash move, listed first among the options while it can go
+    const { m, h, v, I } = set();
+    dashTo(m, h, v, I);
+    const opts = m.aux.options(h);
+    check(h.dash && opts[0] && opts[0].id === 'dashSig' && opts[0].ok, `dashing at a standing foe, I offers ${opts[0] && opts[0].name}`);
+    let sig = 0; m.on('dashSig', () => sig++);
+    blank(I); I.mx = 1; I.aux = true; m.update(1 / 60); I.aux = false;
+    run(m, 30, () => blank(I));
+    check(sig === 1, 'I into a standing foe while dashing = the dash move', sig);
+  }
+  { // K: no dash move any more, the plain grab
+    const { m, h, v, I } = set();
+    dashTo(m, h, v, I);
+    let sig = 0; m.on('dashSig', () => sig++);
+    blank(I); I.mx = 1; I.grab = true; m.update(1 / 60);
+    run(m, 20, () => blank(I));
+    check(sig === 0, `K while dashing is no longer the dash move (a grab or a shove: ${h.link ? 'grab' : h.st})`, sig);
+  }
+  { // S + I with only one option: still that one
+    const { m, h, v, I } = set();
+    dashTo(m, h, v, I);
+    let sig = 0; m.on('dashSig', () => sig++);
+    blank(I); I.mx = 1; I.down = true; I.aux = true; m.update(1 / 60);
+    run(m, 20, () => blank(I));
+    check(sig === 1, 'S + I with a single option takes it');
+  }
+  { // online: the I bit goes over the wire
+    const { pack, unpack } = await import('../src/net/Lockstep.js');
+    const { NET_V } = await import('../src/net/Net.js');
+    const I = { mx: 1, up: false, down: true, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, use: false, aux: true, slot: 'q' };
+    const J = unpack(pack(I), {});
+    const K = unpack(pack(Object.assign({}, I, { aux: false })), {});
+    check(J.aux === true && J.down === true && J.slot === 'q' && J.mx === 1 && K.aux === false && NET_V >= 6, `the I key packs and unpacks (net version ${NET_V})`);
+  }
+}
+
+{ // I pressed a little early (the foe not in reach yet): the press waits in the buffer and the dash move goes on arrival
+  const { m, h, v, I } = match(); const ar = m.arena;
+  h.x = ar.mid - 170; h.face = 1; v.x = ar.mid + 10; v.face = -1; h.fin = 40;
+  for (let i = 0; i < 3; i++) { blank(I); I.mx = 1; m.update(1 / 60); } for (let i = 0; i < 3; i++) { blank(I); m.update(1 / 60); }
+  for (let i = 0; i < 150 && Math.abs(v.x - h.x) > 95; i++) { blank(I); I.mx = 1; m.update(1 / 60); }
+  const d = Math.abs(v.x - h.x) | 0;
+  let sig = 0; m.on('dashSig', () => sig++);
+  blank(I); I.mx = 1; I.aux = true; m.update(1 / 60);
+  run(m, 30, () => { blank(I); I.mx = 1; });
+  check(h.dash !== undefined && sig === 1, `I pressed ${d} px out while dashing still lands the dash move`, sig);
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');

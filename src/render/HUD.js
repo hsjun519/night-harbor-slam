@@ -261,7 +261,9 @@ export class HUD {
     else if (!f.prop && f.nearestFoe(52, o => o.prop && o.side === f.side)) P.push([[inp.label('grab')], '의자 뺏기']);
     if (m.rules.pin && f.side === 'in' && f.nearestFoe(58, o => o.st === 'DOWN' && !o.rag)) P.push([[inp.label('down')], '핀폴']);
     if (f.fin >= B.finMax && f.alive) P.push([[inp.label('fin')], '피니셔']);
-    if (f.dash && f.fsm.is('IDLE', 'MOVE') && !f.prop) { const c = m.grapple.dashCheck(f), mv = MOVES[c.id]; P.push([[inp.label('atk')], '돌진 공격'], [[inp.label('grab')], c.ok ? `${mv.name} (게이지 ${B.dashSigCost})` : `${mv.name}: ${c.why}`]); }
+    if (f.dash && f.fsm.is('IDLE', 'MOVE') && !f.prop) P.push([[inp.label('atk')], '돌진 공격']);
+    // I: the situation moves first (they are there for a moment only); S + I takes the second
+    m.aux.options(f).slice(0, 2).reverse().forEach((o, i, A) => P.unshift([[(A.length > 1 && i === 0 ? inp.label('down') + '+' : '') + inp.label('aux')], o.ok ? `${o.name}${o.cost ? ` (에너지 ${o.cost})` : ''}` : `${o.name}: ${o.why}`]));
     if (f.st === 'PERCH') {
       const out = f.face === (f.climbDir || (f.x < ar.mid ? -1 : 1)), elim = m.rules.ringOut === 'elim';
       let jl = '다이빙';

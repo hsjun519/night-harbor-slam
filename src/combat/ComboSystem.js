@@ -227,8 +227,9 @@ export class ComboSystem {
     return kind ? this.counter(v, a, kind) : false;
   }
   // a dash move coming in at somebody who has just pressed L
-  dashCounter(f) {
+  dashCounter(f, peek) {
     const cv = f.nearestFoe(62, o => o.side === f.side && sgn(o.x - f.x) === f.face && o.st === 'DODGE' && o.invDodge && o.t <= COMBO.counterWindow + .06 && !o.dodge.dir && Math.abs(o.y - f.y) < 20);
+    if (peek) return !!cv;
     return cv ? this.counter(cv, f, 'dash') : false;
   }
   stompCounter(v, a, d) {

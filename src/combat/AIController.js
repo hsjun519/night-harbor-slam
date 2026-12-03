@@ -377,7 +377,7 @@ export class AIController {
       case 'dashSig': {
         if (f.fin < B.dashSigCost || f.sigCd > 0 || t.st === 'DOWN' || t.side !== f.side) { this.planT = 0; break; }
         f.intent.mx = dir; f.running = true; if (!f.dash && f.ground) { f.dash = true; m.emit('dashStart', { f }); }
-        if (dist < 56 && f.dash && Math.abs(f.vx) > 150) { this.tap('grab'); this.goal = null; }
+        if (dist < 56 && f.dash && Math.abs(f.vx) > 150) { this.tap('aux'); this.goal = null; }
         if (g.t > 2.5) this.planT = 0;
         break;
       }

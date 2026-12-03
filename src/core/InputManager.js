@@ -1,16 +1,16 @@
 // Keyboard and gamepad mapped to actions. Bindings are data and can be changed in the settings screen.
 export const ACTIONS = {
   left: '왼쪽', right: '오른쪽', up: '점프 / 위', down: '방어 / 아래', atk: '공격', grab: '잡기', dodge: '회피 / 반격', fin: '피니셔', interact: '대화 / 조사', door: '문 / 이동', info: '선수 정보', map: '지도', pause: '일시정지',
-  mq: '잡기 칸 Q', me: '잡기 칸 E', mr: '잡기 칸 R', mf: '잡기 칸 F',
+  mq: '잡기 칸 Q', me: '잡기 칸 E', mr: '잡기 칸 R', mf: '잡기 칸 F', aux: '상황 기술',
 };
 export const DEFAULT_KEYS = {
   left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
   atk: ['KeyJ'], grab: ['KeyK'], dodge: ['KeyL'], fin: ['Space'], interact: ['KeyE'], door: ['KeyF'], info: ['Tab'], map: ['KeyM'], pause: ['Escape', 'KeyP'],
-  mq: ['KeyQ'], me: ['KeyE'], mr: ['KeyR'], mf: ['KeyF'],
+  mq: ['KeyQ'], me: ['KeyE'], mr: ['KeyR'], mf: ['KeyF'], aux: ['KeyI'],
 };
 // Menus also accept these.
 const MENU = { confirm: ['Enter', 'Space', 'KeyJ', 'KeyE'], cancel: ['Escape', 'Backspace', 'KeyL'] };
-const PAD = { up: [12], down: [13], left: [14], right: [15], atk: [2], grab: [3], dodge: [1], fin: [5, 7], jumpPad: [0], guardPad: [4, 6], pause: [9], info: [8], interact: [0], door: [3], confirm: [0], cancel: [1], map: [8] };
+const PAD = { up: [12], down: [13], left: [14], right: [15], atk: [2], grab: [3], dodge: [1], fin: [5], aux: [7], jumpPad: [0], guardPad: [4, 6], pause: [9], info: [8], interact: [0], door: [3], confirm: [0], cancel: [1], map: [8] };
 const NAMES = { Space: 'Space', Escape: 'Esc', Enter: 'Enter', Tab: 'Tab', Backspace: '←Bksp', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Alt', Backquote: '`', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=' };
 export function keyLabel(code) { if (!code) return '?'; if (NAMES[code]) return NAMES[code]; if (code.startsWith('Key')) return code.slice(3); if (code.startsWith('Digit')) return code.slice(5); if (code.startsWith('Numpad')) return 'N' + code.slice(6); return code; }
 
@@ -74,9 +74,10 @@ export class InputManager {
     I.jump = this.pressed('up'); I.atk = this.pressed('atk'); I.grab = this.pressed('grab'); I.dodge = this.pressed('dodge'); I.fin = this.pressed('fin');
     I.slot = this.down('mq') ? 'q' : this.down('me') ? 'e' : this.down('mr') ? 'r' : this.down('mf') ? 'fk' : null;   // Q/E/R/F + K: the extra grab slots
     I.use = this.pressed('interact');   // E alone: take a weapon at the weapon war's store
+    I.aux = this.pressed('aux');   // I: the situation key (dash move, 보조 기술)
   }
   label(a) {
-    if (this.device === 'pad') { const n = { atk: 'X', grab: 'Y', dodge: 'B', fin: 'RB', up: 'A', down: 'LB', interact: 'A', door: 'Y', pause: 'Start', info: 'Back', map: 'Back', left: '◀', right: '▶', confirm: 'A', cancel: 'B' }; return n[a] || a; }
+    if (this.device === 'pad') { const n = { atk: 'X', grab: 'Y', dodge: 'B', fin: 'RB', aux: 'RT', up: 'A', down: 'LB', interact: 'A', door: 'Y', pause: 'Start', info: 'Back', map: 'Back', left: '◀', right: '▶', confirm: 'A', cancel: 'B' }; return n[a] || a; }
     if (a === 'confirm') return 'Enter'; if (a === 'cancel') return 'Esc';
     return keyLabel((this.keys[a] || [])[0]);
   }

@@ -31,11 +31,7 @@ export class GrappleSystem {
     const sv = m.combo.seatedFoe(f);
     if (sv) return m.combo.seatedMove(f, sv, false);
     if (m.special && (m.special.pullDown(f) || m.special.ladderGrab(f))) return true;   // pull a climber down, tip or raise the ladder
-    if (f.dash && f.ground && Math.abs(f.vx) >= 150 && m.combo.dashCounter(f)) return true;
-    // dashing into a standing foe: the dash move (cutter, or a tackle for the heavy ones)
-    const dv = this.dashTarget(f);
-    if (dv && dv.st === 'GUARD' && dv.guardT <= B.perfectGuard && dv.face === -f.face) { f.dash = false; this.m.combat.stagger(f, .8, dv); f.vx = -f.face * 120; this.m.combat.addFin(dv, B.finPerfect); dv.perfects++; m.hitstop(.11); m.emit('parry', { a: f, v: dv, x: (f.x + dv.x) / 2, y: dv.y - 60 }); return true; }
-    if (dv) { const c = this.dashCheck(f); if (c.ok) { const momentum = attackMomentum(f); f.fin -= B.dashSigCost; f.sigCd = B.dashSigCd; f.dash = false; m.emit('dashSig', { f, v: dv, id: c.id }); return m.wrestle.start(f, dv, c.id, { momentum }); } m.emit('deny', { f, why: c.why, mv: MOVES[c.id] }); }
+    // (the dash move and its counter are on I now: AuxSystem)
     // catch somebody flying back from the ropes
     const run = this.whipTarget(f);
     if (run && f.ground) return this.catchRun(f, run, I);

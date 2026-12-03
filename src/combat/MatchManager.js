@@ -17,6 +17,7 @@ import { AnimationSystem } from '../anim/AnimationSystem.js';
 import { AIController } from './AIController.js';
 import { PropSystem } from './Props.js';
 import { ComboSystem } from './ComboSystem.js';
+import { AuxSystem } from './AuxSystem.js';
 import { SpecialRules, specialRules } from './SpecialRules.js';
 import { MatchEvents } from './MatchEvents.js';
 import { MOVES } from '../data/moves.js';
@@ -57,6 +58,7 @@ export class MatchManager extends Emitter {
     this.ref = { x: this.arena.mid, y: this.arena.matY, face: 1, act: 'watch', t: 0, count: 0, target: null, vx: 0, gait: 0, raise: null, distract: null };
     this.props = new PropSystem(this);
     this.combo = new ComboSystem(this);
+    this.aux = new AuxSystem(this);
     this.special = new SpecialRules(this, cfg);
     this.events = new MatchEvents(this, cfg.events);
     this.practice = cfg.practice || null;
@@ -299,7 +301,8 @@ export class MatchManager extends Emitter {
   pinTick(dt) {
     const p = this.pin, { a, v } = p;
     p.t += dt;
-    if (!a.alive || !v.alive || a.st !== 'PIN' || v.st !== 'PINNED') { this.breakPin('state'); return; }
+    // a pin counts in the ring only: one who goes through a hole in the deck (or off it) is out of it
+    if (!a.alive || !v.alive || a.st !== 'PIN' || v.st !== 'PINNED' || a.side !== 'in' || v.side !== 'in') { this.breakPin('state'); return; }
     const S = holdStrength(a, v, { big: p.bonus >= 1.3 || p.big });
     let n = mash(v, dt, S) * pressK(v);
     if (v.ai) n += v.ai.pinMash(p, dt) * aiMashK(v);

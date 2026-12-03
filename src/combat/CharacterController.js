@@ -24,8 +24,8 @@ export function frontSlots(mv) {
 export function ringOutSlot(front, allowed = () => true) {
   return GRAB_SLOTS.find(slot => allowed(slot) && MOVES[front?.[slot]]?.tags?.includes('ringout'));
 }
-export function newIntent() { return { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, slot: null, use: false }; }
-const BUF_KEYS = ['jump', 'atk', 'grab', 'dodge', 'fin', 'downEdge'];
+export function newIntent() { return { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, slot: null, use: false, aux: false }; }
+const BUF_KEYS = ['jump', 'atk', 'grab', 'dodge', 'fin', 'downEdge', 'aux'];
 
 export class Fighter {
   constructor(match, char, o = {}) {
@@ -289,6 +289,7 @@ export const CONTROL = {
     if (Math.abs(I.mx) > .3) f.face = sgn(I.mx);
     if (f.consume('dodge')) { if (startDodge(f, I)) return; }
     if (f.consume('grab')) { if (f.match.grapple.tryGrab(f, I)) return; }
+    if (f.has('aux') && f.match.aux.ready(f)) { f.consume('aux'); if (f.match.aux.tryAux(f, I)) return; }
     if (f.consume('atk')) { chooseAttack(f, Object.assign({}, I, { mx: 0 })); return; }
     const ar = f.arena;
     if (ar.hasRing && f.side === 'in' && Math.abs(I.mx) > .3) { const nr = ar.nearRope(f.x); if (nr.dist < 30 && sgn(I.mx) === nr.dir && f.guardT > .22 && f.match.rules.leave !== false) { beginExit(f, nr.dir); return; } }
@@ -450,6 +451,7 @@ function neutral(f, I, dt) {
     if (f.consume('jump')) { f.ropeGo = null; startJump(f, I); return; }
     if (f.consume('dodge')) { f.ropeGo = null; startDodge(f, I); return; }
     if (f.consume('grab')) { f.ropeGo = null; if (m.grapple.tryGrab(f, I)) return; }
+    if (f.has('aux') && m.aux.ready(f)) { f.consume('aux'); if (m.aux.tryAux(f, I)) { f.ropeGo = null; return; } }
     if (f.ropeGo && (f.ropeGo.t <= 0 || f.touchRope || sgn(I.mx) === -f.ropeGo.dir && Math.abs(I.mx) > .3)) f.ropeGo = null;
     return;
   }
@@ -459,6 +461,7 @@ function neutral(f, I, dt) {
   if (f.has('fin')) { const sv = m.combo.seatedFoe(f); if (sv) { f.consume('fin'); if (m.combo.seatedMove(f, sv, true)) return; } }
   if (f.has('fin')) { f.consume('fin'); if (f.fin >= B.finMax) { if (m.finisher.start(f)) return; } else if (Math.abs(f.vx) < 60) { if (f.set('TAUNT')) { f.vx = 0; m.emit('taunt', { f }); return; } } }
   if (f.has('dodge') && !I.down) { f.consume('dodge'); if (startDodge(f, I)) return; }
+  if (f.has('aux') && m.aux.ready(f)) { f.consume('aux'); if (m.aux.tryAux(f, I)) return; }
   if (f.has('grab')) { f.consume('grab'); if (m.grapple.tryGrab(f, I)) return; }
   if (f.has('atk')) { f.consume('atk'); chooseAttack(f, I); return; }
   if (f.has('jump')) { f.consume('jump'); startJump(f, I); return; }

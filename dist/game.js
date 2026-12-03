@@ -258,16 +258,16 @@ __m["core/InputManager.js"] = (function () {
 // Keyboard and gamepad mapped to actions. Bindings are data and can be changed in the settings screen.
 const ACTIONS = {
   left: '왼쪽', right: '오른쪽', up: '점프 / 위', down: '방어 / 아래', atk: '공격', grab: '잡기', dodge: '회피 / 반격', fin: '피니셔', interact: '대화 / 조사', door: '문 / 이동', info: '선수 정보', map: '지도', pause: '일시정지',
-  mq: '잡기 칸 Q', me: '잡기 칸 E', mr: '잡기 칸 R', mf: '잡기 칸 F',
+  mq: '잡기 칸 Q', me: '잡기 칸 E', mr: '잡기 칸 R', mf: '잡기 칸 F', aux: '상황 기술',
 };
 const DEFAULT_KEYS = {
   left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'],
   atk: ['KeyJ'], grab: ['KeyK'], dodge: ['KeyL'], fin: ['Space'], interact: ['KeyE'], door: ['KeyF'], info: ['Tab'], map: ['KeyM'], pause: ['Escape', 'KeyP'],
-  mq: ['KeyQ'], me: ['KeyE'], mr: ['KeyR'], mf: ['KeyF'],
+  mq: ['KeyQ'], me: ['KeyE'], mr: ['KeyR'], mf: ['KeyF'], aux: ['KeyI'],
 };
 // Menus also accept these.
 const MENU = { confirm: ['Enter', 'Space', 'KeyJ', 'KeyE'], cancel: ['Escape', 'Backspace', 'KeyL'] };
-const PAD = { up: [12], down: [13], left: [14], right: [15], atk: [2], grab: [3], dodge: [1], fin: [5, 7], jumpPad: [0], guardPad: [4, 6], pause: [9], info: [8], interact: [0], door: [3], confirm: [0], cancel: [1], map: [8] };
+const PAD = { up: [12], down: [13], left: [14], right: [15], atk: [2], grab: [3], dodge: [1], fin: [5], aux: [7], jumpPad: [0], guardPad: [4, 6], pause: [9], info: [8], interact: [0], door: [3], confirm: [0], cancel: [1], map: [8] };
 const NAMES = { Space: 'Space', Escape: 'Esc', Enter: 'Enter', Tab: 'Tab', Backspace: '←Bksp', ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Alt', Backquote: '`', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', BracketLeft: '[', BracketRight: ']', Minus: '-', Equal: '=' };
 function keyLabel(code) { if (!code) return '?'; if (NAMES[code]) return NAMES[code]; if (code.startsWith('Key')) return code.slice(3); if (code.startsWith('Digit')) return code.slice(5); if (code.startsWith('Numpad')) return 'N' + code.slice(6); return code; }
 
@@ -331,9 +331,10 @@ class InputManager {
     I.jump = this.pressed('up'); I.atk = this.pressed('atk'); I.grab = this.pressed('grab'); I.dodge = this.pressed('dodge'); I.fin = this.pressed('fin');
     I.slot = this.down('mq') ? 'q' : this.down('me') ? 'e' : this.down('mr') ? 'r' : this.down('mf') ? 'fk' : null;   // Q/E/R/F + K: the extra grab slots
     I.use = this.pressed('interact');   // E alone: take a weapon at the weapon war's store
+    I.aux = this.pressed('aux');   // I: the situation key (dash move, 보조 기술)
   }
   label(a) {
-    if (this.device === 'pad') { const n = { atk: 'X', grab: 'Y', dodge: 'B', fin: 'RB', up: 'A', down: 'LB', interact: 'A', door: 'Y', pause: 'Start', info: 'Back', map: 'Back', left: '◀', right: '▶', confirm: 'A', cancel: 'B' }; return n[a] || a; }
+    if (this.device === 'pad') { const n = { atk: 'X', grab: 'Y', dodge: 'B', fin: 'RB', aux: 'RT', up: 'A', down: 'LB', interact: 'A', door: 'Y', pause: 'Start', info: 'Back', map: 'Back', left: '◀', right: '▶', confirm: 'A', cancel: 'B' }; return n[a] || a; }
     if (a === 'confirm') return 'Enter'; if (a === 'cancel') return 'Esc';
     return keyLabel((this.keys[a] || [])[0]);
   }
@@ -1414,7 +1415,7 @@ class ControlsOverlay {
       [['left', 'right'], '이동 · 같은 방향 두 번 빠르게: 달리기'], [['up'], '점프'], [['interact'], 'NPC 대화 · 물건 조사 (Enter도 가능)'], [['door'], '문으로 이동'], [['info'], '선수 · 커리어 정보 (부상 게이지)'], [['map'], '지도'], [['pause'], '일시정지 · 저장'],
     ] : [
       [['left', 'right'], '이동 (두 번 누르거나 계속 누르면 달리기)'], [['up'], '점프 · 로프 앞에서 코너 오르기 · 링 밖에서 링으로'], [['down'], '방어 (막 누른 순간 = 패리) · 핀폴 · 태그'], [['atk'], '공격 (연타 3단) · 공중에서 드롭킥 · 쓰러진 상대 짓밟기'],
-      [['grab'], '쓰러지거나 비틀거리는 상대 잡기 · 서 있는 상대 밀치기(가드 깨기)'], [['grab'], '잡은 뒤: 방향 + K 또는 Q/E/R/F + K = 기술, J 무릎치기'], [['dodge'], '회피 · 공격 직전에 누르면 반격 던지기'], [['dodge'], '기술에 걸린 순간 L! 표시에 맞춰 누르면 역전'], [['down', 'dodge'], '긴급 탈출 (피니셔 게이지 46 소모, 18초 대기)'], [['fin'], '피니셔 (게이지 가득) · 게이지가 덜 찼으면 도발'], [['fin'], '잡은 뒤 Space: 로프 근처면 로프 회전 킥, 아니면 어깨 메기 (게이지 소모)'], [['atk', 'grab', 'down'], '기술 직후 "연계" 표시 키: 이어지는 기술 · L 타이밍 + 게이지: 기술별 카운터'], [['atk', 'grab'], '조르기에 걸리면 J·K·L·W 연타로 빠져나오기 (체력이 많을수록 쉽다)'], [['down'], '로프 앞에서 S를 누른 채 로프 쪽: 링 밖으로 · 밖에서 링 옆 W: 복귀'], [['grab'], '의자 들고 비틀거리는 상대에게 K: 등 뒤에 의자 두고 잡기 → 뒤로 넘기면 피해 2배'],
+      [['grab'], '쓰러지거나 비틀거리는 상대 잡기 · 서 있는 상대 밀치기(가드 깨기)'], [['grab'], '잡은 뒤: 방향 + K 또는 Q/E/R/F + K = 기술, J 무릎치기'], [['aux'], '상황 기술: 돌진 중 서 있는 상대에게 돌진 기술 · 보조 기술 (S+I: 둘째 기술)'], [['dodge'], '회피 · 공격 직전에 누르면 반격 던지기'], [['dodge'], '기술에 걸린 순간 L! 표시에 맞춰 누르면 역전'], [['down', 'dodge'], '긴급 탈출 (피니셔 게이지 46 소모, 18초 대기)'], [['fin'], '피니셔 (게이지 가득) · 게이지가 덜 찼으면 도발'], [['fin'], '잡은 뒤 Space: 로프 근처면 로프 회전 킥, 아니면 어깨 메기 (게이지 소모)'], [['atk', 'grab', 'down'], '기술 직후 "연계" 표시 키: 이어지는 기술 · L 타이밍 + 게이지: 기술별 카운터'], [['atk', 'grab'], '조르기에 걸리면 J·K·L·W 연타로 빠져나오기 (체력이 많을수록 쉽다)'], [['down'], '로프 앞에서 S를 누른 채 로프 쪽: 링 밖으로 · 밖에서 링 옆 W: 복귀'], [['grab'], '의자 들고 비틀거리는 상대에게 K: 등 뒤에 의자 두고 잡기 → 뒤로 넘기면 피해 2배'],
     ];
     L.forEach(([acts, text], k) => {
       let x = 84; const y = 58 + k * (L.length > 13 ? 17.5 : L.length > 10 ? 22 : 25);
@@ -5393,8 +5394,9 @@ class ComboSystem {
     return kind ? this.counter(v, a, kind) : false;
   }
   // a dash move coming in at somebody who has just pressed L
-  dashCounter(f) {
+  dashCounter(f, peek) {
     const cv = f.nearestFoe(62, o => o.side === f.side && sgn(o.x - f.x) === f.face && o.st === 'DODGE' && o.invDodge && o.t <= COMBO.counterWindow + .06 && !o.dodge.dir && Math.abs(o.y - f.y) < 20);
+    if (peek) return !!cv;
     return cv ? this.counter(cv, f, 'dash') : false;
   }
   stompCounter(v, a, d) {
@@ -5515,8 +5517,8 @@ function frontSlots(mv) {
 function ringOutSlot(front, allowed = () => true) {
   return GRAB_SLOTS.find(slot => allowed(slot) && MOVES[front?.[slot]]?.tags?.includes('ringout'));
 }
-function newIntent() { return { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, slot: null, use: false }; }
-const BUF_KEYS = ['jump', 'atk', 'grab', 'dodge', 'fin', 'downEdge'];
+function newIntent() { return { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, slot: null, use: false, aux: false }; }
+const BUF_KEYS = ['jump', 'atk', 'grab', 'dodge', 'fin', 'downEdge', 'aux'];
 
 class Fighter {
   constructor(match, char, o = {}) {
@@ -5780,6 +5782,7 @@ const CONTROL = {
     if (Math.abs(I.mx) > .3) f.face = sgn(I.mx);
     if (f.consume('dodge')) { if (startDodge(f, I)) return; }
     if (f.consume('grab')) { if (f.match.grapple.tryGrab(f, I)) return; }
+    if (f.has('aux') && f.match.aux.ready(f)) { f.consume('aux'); if (f.match.aux.tryAux(f, I)) return; }
     if (f.consume('atk')) { chooseAttack(f, Object.assign({}, I, { mx: 0 })); return; }
     const ar = f.arena;
     if (ar.hasRing && f.side === 'in' && Math.abs(I.mx) > .3) { const nr = ar.nearRope(f.x); if (nr.dist < 30 && sgn(I.mx) === nr.dir && f.guardT > .22 && f.match.rules.leave !== false) { beginExit(f, nr.dir); return; } }
@@ -5941,6 +5944,7 @@ function neutral(f, I, dt) {
     if (f.consume('jump')) { f.ropeGo = null; startJump(f, I); return; }
     if (f.consume('dodge')) { f.ropeGo = null; startDodge(f, I); return; }
     if (f.consume('grab')) { f.ropeGo = null; if (m.grapple.tryGrab(f, I)) return; }
+    if (f.has('aux') && m.aux.ready(f)) { f.consume('aux'); if (m.aux.tryAux(f, I)) { f.ropeGo = null; return; } }
     if (f.ropeGo && (f.ropeGo.t <= 0 || f.touchRope || sgn(I.mx) === -f.ropeGo.dir && Math.abs(I.mx) > .3)) f.ropeGo = null;
     return;
   }
@@ -5950,6 +5954,7 @@ function neutral(f, I, dt) {
   if (f.has('fin')) { const sv = m.combo.seatedFoe(f); if (sv) { f.consume('fin'); if (m.combo.seatedMove(f, sv, true)) return; } }
   if (f.has('fin')) { f.consume('fin'); if (f.fin >= B.finMax) { if (m.finisher.start(f)) return; } else if (Math.abs(f.vx) < 60) { if (f.set('TAUNT')) { f.vx = 0; m.emit('taunt', { f }); return; } } }
   if (f.has('dodge') && !I.down) { f.consume('dodge'); if (startDodge(f, I)) return; }
+  if (f.has('aux') && m.aux.ready(f)) { f.consume('aux'); if (m.aux.tryAux(f, I)) return; }
   if (f.has('grab')) { f.consume('grab'); if (m.grapple.tryGrab(f, I)) return; }
   if (f.has('atk')) { f.consume('atk'); chooseAttack(f, I); return; }
   if (f.has('jump')) { f.consume('jump'); startJump(f, I); return; }
@@ -6445,11 +6450,7 @@ class GrappleSystem {
     const sv = m.combo.seatedFoe(f);
     if (sv) return m.combo.seatedMove(f, sv, false);
     if (m.special && (m.special.pullDown(f) || m.special.ladderGrab(f))) return true;   // pull a climber down, tip or raise the ladder
-    if (f.dash && f.ground && Math.abs(f.vx) >= 150 && m.combo.dashCounter(f)) return true;
-    // dashing into a standing foe: the dash move (cutter, or a tackle for the heavy ones)
-    const dv = this.dashTarget(f);
-    if (dv && dv.st === 'GUARD' && dv.guardT <= B.perfectGuard && dv.face === -f.face) { f.dash = false; this.m.combat.stagger(f, .8, dv); f.vx = -f.face * 120; this.m.combat.addFin(dv, B.finPerfect); dv.perfects++; m.hitstop(.11); m.emit('parry', { a: f, v: dv, x: (f.x + dv.x) / 2, y: dv.y - 60 }); return true; }
-    if (dv) { const c = this.dashCheck(f); if (c.ok) { const momentum = attackMomentum(f); f.fin -= B.dashSigCost; f.sigCd = B.dashSigCd; f.dash = false; m.emit('dashSig', { f, v: dv, id: c.id }); return m.wrestle.start(f, dv, c.id, { momentum }); } m.emit('deny', { f, why: c.why, mv: MOVES[c.id] }); }
+    // (the dash move and its counter are on I now: AuxSystem)
     // catch somebody flying back from the ropes
     const run = this.whipTarget(f);
     if (run && f.ground) return this.catchRun(f, run, I);
@@ -8028,7 +8029,7 @@ class AIController {
       case 'dashSig': {
         if (f.fin < B.dashSigCost || f.sigCd > 0 || t.st === 'DOWN' || t.side !== f.side) { this.planT = 0; break; }
         f.intent.mx = dir; f.running = true; if (!f.dash && f.ground) { f.dash = true; m.emit('dashStart', { f }); }
-        if (dist < 56 && f.dash && Math.abs(f.vx) > 150) { this.tap('grab'); this.goal = null; }
+        if (dist < 56 && f.dash && Math.abs(f.vx) > 150) { this.tap('aux'); this.goal = null; }
         if (g.t > 2.5) this.planT = 0;
         break;
       }
@@ -8320,6 +8321,51 @@ class AIController {
 }
 
 return { AIController, DIFFICULTY };
+})();
+// ---- combat/AuxSystem.js
+__m["combat/AuxSystem.js"] = (function () {
+// I: the situation key (2026-12-03). Moves that hang on where you are and what the foe is doing, kept off K (K had
+// nine jobs in one priority chain, so a catch turned into a shove and a grab into a dash move):
+//   - the dash move (번개 커터 / 돌파 태클): dashing into a standing foe; into one who just pressed L, their counter
+// options(f) lists what I would do right now, in the order the HUD shows them: I alone takes the first, S + I the
+// second. Every option says whether it can go now and why not.
+const { BALANCE: B } = __m["data/balance.js"];
+const { MOVES } = __m["data/moves.js"];
+const { attackMomentum } = __m["combat/CharacterController.js"];
+class AuxSystem {
+  constructor(m) { this.m = m; }
+  options(f) {
+    const m = this.m, out = [];
+    if (!f.alive || f.prop || f.link || m.phase !== 'fight') return out;
+    const G = m.grapple, dv = G.dashTarget(f);
+    // (always: a perfect guard parries the dash move whether it could have gone or not)
+    if (dv) { const c = G.dashCheck(f); out.push({ id: 'dashSig', move: c.id, name: MOVES[c.id].name, cost: B.dashSigCost, ok: c.ok, why: c.why, always: true, v: dv, run: () => this.dashSig(f, dv, c) }); }
+    return out;
+  }
+  // something for I to do right now? (a press with nothing to do stays in the input buffer a moment: dashing in, the
+  // foe comes into reach a few frames later)
+  ready(f) { return (f.dash && f.ground && Math.abs(f.vx) >= 150 && this.m.combo.dashCounter(f, true)) || this.options(f).length > 0; }
+  tryAux(f, I) {
+    const m = this.m;
+    if (f.dash && f.ground && Math.abs(f.vx) >= 150 && m.combo.dashCounter(f)) return true;   // into somebody who has just pressed L
+    const o = this.options(f);
+    if (!o.length) return false;
+    const pick = I && I.down && o[1] ? o[1] : o[0];
+    if (!pick.ok && !pick.always) { m.emit('deny', { f, why: pick.why, mv: MOVES[pick.move] }); return false; }
+    return pick.run(I);
+  }
+  // ---- the dash move ----
+  dashSig(f, dv, c) {
+    const m = this.m;
+    if (dv.st === 'GUARD' && dv.guardT <= B.perfectGuard && dv.face === -f.face) { f.dash = false; m.combat.stagger(f, .8, dv); f.vx = -f.face * 120; m.combat.addFin(dv, B.finPerfect); dv.perfects++; m.hitstop(.11); m.emit('parry', { a: f, v: dv, x: (f.x + dv.x) / 2, y: dv.y - 60 }); return true; }
+    if (!c.ok) { m.emit('deny', { f, why: c.why, mv: MOVES[c.id] }); return false; }
+    const momentum = attackMomentum(f); f.fin -= B.dashSigCost; f.sigCd = B.dashSigCd; f.dash = false;
+    m.emit('dashSig', { f, v: dv, id: c.id });
+    return m.wrestle.start(f, dv, c.id, { momentum });
+  }
+}
+
+return { AuxSystem };
 })();
 // ---- combat/Unyielding.js
 __m["combat/Unyielding.js"] = (function () {
@@ -9960,6 +10006,7 @@ const { AnimationSystem } = __m["anim/AnimationSystem.js"];
 const { AIController } = __m["combat/AIController.js"];
 const { PropSystem } = __m["combat/Props.js"];
 const { ComboSystem } = __m["combat/ComboSystem.js"];
+const { AuxSystem } = __m["combat/AuxSystem.js"];
 const { SpecialRules, specialRules } = __m["combat/SpecialRules.js"];
 const { MatchEvents } = __m["combat/MatchEvents.js"];
 const { MOVES } = __m["data/moves.js"];
@@ -9999,6 +10046,7 @@ class MatchManager extends Emitter {
     this.ref = { x: this.arena.mid, y: this.arena.matY, face: 1, act: 'watch', t: 0, count: 0, target: null, vx: 0, gait: 0, raise: null, distract: null };
     this.props = new PropSystem(this);
     this.combo = new ComboSystem(this);
+    this.aux = new AuxSystem(this);
     this.special = new SpecialRules(this, cfg);
     this.events = new MatchEvents(this, cfg.events);
     this.practice = cfg.practice || null;
@@ -10241,7 +10289,8 @@ class MatchManager extends Emitter {
   pinTick(dt) {
     const p = this.pin, { a, v } = p;
     p.t += dt;
-    if (!a.alive || !v.alive || a.st !== 'PIN' || v.st !== 'PINNED') { this.breakPin('state'); return; }
+    // a pin counts in the ring only: one who goes through a hole in the deck (or off it) is out of it
+    if (!a.alive || !v.alive || a.st !== 'PIN' || v.st !== 'PINNED' || a.side !== 'in' || v.side !== 'in') { this.breakPin('state'); return; }
     const S = holdStrength(a, v, { big: p.bonus >= 1.3 || p.big });
     let n = mash(v, dt, S) * pressK(v);
     if (v.ai) n += v.ai.pinMash(p, dt) * aiMashK(v);
@@ -13579,7 +13628,9 @@ class HUD {
     else if (!f.prop && f.nearestFoe(52, o => o.prop && o.side === f.side)) P.push([[inp.label('grab')], '의자 뺏기']);
     if (m.rules.pin && f.side === 'in' && f.nearestFoe(58, o => o.st === 'DOWN' && !o.rag)) P.push([[inp.label('down')], '핀폴']);
     if (f.fin >= B.finMax && f.alive) P.push([[inp.label('fin')], '피니셔']);
-    if (f.dash && f.fsm.is('IDLE', 'MOVE') && !f.prop) { const c = m.grapple.dashCheck(f), mv = MOVES[c.id]; P.push([[inp.label('atk')], '돌진 공격'], [[inp.label('grab')], c.ok ? `${mv.name} (게이지 ${B.dashSigCost})` : `${mv.name}: ${c.why}`]); }
+    if (f.dash && f.fsm.is('IDLE', 'MOVE') && !f.prop) P.push([[inp.label('atk')], '돌진 공격']);
+    // I: the situation moves first (they are there for a moment only); S + I takes the second
+    m.aux.options(f).slice(0, 2).reverse().forEach((o, i, A) => P.unshift([[(A.length > 1 && i === 0 ? inp.label('down') + '+' : '') + inp.label('aux')], o.ok ? `${o.name}${o.cost ? ` (에너지 ${o.cost})` : ''}` : `${o.name}: ${o.why}`]));
     if (f.st === 'PERCH') {
       const out = f.face === (f.climbDir || (f.x < ar.mid ? -1 : 1)), elim = m.rules.ringOut === 'elim';
       let jl = '다이빙';
@@ -14194,10 +14245,10 @@ __m["net/Lockstep.js"] = (function () {
 // waited a moment asks again (`need`) and the other sends its inputs from that frame, so one lost message never stops
 // the match for good.
 const KEYS = ['up', 'down', 'downEdge', 'jump', 'atk', 'grab', 'dodge', 'fin'];
-const EDGES = ['downEdge', 'jump', 'atk', 'grab', 'dodge', 'fin', 'use'];
+const EDGES = ['downEdge', 'jump', 'atk', 'grab', 'dodge', 'fin', 'use', 'aux'];
 const SLOTS = [null, 'q', 'e', 'r', 'fk'];   // Q/E/R/F held with K
-function pack(I) { let b = 0; KEYS.forEach((k, i) => { if (I[k]) b |= 1 << i; }); const mx = I.mx > .3 ? 2 : I.mx < -.3 ? 0 : 1; return b | (mx << 8) | (Math.max(0, SLOTS.indexOf(I.slot || null)) << 10) | (I.use ? 1 << 13 : 0); }
-function unpack(b, I) { KEYS.forEach((k, i) => { I[k] = !!(b & (1 << i)); }); I.mx = ((b >> 8) & 3) - 1; I.slot = SLOTS[(b >> 10) & 7] || null; I.use = !!(b & (1 << 13)); return I; }
+function pack(I) { let b = 0; KEYS.forEach((k, i) => { if (I[k]) b |= 1 << i; }); const mx = I.mx > .3 ? 2 : I.mx < -.3 ? 0 : 1; return b | (mx << 8) | (Math.max(0, SLOTS.indexOf(I.slot || null)) << 10) | (I.use ? 1 << 13 : 0) | (I.aux ? 1 << 14 : 0); }
+function unpack(b, I) { KEYS.forEach((k, i) => { I[k] = !!(b & (1 << i)); }); I.mx = ((b >> 8) & 3) - 1; I.slot = SLOTS[(b >> 10) & 7] || null; I.use = !!(b & (1 << 13)); I.aux = !!(b & (1 << 14)); return I; }
 const IDLE = 1 << 8, KEEP = 150;   // frames of inputs kept for a resend
 
 class Lockstep {
@@ -14205,7 +14256,7 @@ class Lockstep {
   constructor(net, localIdx, delay = 4, id = 0, o = {}) {
     this.net = net; this.local = localIdx; this.delay = delay; this.id = id; this.frame = 0; this.batch = o.batch || 1; this.outAge = 0;
     this.mine = new Map(); this.theirs = new Map(); this.sums = new Map(); this.desync = false; this.out = null; this.needT = 0; this.resends = 0;
-    this.pend = { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, use: false, slot: null };
+    this.pend = { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, use: false, aux: false, slot: null };
     for (let f = 0; f < delay; f++) { this.mine.set(f, IDLE); this.theirs.set(f, IDLE); }   // the first frames: nobody presses anything
     this.onData = d => {
       if (!d || d.m !== this.id) return;
@@ -16388,7 +16439,7 @@ const TUTORIAL = [
       if (T.outStage === 1 && h.side === 'in' && h.st !== 'ENTER_RING') { T.outStage = 2; return 1; }
       return 0;
     } },
-  { say: '돌진하다가 서 있는 상대에게 {y}K{/}! 돌진 기술이다. 게이지가 조금 필요한데, 오늘은 내가 채워 주마.', goal: '돌진 중 K로 돌진 기술', need: 1,
+  { say: '돌진하다가 서 있는 상대에게 {y}I{/}! 돌진 기술이다. {y}I{/}는 그때그때 상황에 맞는 기술을 쓰는 키다. 게이지가 조금 필요한데, 오늘은 내가 채워 주마.', goal: '돌진 중 I로 돌진 기술', need: 1,
     setup: (m, h, v) => { m.practice.stunLock = false; fresh(v); h.fin = Math.max(h.fin, 40); h.sigCd = 0; },
     check: (m, h) => { if (h.fin < B.dashSigCost) h.fin = 40; return 0; },
     on: { dashSig: (e, h) => e.f === h } },
@@ -22049,7 +22100,7 @@ __m["net/Net.js"] = (function () {
 // always use the same one. `via` is 'p2p' or 'relay', `stage` tells the lobby what the guest is trying.
 const { BROKERS, TOPIC, Broker, RelayLink, clientId } = __m["net/Relay.js"];
 const PREFIX = 'nhs-slam-v1-', ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const NET_V = 5;
+const NET_V = 6;   // 6: the I key in the input bits (2026-12-03)
 const PAGES_URL = 'hsjun519.github.io/night-harbor-slam';
 const NET_WAIT = { p2p: 6000, server: 10000, relay: 14000, noRoom: 6000, silent: 70000 };
 function newCode() { let s = ''; for (let i = 0; i < 5; i++) s += ALPHA[Math.floor(Math.random() * ALPHA.length)]; return s; }

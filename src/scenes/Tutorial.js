@@ -63,7 +63,7 @@ export const TUTORIAL = [
       if (T.outStage === 1 && h.side === 'in' && h.st !== 'ENTER_RING') { T.outStage = 2; return 1; }
       return 0;
     } },
-  { say: '돌진하다가 서 있는 상대에게 {y}K{/}! 돌진 기술이다. 게이지가 조금 필요한데, 오늘은 내가 채워 주마.', goal: '돌진 중 K로 돌진 기술', need: 1,
+  { say: '돌진하다가 서 있는 상대에게 {y}I{/}! 돌진 기술이다. {y}I{/}는 그때그때 상황에 맞는 기술을 쓰는 키다. 게이지가 조금 필요한데, 오늘은 내가 채워 주마.', goal: '돌진 중 I로 돌진 기술', need: 1,
     setup: (m, h, v) => { m.practice.stunLock = false; fresh(v); h.fin = Math.max(h.fin, 40); h.sigCd = 0; },
     check: (m, h) => { if (h.fin < B.dashSigCost) h.fin = 40; return 0; },
     on: { dashSig: (e, h) => e.f === h } },

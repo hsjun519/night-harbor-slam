@@ -6,10 +6,10 @@
 // waited a moment asks again (`need`) and the other sends its inputs from that frame, so one lost message never stops
 // the match for good.
 const KEYS = ['up', 'down', 'downEdge', 'jump', 'atk', 'grab', 'dodge', 'fin'];
-const EDGES = ['downEdge', 'jump', 'atk', 'grab', 'dodge', 'fin', 'use'];
+const EDGES = ['downEdge', 'jump', 'atk', 'grab', 'dodge', 'fin', 'use', 'aux'];
 const SLOTS = [null, 'q', 'e', 'r', 'fk'];   // Q/E/R/F held with K
-export function pack(I) { let b = 0; KEYS.forEach((k, i) => { if (I[k]) b |= 1 << i; }); const mx = I.mx > .3 ? 2 : I.mx < -.3 ? 0 : 1; return b | (mx << 8) | (Math.max(0, SLOTS.indexOf(I.slot || null)) << 10) | (I.use ? 1 << 13 : 0); }
-export function unpack(b, I) { KEYS.forEach((k, i) => { I[k] = !!(b & (1 << i)); }); I.mx = ((b >> 8) & 3) - 1; I.slot = SLOTS[(b >> 10) & 7] || null; I.use = !!(b & (1 << 13)); return I; }
+export function pack(I) { let b = 0; KEYS.forEach((k, i) => { if (I[k]) b |= 1 << i; }); const mx = I.mx > .3 ? 2 : I.mx < -.3 ? 0 : 1; return b | (mx << 8) | (Math.max(0, SLOTS.indexOf(I.slot || null)) << 10) | (I.use ? 1 << 13 : 0) | (I.aux ? 1 << 14 : 0); }
+export function unpack(b, I) { KEYS.forEach((k, i) => { I[k] = !!(b & (1 << i)); }); I.mx = ((b >> 8) & 3) - 1; I.slot = SLOTS[(b >> 10) & 7] || null; I.use = !!(b & (1 << 13)); I.aux = !!(b & (1 << 14)); return I; }
 const IDLE = 1 << 8, KEEP = 150;   // frames of inputs kept for a resend
 
 export class Lockstep {
@@ -17,7 +17,7 @@ export class Lockstep {
   constructor(net, localIdx, delay = 4, id = 0, o = {}) {
     this.net = net; this.local = localIdx; this.delay = delay; this.id = id; this.frame = 0; this.batch = o.batch || 1; this.outAge = 0;
     this.mine = new Map(); this.theirs = new Map(); this.sums = new Map(); this.desync = false; this.out = null; this.needT = 0; this.resends = 0;
-    this.pend = { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, use: false, slot: null };
+    this.pend = { mx: 0, up: false, down: false, downEdge: false, jump: false, atk: false, grab: false, dodge: false, fin: false, use: false, aux: false, slot: null };
     for (let f = 0; f < delay; f++) { this.mine.set(f, IDLE); this.theirs.set(f, IDLE); }   // the first frames: nobody presses anything
     this.onData = d => {
       if (!d || d.m !== this.id) return;

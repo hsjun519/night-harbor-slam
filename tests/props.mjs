@@ -24,7 +24,7 @@ function run(name, cfg, steps, expect, o = {}) {
     for (const s of steps) {
       const frames = Math.round((s.t || .1) * 60);
       for (let i = 0; i < frames; i++) {
-        const I = h.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false;
+        const I = h.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.aux = false;
         if (s.mx === 'to') { const d = v.x - h.x; I.mx = Math.abs(d) > (s.near || 34) ? Math.sign(d) : 0; } else if (typeof s.mx === 'function') I.mx = s.mx(m, h, v); else if (s.mx) I.mx = s.mx;
         if (s.hold) for (const k of s.hold) I[k] = true;
         if (i === 0 && s.press) for (const k of s.press) I[k] = true;
@@ -136,7 +136,7 @@ run('outward dive refused in a battle royal', { mode: 'royal' }, [
   { t: .1, mx: -1 }, { t: .2 }, { t: .05, press: ['atk'] }, { t: 1.5 },
 ], (m, h, v, ev) => (ev.perchDeny && h.side === 'in' && !h.eliminated) || `deny=${!!ev.perchDeny} side=${h.side} out=${h.eliminated}`, { me: 'haneul' });
 
-// 10. dash: tap, release, tap and hold; K into a standing foe = the dash move
+// 10. dash: tap, release, tap and hold; I into a standing foe = the dash move (it was K before 2026-12-03)
 const dashIn = [{ t: .05, mx: 1 }, { t: .05, mx: 0 }, { t: 2.5, mx: 1, until: (m, h, v) => Math.abs(v.x - h.x) < 56 }];
 const dashEv = ['dashStart', 'dashSig', 'deny', 'moveStart'];
 {
@@ -144,7 +144,7 @@ const dashEv = ['dashStart', 'dashSig', 'deny', 'moveStart'];
   const h = m.fighters[0], v = m.fighters[1]; v.ai.behavior = 'idle'; h.fin = 40;
   for (const k of [...dashEv, 'down']) m.on(k, e => { (ev[k] = ev[k] || []).push(e); });
   let maxV = 0, t = 0;
-  const frame = (mx, grab) => { const I = h.intent; I.mx = mx; I.up = I.down = I.downEdge = I.jump = I.atk = I.dodge = I.fin = false; I.grab = !!grab; m.update(1 / 60); t++; sane(m, 'dash'); };
+  const frame = (mx, aux) => { const I = h.intent; I.mx = mx; I.up = I.down = I.downEdge = I.jump = I.atk = I.dodge = I.fin = I.grab = false; I.aux = !!aux; m.update(1 / 60); t++; sane(m, 'dash'); };
   try {
     for (let i = 0; i < 3; i++) frame(1); for (let i = 0; i < 3; i++) frame(0);
     for (let i = 0; i < 150 && Math.abs(v.x - h.x) > 54; i++) { frame(1); maxV = Math.max(maxV, Math.abs(h.vx)); }
@@ -155,9 +155,9 @@ const dashEv = ['dashStart', 'dashSig', 'deny', 'moveStart'];
     else log(`ok   dash cutter: top speed ${maxV | 0}, ${used.mv.id}, foe ${v.st} hp-${v.dmgTaken | 0}`);
   } catch (e) { fails++; log('FAIL dash cutter: ' + e.message); }
 }
-run('dash move refused without gauge', {}, [{ t: .05, fn: (m, h) => { h.fin = 0; } }, ...dashIn, { t: .05, press: ['grab'] }, { t: 1 }],
+run('dash move refused without gauge', {}, [{ t: .05, fn: (m, h) => { h.fin = 0; } }, ...dashIn, { t: .05, press: ['aux'] }, { t: 1 }],
   (m, h, v, ev) => ((ev.deny || []).length > 0 && !(ev.moveStart || []).some(e => e.a === h)) || `deny=${(ev.deny || []).length}`);
-run('heavy wrestlers spear', {}, [{ t: .05, fn: (m, h) => { h.fin = 40; } }, ...dashIn, { t: .05, press: ['grab'] }, { t: 2.2 }],
+run('heavy wrestlers spear', {}, [{ t: .05, fn: (m, h) => { h.fin = 40; } }, ...dashIn, { t: .05, press: ['aux'] }, { t: 2.2 }],
   (m, h, v, ev) => ((ev.moveStart || []).some(e => e.a === h && e.mv.id === 'spear')) || `moves=${(ev.moveStart || []).map(e => e.mv.id)}`, { me: 'mandeok' });
 
 // 10b. from the top of the corner onto a standing foe: missile dropkick; a guard raised at the last moment parries it
@@ -168,7 +168,7 @@ run('a last-moment guard parries the corner dropkick', {}, [...climbLeft, { t: .
   { t: 1.6, fn: (m, h, v) => { if (h.st === 'AIR_ATTACK' && Math.abs(h.x - v.x) < 72 && v.ai.behavior !== 'guard') { v.ai.behavior = 'guard'; v.face = Math.sign(h.x - v.x) || 1; v.set('GUARD', { force: true }); v.guardT = 0; } } }],
   (m, h, v, ev) => ((ev.parry || []).length > 0 && v.dmgTaken === 0) || `parry=${(ev.parry || []).length} dmg=${v.dmgTaken | 0}`);
 run('dash move parried by a last-moment guard', {}, [{ t: .05, fn: (m, h) => { h.fin = 40; } }, ...dashIn,
-  { t: .05, fn: (m, h, v, i, I) => { v.face = Math.sign(h.x - v.x) || 1; v.set('GUARD', { force: true }); v.guardT = 0; I.grab = true; } }, { t: 1 }],
+  { t: .05, fn: (m, h, v, i, I) => { v.face = Math.sign(h.x - v.x) || 1; v.set('GUARD', { force: true }); v.guardT = 0; I.aux = true; } }, { t: 1 }],
   (m, h, v, ev) => ((ev.parry || []).length > 0 && !(ev.moveStart || []).some(e => e.a === h)) || `parry=${(ev.parry || []).length} moves=${(ev.moveStart || []).map(e => e.mv.id)}`);
 
 // 11. computer vs computer with chairs lying around: they use them and nothing breaks
