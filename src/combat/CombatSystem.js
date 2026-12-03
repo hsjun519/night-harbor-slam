@@ -100,7 +100,9 @@ export class CombatSystem {
     v.combo.n++; v.combo.t = B.comboWindow; v.combo.by = a;
     // Long strings lose health damage fast but keep most of their stun damage: the stun gauge is the road to a grab.
     const scale = Math.max(B.comboMin, 1 - B.comboStep * (v.combo.n - 1)), stunScale = Math.max(.72, 1 - .035 * (v.combo.n - 1));
-    const stale = this.stale(a, d.id);
+    // the same strike again does less, except the basics: the J chain, the running and jumping attacks, the ground
+    // attack and the shove are how a match is fought (2026-12-03). They still count for the repeat recovery and the crowd.
+    const worn = this.stale(a, d.id), stale = this.basic(a, d) ? 1 : worn;
     if (stale < 1) m.emit('stale', { f: a, k: stale, id: d.id });
     const down = v.st === 'DOWN' || v.st === 'PINNED';
     const k = stale * (counterHit ? B.counterHit : 1) * (down && !d.dive ? .85 : 1);
@@ -117,7 +119,7 @@ export class CombatSystem {
     if (crit) m.emit('crit', { a, v, x: v.x, y: v.y - 64, hit: d });
     this.addFin(a, B.finHit + d.hp * .35);
     if (counterHit) this.addFin(a, 2);
-    m.addHype((d.lv >= 3 ? 1.6 : .5) * stale);
+    m.addHype((d.lv >= 3 ? 1.6 : .5) * worn);   // the crowd tires of the same thing either way
     m.hitstop(d.stop * (counterHit ? 1.3 : 1));
     m.emit('hit', { a, v, d, x: hx, y: hy, dir, counterHit, hp, combo: v.combo.n, armored: armored || finArmor });
     if (v.st === 'KO') return 'ko';
@@ -224,6 +226,13 @@ export class CombatSystem {
   }
   stunOnly(v, stun, a) { v.stun -= stun; if (v.breakGuard > 0) v.stun = Math.max(1, v.stun); v.regenDelay = B.stunRegenDelay; if (v.stun <= 0) this.m.stun.breakStun(v, a, 0, -120, 1); else { v.hs = .22; v.hsKind = 'stand'; v.set('HITSTUN', { force: true, clip: 'hitLow' }); } }
   stagger(v, t, a) { v.hs = t; v.set('STAGGER', { force: true }); v.vx *= .3; v.expr = 'dizzy'; v.exprT = t; if (a) v.lastHitBy = a; this.m.emit('stagger', { f: v }); }
+  // a basic strike: no damage cut for repeats (dives, chair shots and the situational attacks still wear out)
+  basic(a, d) {
+    if (!d || d.dive || d.chair || d.overRope) return false;
+    if (d.shove) return true;
+    const c = a.char || {};
+    return (a.chain || c.chain || []).includes(d.id) || d.id === c.run || d.id === c.air || d.id === (c.ground || 'stomp');
+  }
   stale(a, id) {
     const n = a.staleList.filter(x => x === id).length;
     a.staleList.push(id);

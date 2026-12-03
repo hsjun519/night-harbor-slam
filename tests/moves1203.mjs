@@ -301,5 +301,24 @@ function sgn0(x) { return x < 0 ? -1 : 1; }
   check(hangs >= 1, 'AI vs AI: the hang comes up in play', `hangs=${hangs} follow-ups=${follow}`);
 }
 
+// ---- basic strikes: no damage cut for repeats (2026-12-03); dives and grapples still wear out
+{
+  const { m, h, v, I } = match(); const ar = m.arena;
+  const hits = [], stales = []; m.on('hit', e => { if (e.a === h) hits.push({ id: e.d.id, hp: e.hp }); }); m.on('stale', e => { if (e.f === h) stales.push(e.id); });
+  for (let n = 0; n < 6; n++) {   // the same jab six times, the combo let go each time
+    h.set('IDLE', { force: true }); h.x = ar.mid - 30; h.face = 1; h.chainN = 0; h.chainT = 0;
+    v.set('IDLE', { force: true }); v.x = ar.mid + 10; v.face = -1; v.hp = v.maxHp; v.stun = v.maxStun; v.combo.n = 0; v.combo.t = 0; v.inv = 0;
+    blank(I); I.atk = true; m.update(1 / 60);
+    run(m, 70, () => blank(I));
+  }
+  const jabs = hits.filter(x => x.id === h.chain[0]).map(x => x.hp);
+  check(jabs.length === 6 && Math.max(...jabs) - Math.min(...jabs) < .01 && !stales.length, `the same J six times: the same damage each time (${jabs.map(x => x.toFixed(1)).join(', ')})`, `stale events ${stales.join()}`);
+  const C = m.combat, AT = (await import('../src/data/balance.js')).ATTACKS;
+  check(C.basic(h, AT[h.chain[0]]) && C.basic(h, AT[h.char.run]) && C.basic(h, AT[h.char.air]) && C.basic(h, AT[h.char.ground || 'stomp']), 'the chain, running, jumping and ground attacks count as basics');
+  check(!C.basic(h, AT[h.char.dive]) && !C.basic(h, AT.ropeDropkick), 'a corner dive and the rope dropkick do not: they still wear out', h.char.dive);
+  // the repeat recovery still grows (the record is kept)
+  check(h.staleList.filter(x => x === h.chain[0]).length >= 3, 'the repeats are still counted (recovery and crowd)', h.staleList.join());
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');
 process.exit(fails ? 1 : 0);
