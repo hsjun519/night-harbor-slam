@@ -27,7 +27,7 @@ function run(name, cfg, setup, steps, expect, o = {}) {
     for (const s of steps) {
       const frames = Math.round((s.t || .1) * 60);
       for (let i = 0; i < frames; i++) {
-        const I = h.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false;
+        const I = h.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.aux = false;
         if (typeof s.mx === 'function') I.mx = s.mx(m, h, v); else if (s.mx) I.mx = s.mx;
         if (s.hold) for (const k of s.hold) I[k] = true;
         if (i === 0 && s.press) for (const k of s.press) I[k] = true;

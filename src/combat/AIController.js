@@ -37,7 +37,7 @@ export class AIController {
   seen(o) { const h = this.mem.get(o); if (!h || !h.length) return { t: 0, x: o.x, y: o.y, st: o.st, face: o.face, atk: null, vx: 0, side: o.side }; return h[0]; }
   update(dt) {
     const f = this.f, I = f.intent, m = f.match;
-    I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false; I.slot = null;
+    I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.aux = false; I.slot = null;
     this.observe();
     if (f.ctrl === 'dummy' || this.behavior) { this.dummy(dt); return; }
     if (f.st === 'INTRO') return;
@@ -52,7 +52,8 @@ export class AIController {
     if (f.protect > 0 && f.fsm.is('IDLE', 'MOVE') && !this.wakeRead) { this.wakeRead = true; const w = m.fighters.find(o => f.isFoe(o) && o.finPhase && o.finPhase.stage === 'wait' && o.finPhase.target === f && Math.abs(o.x - f.x) < 130); if (w && this.rng.chance(this.D.dodge * B.finWaitDodge)) { I.mx = sgn(f.x - w.x) || 1; this.tap('dodge'); this.note = '피니셔 피하기'; return; } }
     if (f.protect <= 0) this.wakeRead = false;
     if (f.st === 'DOWN' || f.st === 'STAGGER' || f.st === 'HITSTUN') { this.mash(dt, .55); this.burstCheck(); return; }
-    if (f.st === 'SEATED') { this.mash(dt, .7); return; }
+    if (f.st === 'SEATED' || f.st === 'ROPE_HUNG') { this.mash(dt, .7); return; }
+    if (f.autoRun) return;   // the 반동 회전 킥 run drives itself
     if (f.st === 'HANG') { if (this.rng.chance(dt * (2 + this.D.mash * .3))) I.up = true; this.mash(dt, .8); return; }
     if (f.st === 'APRON') {   // springboard onto somebody lying in the ring, or climb back in
       if (f.t < .1) this.apronPick = null;
@@ -221,6 +222,12 @@ export class AIController {
     if (loose && !t.prop) { const mine = Math.abs(loose.x - f.x) < Math.abs(loose.x - t.x) + 40; add('chair', (mine ? 4.5 : 1.2) * (.6 + (tr.dirty || .3)) * D.pick, loose); }
     if (t.prop && dist < 170 && t.side === f.side) add('steal', 3 * D.pick, t);
     if (!f.prop && !tDown && t.side === f.side && dist > 90 && dist < 260 && f.fin >= B.dashSigCost && f.sigCd <= 0 && t.fsm.is('IDLE', 'MOVE', 'GUARD', 'TAUNT', 'STAGGER')) add('dashSig', 2.2 * D.pick * (.6 + (tr.aggr || .5)), t);
+    // 로프에 걸기 on the same terms as a person (I, a 보조 기술 they carry), and what to do with a foe hung on the rope
+    f.auxWant = null;
+    const hv = !f.prop && f.auxSet.has('ropeHang') && f.hangCd <= 0 && ar.hasRing && f.side === 'in' ? m.aux.hangTarget(f, 150, true) : null;
+    if (hv) add('ropeHang', 2.4 * D.pick * (.5 + (tr.air || .3)), hv);
+    const hung = f.side === 'in' && !f.prop ? f.nearestFoe(600, o => o.st === 'ROPE_HUNG' && o.side === f.side && o.ropeHung && !o.ropeHung.pause) : null;
+    if (hung) add('hungFoe', 9, hung);
     // outside with the foe out there too: fight first, get back in before the count runs out
     const bothOut = t.side === 'out' && f.side === 'out' && !t.entering && t.st !== 'ENTER_RING';
     if (f.side === 'out' && ar.hasRing && m.rules.ringOut !== 'none') add('return', (bothOut && f.outCount < 6 ? .25 : 3) + (f.outCount > 5 ? 6 : 0), null);
@@ -372,6 +379,26 @@ export class AIController {
         if (t.st !== 'DOWN' && t.st !== 'STAGGER') { this.planT = 0; break; }
         if (this.move(cx, 8, true)) { f.intent.mx = side; this.tap('jump'); this.goal = null; }
         void nr;
+        break;
+      }
+      case 'ropeHang': {
+        if (f.hangCd > 0 || t.side !== f.side || !m.aux.hangable(t)) { this.planT = 0; break; }
+        if (dist > B.ropeHangRange - 10) this.move(t.x, B.ropeHangRange - 14, dist > 120);
+        else { f.face = dir; if (f.fsm.is('IDLE', 'MOVE', 'GUARD')) { f.auxWant = 'ropeHang'; this.tap('aux'); this.goal = null; } }
+        if (g.t > 2) this.planT = 0;
+        break;
+      }
+      case 'hungFoe': {
+        const h = t.ropeHung;
+        if (t.st !== 'ROPE_HUNG' || !h || h.pause) { this.planT = 0; break; }
+        if (!g.how) g.how = f.auxSet.has('ropeHang') && f.fin >= B.reboundKickCost && this.rng.chance(.5 + D.pick * .3) ? 'kick' : this.rng.chance(.65) ? 'drop' : 'strike';
+        if (g.how === 'kick') { if (f.fsm.is('IDLE', 'MOVE')) { f.auxWant = 'reboundKick'; this.tap('aux'); this.goal = null; } }
+        else if (g.how === 'drop') {   // back off for a run-up, then run in and J
+          if (!g.run) { if (this.move(t.x - h.dir * 190, 14, true) || g.t > 1.6) g.run = 1; }
+          else { f.intent.mx = h.dir; f.running = true; if (dist < 150 && dist > 50 && Math.abs(f.vx) > 110) { this.tap('atk'); this.goal = null; } }
+        } else if (dist > reach + 4) this.move(t.x - dir * reach * .8, 4, true);
+        else { f.face = dir; if (this.wait <= 0 && f.fsm.is('IDLE', 'MOVE', 'ATTACK')) { this.tap('atk'); this.wait = .28; } }
+        if (g.t > 3.2) this.planT = 0;
         break;
       }
       case 'dashSig': {

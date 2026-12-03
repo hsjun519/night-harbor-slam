@@ -2,6 +2,8 @@
 // both only write an Intent.
 import { clamp, approach, sgn } from '../core/util.js';
 import { mashJ, pressK } from './Mash.js';
+// (the 보조 기술 data is auxMoves.js, not aux.js: AUX is a reserved device name on Windows)
+import { auxLoadout } from '../data/auxMoves.js';
 import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { FINISHERS, MOVES } from '../data/moves.js';
 import { dimsFor, Joints } from '../anim/skeleton.js';
@@ -51,7 +53,7 @@ export class Fighter {
     this.inv = 0; this.grabImm = 0; this.dodgeCd = 0; this.counterCd = 0; this.burstCd = 0; this.regenDelay = 0; this.flash = 0; this.hitShake = 0; this.landT = 0; this.boost = 0; this.staleList = []; this.moveStale = {};
     this.combo = { n: 0, t: 0, dmg: 0 }; this.chainN = 0; this.chainT = 0; this.holdT = 0; this.running = false; this.lastTap = { dir: 0, t: -9 }; this.prevMx = 0; this.guardT = 0; this.whip = null; this.expr = 'neutral'; this.exprT = 0; this.mash = 0; this.escape = 0; this.protect = 0;
     this.outCount = 0; this.eliminated = false; this.tagged = true; this.partner = null; this.legal = true; this.ai = null; this.tails = null; this.sweat = 0; this.touchRope = null; this.gettingUp = null; this.pinTries = 0; this.tagRecover = 0; this.kills = 0; this.perfects = 0;
-    this.cpuTime = 0; this.prop = null; this.dash = false; this.sigCd = 0; this.boss = !!o.boss; this.climb = null; this.aiBoost = o.aiBoost || 0; this.waitTurn = o.waitTurn || 0; this.evolved = o.evolved ? new Set(o.evolved) : null;
+    this.cpuTime = 0; this.prop = null; this.dash = false; this.sigCd = 0; this.hangCd = 0; this.hangImm = 0; this.ropeHung = null; this.autoRun = null; this.auxSet = auxLoadout(char, o); this.boss = !!o.boss; this.climb = null; this.aiBoost = o.aiBoost || 0; this.waitTurn = o.waitTurn || 0; this.evolved = o.evolved ? new Set(o.evolved) : null;
   }
   get st() { return this.fsm.cur; }
   get t() { return this.fsm.t; }
@@ -74,6 +76,7 @@ export class Fighter {
     if (to !== 'LADDER' && to !== 'CAGE_CLIMB') this.climb = null;
     if (to !== 'CASE_HANG') this.hang = null;
     if (to !== 'GUARD') this.guardT = 0;
+    if (from === 'ROPE_HUNG' && to !== 'ROPE_HUNG') { this.ropeHung = null; this.hangImm = B.ropeHangImm; this.match.emit('ropeUnhang', { f: this, to }); }   // not again for a while
     if (from === 'FINISHER' && to !== 'FINISHER') this.finPhase = null;
     if (to !== 'DOWN' && to !== 'GRABBED' && to !== 'PINNED') this.strongDown = false;
     if (this.prop && !keepsProp(to)) this.match.props.drop(this, to);
@@ -124,10 +127,11 @@ export class Fighter {
   // ---- per frame ----
   tick(dt) {
     this.fsm.t += dt; this.clipT += dt; this.poseT += dt;
-    for (const k of ['inv', 'grabImm', 'dodgeCd', 'counterCd', 'burstCd', 'regenDelay', 'flash', 'hitShake', 'landT', 'boost', 'exprT', 'protect', 'sigCd', 'chairImm', 'catchHold', 'breakGuard']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['inv', 'grabImm', 'dodgeCd', 'counterCd', 'burstCd', 'regenDelay', 'flash', 'hitShake', 'landT', 'boost', 'exprT', 'protect', 'sigCd', 'chairImm', 'catchHold', 'breakGuard', 'hangCd', 'hangImm']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     if (this.chainT > 0) { this.chainT -= dt; if (this.chainT <= 0) this.chainN = 0; }
     if (this.standing) { this.freeT = (this.freeT || 0) + dt; if (this.freeT > 1.6) this.grabCount = 0; } else this.freeT = 0;
     if (this.combo.t > 0) { this.combo.t -= dt; if (this.combo.t <= 0) { this.combo.n = 0; this.combo.dmg = 0; } }
+    if (this.autoRun) this.match.aux.autoTick(this, dt);   // 반동 회전 킥: the run to the far rope and back drives itself
     this.readIntent(dt);
     this.updateTarget();
     if (this.rag) { this.x = this.rag.cx; this.side = this.rag.side; }
@@ -181,6 +185,9 @@ function chooseAttack(f, I) {
   if (dirHeld) f.face = sgn(I.mx);
   else if (standing && Math.abs(standing.x - f.x) < 62) f.face = sgn(standing.x - f.x) || f.face;
   else if (downed) f.face = sgn(downed.x - f.x) || f.face;
+  // running at somebody hung on the ropes: the rope dropkick, over the top rope with them
+  const hung = (f.running || f.boost > 0) && Math.abs(f.vx) > 110 && sgn(f.vx) === f.face ? f.nearestFoe(170, o => o.st === 'ROPE_HUNG' && o.side === f.side && sgn(o.x - f.x) === f.face && Math.abs(o.x - f.x) > 40) : null;
+  if (hung && f.ground) { f.vy = -B.jump * .62; f.ground = false; startAttack(f, ATTACKS.ropeDropkick); return; }
   if ((f.running || f.boost > 0) && Math.abs(f.vx) > 110 && sgn(f.vx) === f.face) { const d = ATTACKS[f.char.run]; f.vx = f.face * Math.max(Math.abs(f.vx), B.run * f.stats.spd); if (startAttack(f, d) && d.hop) { f.vy = -d.hop; f.ground = false; } return; }
   if (downed && !(standing && Math.abs(standing.x - f.x) < Math.abs(downed.x - f.x) + 8)) { startAttack(f, ATTACKS[f.char.ground || 'stomp']); f.vx = clamp((downed.x - f.x) * 2.4, -90, 90); return; }
   const n = f.chainT > 0 ? f.chainN : 0;
@@ -365,7 +372,7 @@ export const CONTROL = {
       if (w.lean <= 0) { w.dir = -w.rd; w.back = true; w.t = 0; w.speed = 262; f.x = w.rx; f.arena.twang(w.rd < 0 ? 'L' : 'R', -200); f.match.emit('rope', { f, side: w.rd < 0 ? 'L' : 'R', whip: true }); }
       return;
     }
-    if (!w.back && f.touchRope) { w.lean = B.ropeLean; w.rd = f.touchRope === 'L' ? -1 : 1; w.rx = f.x; return; }
+    if (!w.back && f.touchRope) { if (w.hang && f.match.aux.hangOn(f, f.touchRope === 'L' ? -1 : 1)) return; w.lean = B.ropeLean; w.rd = f.touchRope === 'L' ? -1 : 1; w.rx = f.x; return; }
     if (!w.back && w.t > (w.outMax || 1.6)) { recover(f); return; }
     if (w.back) {
       if (w.t > .2 && f.consume('dodge')) { f.grabImm = .5; recover(f); return; }
@@ -419,6 +426,7 @@ export const CONTROL = {
     s.t -= dt + mashInput(f) * .1;   // mashing gets you down sooner
     if (s.t <= 0) { f.seat = null; f.ground = false; f.vy = -60; f.vx = -s.face * 80; f.y -= 2; f.set('FALL', { force: true }); f.inv = Math.max(f.inv, .3); f.match.emit('seatOff', { f }); }
   },
+  ROPE_HUNG(f, I, dt) { f.match.aux.hungTick(f, I, dt); },
   ENTER_RING(f, I, dt) {
     const ar = f.arena, e = f.enter, k = clamp(f.t / .55, 0, 1), s = k * k * (3 - 2 * k);
     f.x = e.x0 + (e.x1 - e.x0) * s; f.y = e.y0 + (ar.matY - e.y0) * Math.min(1, s * 1.7) - Math.sin(k * Math.PI) * 14; f.vx = f.vy = 0; f.ground = true; f.side = k > .5 ? 'in' : f.side;

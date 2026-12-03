@@ -229,7 +229,11 @@ export class MatchScene {
     m.on('sCounter', e => { A.sfx('counter'); S.flash(1, 1, 1, .2); hud.push(e.name + '!', { col: '#ff5fa2', scale: 2, y: 100, life: 1.0, sub: `에너지 ${e.cost}` }); cheer(1.3); });
     m.on('rollAway', e => { A.sfx('whoosh'); fx.word('피했다!', e.v.x, e.v.y - 50, '#6be38a', 2); fx.dust(e.a.x, e.a.y, .8); cheer(.8); });
     m.on('subEscape', e => { A.sfx('good'); fx.word('빠져나왔다!', e.v.x, e.v.y - 50, '#6be38a', 2); cheer(.6); });
-    m.on('seated', e => { A.sfx('rope'); if (isH(e.a)) hud.toast('코너 위에 앉혔다! K 턴버클 백드롭 · Space 슈퍼 저먼(에너지 50) · J 밀어 떨어뜨리기', '#ffd65a'); });
+    m.on('seated', e => { A.sfx('rope'); if (isH(e.a)) hud.toast(`코너 위에 앉혔다! K 턴버클 백드롭 · Space 슈퍼 저먼(에너지 ${SPECIALS.superGerman}) · J 밀어 떨어뜨리기`, '#ffd65a'); });
+    m.on('ropeHung', e => { A.sfx('rope'); fx.word('로프에 걸렸다!', e.v.x, e.v.y - 112, '#ff8a2b', 2); cheer(.8); if (isH(e.a)) hud.toast(`로프에 걸었다! 달려들며 ${this.game.input.label('atk')} 로프 드롭킥 · ${this.game.input.label('aux')} 반동 회전 킥(에너지 ${B.reboundKickCost})`, '#ffd65a'); });
+    m.on('reboundStart', e => { A.sfx('charge'); fx.word('반동!', e.a.x, e.a.y - 110, '#49d6ff', 2); cheer(1); });
+    m.on('reboundCancel', e => { fx.word('끊겼다!', e.a.x, e.a.y - 100, '#9aa6d6', 1); });
+    m.on('ropeDropkickHit', e => { A.sfx('crowdBoom'); fx.word(e.over ? '로프 너머로!' : '드롭킥!', e.v.x, e.v.y - 96, '#ff8a2b', 3); S.shake(.35); cheer(1.3); });
     m.on('seatKnock', e => { A.sfx('punch3'); fx.word('밀려 떨어진다!', e.v.x, e.v.y - 40, '#ffffff', 2); cheer(.9); });
     m.on('carry', e => { A.sfx('lift', { voice: e.a.char.voice }); if (isH(e.a)) hud.toast('어깨에 멨다! 걸어서 코너로 가 K', '#ffd65a'); });
     m.on('springboard', e => { A.sfx('rope'); cheer(1); });

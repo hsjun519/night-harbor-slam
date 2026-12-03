@@ -178,6 +178,11 @@ export class CombatSystem {
     if (v.st === 'LADDER' || v.st === 'CAGE_CLIMB') { m.special.struck(v, a, d, dir); return; }   // up the ladder: a step down; low or on the cage: off
     if (v.st === 'CASE_HANG') { m.special.dropHang(v, a); return; }
     if (v.st === 'SEATED') { const o0 = v.seat ? v.seat.face : (v.x < v.arena.mid ? -1 : 1), out = m.rules.cage ? -o0 : o0; v.seat = null; v.seatOver = !m.rules.cage; this.launch(v, out * 170, -120, out * 3, a); m.emit('seatKnock', { a, v }); return; }
+    if (v.st === 'ROPE_HUNG') {   // hung on the rope: a strike shakes them where they are; the rope dropkick takes them over the top
+      const out = v.ropeHung ? v.ropeHung.dir : (v.x < v.arena.mid ? -1 : 1);
+      if (d.overRope) { const cage = !!m.rules.cage; v.seatOver = !cage; this.launch(v, out * 230, -230, out * 4, a); m.emit('ropeDropkickHit', { a, v, over: !cage }); return; }
+      m.arena.press(out < 0 ? 'L' : 'R', 16); return;
+    }
     if (v.st === 'HANG' || v.st === 'APRON') { v.side = 'out'; this.launch(v, (v.x < v.arena.mid ? -1 : 1) * 120, -60, dir * 2, a); return; }
     if (v.rag && v.st === 'HITSTUN') { v.juggle = (v.juggle || 0) + 1; const k = .55 / v.juggle; v.rag.kick(dir * kb * k, -(d.up || 90) * k, dir * 2); return; }
     if (d.lv >= 4 || !v.ground || onPerch || v.combo.n >= B.comboBreak) {

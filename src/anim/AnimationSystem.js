@@ -28,7 +28,7 @@ export class AnimationSystem {
     b.from.copy(f.joints); b.t = 0; b.dur = dur; b.x = f.x; b.y = f.y; b.on = true;
   }
   changed(f, from, to, opt) {
-    const soft = { LADDER: .12, CAGE_CLIMB: .12, CASE_HANG: .12, SEATED: .14, IDLE: .1, MOVE: .1, GUARD: .07, ATTACK: .035, AIR_ATTACK: .05, HITSTUN: .03, STAGGER: .1, JUMP: .05, FALL: .1, DODGE: .05, GET_UP: .16, TAUNT: .1, ROPE: .07, WHIPPED: .08, CLIMB: .12, PERCH: .12, ENTER_RING: .12, EXIT_RING: .12, FINISHER: .08, WIN: .2, HANG: .14, APRON: .12, TAGWAIT: .2, PIN: .2, PINNED: .2, KO: .05, INTRO: .1 };
+    const soft = { LADDER: .12, CAGE_CLIMB: .12, CASE_HANG: .12, SEATED: .14, ROPE_HUNG: .14, IDLE: .1, MOVE: .1, GUARD: .07, ATTACK: .035, AIR_ATTACK: .05, HITSTUN: .03, STAGGER: .1, JUMP: .05, FALL: .1, DODGE: .05, GET_UP: .16, TAUNT: .1, ROPE: .07, WHIPPED: .08, CLIMB: .12, PERCH: .12, ENTER_RING: .12, EXIT_RING: .12, FINISHER: .08, WIN: .2, HANG: .14, APRON: .12, TAGWAIT: .2, PIN: .2, PINNED: .2, KO: .05, INTRO: .1 };
     if (!((from === 'IDLE' && to === 'MOVE') || (from === 'MOVE' && to === 'IDLE'))) f.clipT = 0;
     f.clipName = opt && opt.clip ? opt.clip : null;
     if (soft[to] && !(opt && opt.noBlend)) this.freezeBlend(f, soft[to]);
@@ -172,6 +172,7 @@ export class AnimationSystem {
       case 'HANG': C('hang', f.t); opt = { hang: 1 }; break;
       case 'APRON': C('apron', f.t); break;
       case 'SEATED': C('seatTop', f.t); opt = { seat: 1 }; break;
+      case 'ROPE_HUNG': C('ropeHung', f.t); break;
       case 'LADDER': case 'CAGE_CLIMB': {
         const c = f.climb, top = c && (c.kind === 'ladder' ? c.p >= 1 : c.over != null);
         C('cageClimb', (c ? c.p : 0) * (f.st === 'LADDER' ? 3.4 : 4.4));

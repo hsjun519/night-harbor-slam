@@ -33,6 +33,7 @@ export const STATES = {
   CAGE_CLIMB: { ko: '철창 오르기', input: ['move', 'jump', 'grab', 'guard', 'attack'], hit: 1, next: ['PERCH', 'FALL', 'IDLE'] },
   CASE_HANG: { ko: '가방에 매달림', input: ['grab'], hit: 1, next: ['FALL', 'DOWN'] },
   SEATED: { ko: '코너 위에 걸터앉음', input: ['mash'], hit: 1, next: ['FALL', 'IDLE'] },
+  ROPE_HUNG: { ko: '로프에 걸림', input: ['mash'], hit: 1, next: ['IDLE', 'FALL'] },
   APRON: { ko: '에이프런', input: ['jump', 'move', 'guard', 'attack'], hit: 1, next: ['ENTER_RING', 'FALL', 'JUMP', 'TAGWAIT'] },
   ENTER_RING: { ko: '링 진입', input: [], hit: 1, next: ['IDLE'] },
   EXIT_RING: { ko: '링 밖으로', input: [], hit: 1, next: ['IDLE', 'APRON', 'TAGWAIT'] },

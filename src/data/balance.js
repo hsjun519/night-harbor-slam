@@ -8,6 +8,9 @@ export const BALANCE = {
   finWait: 9, finWaitReach: 14, finWaitDodge: 1.6,   // a readied finisher: how long it waits, how far past its reach it still catches the foe getting up, the computer's roll away (x its dodge)
   // tap a direction twice and keep holding: dash (faster than running). K while dashing into a standing foe: the dash move
   dash: 272, dashSigCost: 15, dashSigCd: 6,
+  // 로프에 걸기 (I, 2026-12-03): hung 3 s (J mashing takes up to 1 s off), 8 s between hangs, 5 s before the same foe can be
+  // hung again; how far in from the rope the hung body stands; 반동 회전 킥: its energy and how long the run may take
+  ropeHangTime: 3, ropeHangMash: 1, ropeHangCd: 8, ropeHangImm: 5, ropeHangRange: 66, ropeHangIn: 13, reboundKickCost: 25, reboundKickMax: 6,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after
   // getting up another chair only rocks you
   chairDownTime: .9, chairImmune: 3,
@@ -178,6 +181,8 @@ export const ATTACKS = {
   flyKnee: { name: '플라잉 니', startup: .09, active: .2, recover: .34, reach: 36, low: 24, high: 80, hp: 4.2, stun: 23, kb: 200, up: 130, hs: .56, stop: .1, lv: 4, run: 1, carry: 1.05, hop: 150, wind: 'sp20 hd-8 a50/60 b60/50 t50/70 u0/40', hit: 'sp-4 hd-8 a20/60 b30/60 t104/122 u-20/50 lift2', sfx: 'kick2' },
   // air
   dropkick: { name: '드롭킥', startup: .07, active: .5, recover: .46, reach: 44, low: -6, high: 52, hp: 4, stun: 23, kb: 250, up: 120, hs: .55, stop: .1, lv: 4, air: 1, push: 120, wind: 'sp30 hd0 a40/60 b50/60 t100/110 u96/110', hit: 'r-78 sp14 hd24 a34/40 b60/40 t78/4 u84/10', sfx: 'kick2', fallBack: 1 },
+  // 로프에 걸린 상대에게 달려들며 J (2026-12-03): over the top rope (in a cage, a strong hit and no more)
+  ropeDropkick: { name: '로프 드롭킥', startup: .07, active: .5, recover: .46, reach: 48, low: -6, high: 58, hp: 9, stun: 20, kb: 300, up: 170, hs: .55, stop: .14, lv: 4, air: 1, push: 120, overRope: 1, wind: 'sp30 hd0 a40/60 b50/60 t100/110 u96/110', hit: 'r-78 sp14 hd24 a34/40 b60/40 t78/4 u84/10', sfx: 'kick2', fallBack: 1 },
   flyingElbow: { name: '플라잉 엘보', startup: .08, active: .5, recover: .4, reach: 34, low: -10, high: 60, hp: 3.8, stun: 21, kb: 150, up: 40, hs: .5, stop: .1, lv: 3, air: 1, push: 80, ground: 1, wind: 'sp-14 hd-6 a150/90 b40/50 t30/50 u-10/60', hit: 'r34 sp16 hd-10 a96/120 b120/20 t0/40 u-30/30', sfx: 'punch3' },
   crossbody: { name: '크로스보디', startup: .08, active: .5, recover: .5, reach: 36, low: -16, high: 46, hp: 4.2, stun: 24, kb: 120, up: 60, hs: .6, stop: .1, lv: 4, air: 1, push: 150, ground: 1, wind: 'sp10 hd-6 a120/30 b130/30 t40/50 u20/60', hit: 'r84 sp-8 hd-20 a150/10 b156/10 t-6/20 u6/40', sfx: 'belly', fallFront: 1 },
   axeKick: { name: '공중 뒤꿈치찍기', startup: .1, active: .4, recover: .28, reach: 40, low: -14, high: 60, hp: 3.6, stun: 20, kb: 90, hs: .5, stop: .09, lv: 3, air: 1, push: 60, ground: 1, wind: 'sp-10 hd-6 a30/60 b60/60 t130/10 u-10/50', hit: 'sp24 hd-6 a-20/50 b20/60 t60/2 u-16/50', sfx: 'kick2' },

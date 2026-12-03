@@ -30,7 +30,7 @@ function run(name, cfg, setup, steps, expect, o = {}) {
     for (const s of steps) {
       const frames = Math.round((s.t || .1) * 60);
       for (let i = 0; i < frames; i++) {
-        const I = h.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false;
+        const I = h.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.aux = false;
         if (typeof s.mx === 'function') I.mx = s.mx(m, h, v); else if (s.mx) I.mx = s.mx;
         if (s.hold) for (const k of s.hold) I[k] = true;
         if (i === 0 && s.press) for (const k of s.press) I[k] = true;
@@ -91,7 +91,7 @@ run('on the shoulders in the middle, K: electric chair drop', {}, (m, h, v) => {
 run('carried, mashing gets you off behind them', {}, (m, h, v) => { h.fin = 20; v.ai = null; v.ctrl = 'human'; frontHold(m, h, v, AR.mid); },
   [{ t: .05, press: ['fin'] }, { t: 1.5, until: (m, h) => h.link && h.link.pos === 'carry' }, { t: 3, fn: (m, h, v, i) => { const J = v.intent; J.atk = J.grab = J.jump = i % 2 === 0; }, until: (m, h, v) => !v.link }],
   (m, h, v) => (!v.link && v.st === 'IDLE' && Math.sign(v.x - h.x) === -h.face) || `v=${v.st} link=${!!v.link} side=${Math.sign(v.x - h.x)} face=${h.face}`);
-run('seated foe: Space with 50 energy is the super German, K the turnbuckle backdrop', {}, (m, h, v) => { v.x = AR.ropeR - 8; m.combo.seat(v, h); h.x = AR.ropeR - 46; h.face = 1; h.fin = 60; },
+run('seated foe: Space with 30 energy is the super German, K the turnbuckle backdrop', {}, (m, h, v) => { v.x = AR.ropeR - 8; m.combo.seat(v, h); h.x = AR.ropeR - 46; h.face = 1; h.fin = 40; },
   [{ t: .05, press: ['fin'] }, { t: 2.4, until: (m, h) => !h.link }],
   (m, h, v, ev) => ((ev.special || []).some(e => e.id === 'superGerman') && h.fin < 20 && v.st === 'DOWN') || `special=${(ev.special || []).map(e => e.id)} fin=${h.fin | 0} v=${v.st}`);
 run('seated foe in a battle royal: J pushes them off to the floor, eliminated', { mode: 'royal', entrants: [{ char: 'rookie', ctrl: 'human' }, { char: 'dohyun', ctrl: 'dummy' }, { char: 'neon', ctrl: 'dummy' }] }, (m, h, v) => { for (const f of m.fighters) if (f.ai) f.ai.behavior = 'idle'; m.fighters[2].x = AR.ropeL + 60; v.x = AR.ropeR - 8; m.combo.seat(v, h); h.x = AR.ropeR - 40; h.face = 1; },

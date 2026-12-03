@@ -76,6 +76,7 @@ export class WrestlingMoveSystem {
   planShift(L) {
     const ar = this.m.arena, { a, move } = L;
     L.shift = 0;
+    if (move.noShift) return;   // placed by hand (the 반동 회전 킥 starts where the runner met the hung foe)
     if (move.tags && move.tags.includes('ringout')) { // stand where the throw clears the rope
       const tx = a.face > 0 ? ar.ropeR - 40 : ar.ropeL + 40;
       L.shift = tx - a.x;
@@ -365,6 +366,7 @@ export class WrestlingMoveSystem {
         v.whip.outMax = Math.max(1.6, Math.abs(rope - v.x) / 290 + .2);
         v.whip.max = Math.max(.85, Math.abs(rope - a.x) / 262 + .15);
       }
+      if (move.hangRope) { const rope = dir < 0 ? m.arena.ropeL : m.arena.ropeR; v.whip.hang = true; v.whip.outMax = Math.max(1.2, Math.abs(rope - v.x) / 290 + .35); }   // 로프에 걸기: they stay on the rope
       v.set('WHIPPED', { force: true }); v.stun = Math.max(v.stun, L.fromStrong ? getUpStun(v) : v.maxStun * .34); v.vx = dir * 290;
       m.emit('whip', { a, v });
       return;

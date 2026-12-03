@@ -42,7 +42,7 @@ export class EntranceDirector {
   }
   // the intent of every entrant while the director runs: only the one walking out moves
   drive(f, dt) {
-    const I = f.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false;
+    const I = f.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.aux = false;
     const g = this.cur;
     if (!g || g.f !== f) return;
     const ar = this.m.arena;

@@ -148,5 +148,158 @@ const run = (m, n, each) => { for (let i = 0; i < n; i++) { if (each) each(i); m
   check(h.dash !== undefined && sig === 1, `I pressed ${d} px out while dashing still lands the dash move`, sig);
 }
 
+// ---- 로프에 걸기 · 로프 드롭킥 · 반동 회전 킥 (2026-12-03)
+const hangFoe = (m, h, v, I, dir = 1) => {   // a staggered foe hung on the rope at `dir` (one rope or the other) by I
+  const ar = m.arena;
+  h.x = dir > 0 ? ar.ropeR - 150 : ar.ropeL + 150; h.face = dir; v.x = h.x + dir * 44; v.face = -dir; h.hangCd = 0;
+  m.combat.stagger(v, 1.4, h); v.vx = 0;
+  blank(I); I.aux = true; m.update(1 / 60);
+  for (let i = 0; i < 200 && v.st !== 'ROPE_HUNG'; i++) { blank(I); m.update(1 / 60); }
+  return v.st === 'ROPE_HUNG';
+};
+{
+  const { m, h, v } = match(); const ar = m.arena, A = m.aux;
+  // which rope: the one they were going for, otherwise the nearest
+  v.x = ar.mid + 100; v.set('IDLE', { force: true }); v.vx = 0;
+  const near = A.hangDir(v);
+  v.vx = -220; const moving = A.hangDir(v);
+  v.vx = 0; v.whip = { dir: -1 }; v.set('WHIPPED', { force: true }); const whipped = A.hangDir(v);
+  v.ropeRun = { dir: 1, x: ar.ropeR }; v.set('ROPE', { force: true }); const rope = A.hangDir(v);
+  check(near === 1 && moving === -1 && whipped === -1 && rope === 1, 'the rope: the one they were heading for, still the nearest', [near, moving, whipped, rope].join());
+  // who can be hung: lying, staggering, knocked back, dashing, at the ropes; not a foe standing still
+  v.set('IDLE', { force: true }); v.whip = null; v.vx = 0; v.dash = false; v.boost = 0; v.inv = 0; v.grabImm = 0;
+  const still = A.hangable(v);
+  v.set('MOVE', { force: true }); v.dash = true; v.vx = 280; const dashing = A.hangable(v); v.dash = false;
+  m.combat.stagger(v, 1, h); const stag = A.hangable(v);
+  check(!still && dashing && stag, 'hangable: a dashing or staggering foe yes, one standing still no', [still, dashing, stag].join());
+  check(h.auxSet.has('ropeHang'), 'haneul (air) carries 로프에 걸기 by default', [...h.auxSet].join());
+}
+{
+  const { m, h, v, I } = match(); const ar = m.arena;
+  h.x = ar.ropeR - 150; h.face = 1; v.x = h.x + 44; v.face = -1;
+  m.combat.stagger(v, 1.4, h); v.vx = 0;
+  const o = m.aux.options(h).map(x => x.id);
+  check(o.includes('ropeHang'), 'a staggering foe in front: I offers 로프에 걸기', o.join());
+  blank(I); I.aux = true; m.update(1 / 60);
+  check(h.link && h.link.move && h.link.move.id === 'ropeHang' && h.hangCd > 7.9, 'I whips them at the rope, and the 8 s cooldown starts', `${h.link && h.link.move && h.link.move.id} cd=${h.hangCd}`);
+  let whipped = false, maxGap = 0, last = v.x;
+  for (let i = 0; i < 200 && v.st !== 'ROPE_HUNG'; i++) { blank(I); m.update(1 / 60); if (v.st === 'WHIPPED') whipped = true; maxGap = Math.max(maxGap, Math.abs(v.x - last)); last = v.x; }
+  check(v.st === 'ROPE_HUNG' && whipped && maxGap < 12 && Math.abs(v.x - (ar.ropeR - B.ropeHangIn)) < 1 && v.face === -1, 'they run to the right rope (no jump) and hang there facing in', `${v.st} whipped=${whipped} gap=${maxGap.toFixed(1)} x=${v.x | 0}`);
+  // the stun gauge does not break while they hang; strikes still hurt
+  const hp0 = v.hp; v.stun = 3;
+  h.x = v.x - 40; h.face = 1; h.set('IDLE', { force: true });
+  for (let i = 0; i < 40; i++) { blank(I); if (i % 12 === 0) I.atk = true; m.update(1 / 60); }
+  check(v.st === 'ROPE_HUNG' && v.stun >= 1 && v.hp < hp0, 'strikes on a hung foe hurt but the stun gauge holds', `${v.st} stun=${v.stun.toFixed(1)} hp ${hp0 | 0}->${v.hp | 0}`);
+  // three seconds from the moment they were on the rope, then free
+  const t0 = v.ropeHung.t;
+  run(m, Math.round((B.ropeHangTime - t0 - .15) * 60), () => blank(I));
+  const still = v.st === 'ROPE_HUNG';
+  run(m, 24, () => blank(I));
+  check(still && v.st !== 'ROPE_HUNG', `hung ${B.ropeHangTime} s, then free`, `${still} ${v.st}`);
+  // not again for 5 s, whatever state they are in; then again
+  m.combat.stagger(v, 1, h); v.inv = 0; v.grabImm = 0;
+  const again = m.aux.hangable(v);
+  v.hangImm = 0; const later = m.aux.hangable(v);
+  check(!again && later, 'the same foe cannot be hung again for 5 s', `${again} ${later}`);
+  // and the cooldown says why
+  h.hangCd = 4; h.set('IDLE', { force: true }); h.x = v.x - 40; h.face = sgn0(v.x - h.x);
+  const op = m.aux.options(h).find(x => x.id === 'ropeHang');
+  check(op && !op.ok && /초 뒤에 다시/.test(op.why), 'on cooldown: the HUD says how long', op && op.why);
+}
+function sgn0(x) { return x < 0 ? -1 : 1; }
+{
+  // a foe lying down is hauled up first and then whipped
+  const { m, h, v, I } = match(); const ar = m.arena;
+  h.x = ar.mid + 40; h.face = 1; v.x = h.x + 40; v.face = -1;
+  m.stun.breakStun(v, h, 0, -40, 1); run(m, 80, () => blank(I));
+  v.strongDown = false; v.inv = 0; v.grabImm = 0;
+  h.x = v.x - 40; h.face = 1; h.set('IDLE', { force: true });
+  const ok = v.st === 'DOWN' && m.aux.options(h).some(x => x.id === 'ropeHang');
+  blank(I); I.aux = true; m.update(1 / 60);
+  const parts = h.link && h.link.parts && h.link.parts.join();
+  for (let i = 0; i < 260 && v.st !== 'ROPE_HUNG'; i++) { blank(I); m.update(1 / 60); }
+  check(ok && parts === 'liftUp,ropeHang' && v.st === 'ROPE_HUNG', 'a downed foe: hauled up, then onto the rope', `${ok} ${parts} ${v.st}`);
+}
+{
+  // the rope dropkick: run at the hung foe, J, over the top rope with them
+  const { m, h, v, I } = match(); const ar = m.arena;
+  check(hangFoe(m, h, v, I, 1), 'set up: foe hung on the right rope');
+  h.x = v.x - 230; h.face = 1; h.set('IDLE', { force: true }); h.hangCd = 0;
+  let hit = null; m.on('ropeDropkickHit', e => { hit = e; });
+  for (let i = 0; i < 3; i++) { blank(I); I.mx = 1; m.update(1 / 60); } for (let i = 0; i < 2; i++) { blank(I); m.update(1 / 60); }
+  for (let i = 0; i < 90 && Math.abs(v.x - h.x) > 120; i++) { blank(I); I.mx = 1; m.update(1 / 60); }
+  blank(I); I.mx = 1; I.atk = true; m.update(1 / 60);
+  const def = h.atk && h.atk.def && h.atk.def.id;
+  for (let i = 0; i < 120 && !(v.side === 'out' && v.st !== 'HITSTUN'); i++) { blank(I); m.update(1 / 60); }
+  check(def === 'ropeDropkick' && hit && hit.over && v.side === 'out', 'running J at a hung foe: the rope dropkick takes them over the top rope', `${def} over=${hit && hit.over} side=${v.side} ${v.st}`);
+  const dmg = v.dmgTaken;
+  check(dmg > 10 && dmg < 40, 'the rope dropkick: a fair hit (hp 9 listed)', dmg | 0);
+}
+{
+  // in a cage it is a strong hit and nobody goes over
+  const m = new MatchManager({ mode: 'single', arena: 'hall', seed: 3, special: 'cage', skipIntro: true, entrants: [{ char: 'haneul', ctrl: 'human' }, { char: 'dohyun', ctrl: 'dummy', difficulty: 'normal' }] });
+  for (let i = 0; i < 30; i++) m.update(1 / 60);
+  const h = m.fighters[0], v = m.fighters[1], I = h.intent; if (v.ai) v.ai.behavior = 'idle';
+  check(hangFoe(m, h, v, I, 1), 'cage: the hang works on the cage ropes');
+  h.x = v.x - 230; h.face = 1; h.set('IDLE', { force: true });
+  let hit = null; m.on('ropeDropkickHit', e => { hit = e; });
+  for (let i = 0; i < 3; i++) { blank(I); I.mx = 1; m.update(1 / 60); } for (let i = 0; i < 2; i++) { blank(I); m.update(1 / 60); }
+  for (let i = 0; i < 90 && Math.abs(v.x - h.x) > 120; i++) { blank(I); I.mx = 1; m.update(1 / 60); }
+  blank(I); I.mx = 1; I.atk = true; m.update(1 / 60);
+  run(m, 120, () => blank(I));
+  check(hit && !hit.over && v.side === 'in', 'cage: the rope dropkick is a strong hit, nobody goes over', `over=${hit && hit.over} side=${v.side}`);
+}
+{
+  // 반동 회전 킥: to the far rope, back off it, the 619; the hang clock stops meanwhile
+  const { m, h, v, I } = match(); const ar = m.arena;
+  check(hangFoe(m, h, v, I, 1), 'set up: foe hung on the right rope');
+  h.set('IDLE', { force: true }); h.x = v.x - 120; h.face = 1; h.fin = 40;
+  run(m, 60, () => blank(I));   // a second of the hang gone
+  const o = m.aux.options(h);
+  check(o[0] && o[0].id === 'reboundKick' && o[0].ok, 'I on a hung foe: 반동 회전 킥 first', o.map(x => x.id + ':' + x.ok).join());
+  const hp0 = v.hp, tHung = v.ropeHung.t;
+  let start = 0, cancel = 0, sawRope = false, mv = null; m.on('reboundStart', () => start++); m.on('reboundCancel', () => cancel++);
+  blank(I); I.aux = true; m.update(1 / 60);
+  check(start === 1 && h.fin <= 40 - B.reboundKickCost + 1 && v.ropeHung && v.ropeHung.pause, `I: the run starts, energy ${B.reboundKickCost} spent, the hang clock stopped`, `start=${start} fin=${h.fin | 0}`);
+  let t = 0, hungLong = false;
+  for (let i = 0; i < 480 && !mv; i++) { blank(I); I.mx = -1; I.atk = i % 7 === 0; m.update(1 / 60); t += 1 / 60; if (h.st === 'ROPE') sawRope = true; if (h.link && h.link.move) mv = h.link.move.id; if (v.st === 'ROPE_HUNG' && t + tHung > B.ropeHangTime + .2) hungLong = true; }
+  check(sawRope && mv === 'reboundKick', 'the runner bounces off the far rope and comes back into the 619 (input ignored meanwhile)', `rope=${sawRope} mv=${mv} t=${t.toFixed(2)}`);
+  check(hungLong, `the foe stays hung past ${B.ropeHangTime} s while the run goes on`, `t=${t.toFixed(2)} hung at ${tHung.toFixed(2)}`);
+  const rev = h.link && h.link.noReverse;
+  run(m, 150, () => blank(I));
+  const dmg = hp0 - v.hp;   // health points: listed 26 x grappling power x the in-ring bonus (no crit on this seed)
+  check(rev && dmg > 22 && v.st !== 'ROPE_HUNG' && h.st === 'APRON', '반동 회전 킥 lands hard (no reversal) and the runner ends on the apron', `rev=${rev} dmg=${dmg | 0} v=${v.st} h=${h.st}`);
+  check(cancel === 0, 'nothing cancelled it', cancel);
+}
+{
+  // a hit on the runner ends it: the foe gets free and the energy is gone
+  const { m, h, v, I } = match(); const ar = m.arena;
+  check(hangFoe(m, h, v, I, 1), 'set up: foe hung on the right rope');
+  h.set('IDLE', { force: true }); h.x = v.x - 120; h.face = 1; h.fin = 40;
+  let cancel = 0; m.on('reboundCancel', () => cancel++);
+  blank(I); I.aux = true; m.update(1 / 60);
+  run(m, 20, () => blank(I));
+  m.combat.launch(h, 120, -150, 2, null);   // somebody else knocks the runner down
+  run(m, 3, () => blank(I));
+  check(cancel === 1 && !h.autoRun && v.st !== 'ROPE_HUNG' && h.fin < 40 - B.reboundKickCost + 1, 'a hit on the runner cancels it: the foe is free, no refund', `cancel=${cancel} v=${v.st} fin=${h.fin | 0}`);
+}
+{
+  // numbers agreed 2026-12-03
+  const S = (await import('../src/data/combos.js')).SPECIALS;
+  const M = (await import('../src/data/moves.js')).MOVES, AT = (await import('../src/data/balance.js')).ATTACKS;
+  check(S.ropeKick === 15 && S.superGerman === 30 && M.ropeKick.hp === 20 && M.ropeKick.stun === 36 && M.superGerman.hp === 28, '로프 회전 킥 15 / hp 20 / stun 36, 슈퍼 저먼 30 / hp 28', `${S.ropeKick} ${S.superGerman} ${M.ropeKick.hp} ${M.ropeKick.stun} ${M.superGerman.hp}`);
+  check(M.reboundKick.hp === 26 && M.reboundKick.stun === 45 && B.reboundKickCost === 25 && AT.ropeDropkick.hp === 9 && AT.ropeDropkick.stun === 20 && B.ropeHangCd === 8, '반동 회전 킥 25 / hp 26 / stun 45, 로프 드롭킥 hp 9 / stun 20, hang cooldown 8 s');
+}
+{
+  // the AI uses the hang and follows it up, on the same terms
+  let hangs = 0, follow = 0;
+  for (const seed of [2, 5, 9]) {
+    const m = new MatchManager({ mode: 'single', arena: 'hall', seed, skipIntro: true, entrants: [{ char: 'haneul', ctrl: 'ai', difficulty: 'hard' }, { char: 'dohyun', ctrl: 'ai', difficulty: 'hard' }] });
+    m.on('ropeHung', () => hangs++); m.on('reboundStart', () => follow++); m.on('ropeDropkickHit', () => follow++);
+    for (let i = 0; i < 60 * 90 && m.phase !== 'over'; i++) m.update(1 / 60);
+  }
+  check(hangs >= 1, 'AI vs AI: the hang comes up in play', `hangs=${hangs} follow-ups=${follow}`);
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL OK');
 process.exit(fails ? 1 : 0);

@@ -22,7 +22,7 @@ function run(name, me, foe, script, o = {}) {
     for (const step of script) {
       const frames = Math.round((step.t || .1) * 60);
       for (let i = 0; i < frames; i++) {
-        I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false;
+        I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.aux = false;
         const d = v.x - h.x;
         if (step.mx === 'to') I.mx = Math.abs(d) > (step.near || 34) ? Math.sign(d) : 0; else if (step.mx) I.mx = step.mx;
         if (step.hold) for (const k of step.hold) I[k] = true;

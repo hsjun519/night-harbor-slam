@@ -2511,6 +2511,7 @@ const CLIP_SRC = {
   pin: { keys: [[0, 'r70 sp16 hd-10 a60/40 b80/30 t30/60 u-10/30'], [.3, 'r76 sp8 hd-18 a50/50 b86/40 t20/40 u-16/24', 'io']] },
   tagReach: { keys: [[0, 'sp10 hd-6 a96/2 b20/60 t18/20 u-24/16'], [.35, 'sp16 hd-8 a104/0 b20/60 t20/24 u-24/16', 'io']], loop: 1 },
   cageClimb: { keys: [[0, 'sp10 hd-12 a150/40 b120/60 t30/40 u76/96'], [.5, 'sp10 hd-12 a120/60 b150/40 t76/96 u30/40', 'io'], [1, 'sp10 hd-12 a150/40 b120/60 t30/40 u76/96', 'io']], loop: 1 },
+  ropeHung: { keys: [[0, 'r-34 sp-26 hd-34 a168/22 b160/30 t-40/10 u-46/14'], [.6, 'r-32 sp-30 hd-30 a164/28 b156/34 t-42/12 u-48/14', 'io']], loop: 1 },   // hung back over the top rope, arms hooked on it
   seatTop: { keys: [[0, 'sp16 hd18 a40/60 b30/60 t84/70 u90/80'], [.7, 'sp22 hd24 a46/54 b36/56 t86/74 u92/84', 'io']], loop: 1 },
   apron: { keys: [[0, 'sp6 hd-4 a70/50 b40/70 t8/6 u-8/8'], [.5, 'sp8 hd-6 a66/56 b40/70 t8/8 u-8/10', 'io']], loop: 1 },
   stomp: { keys: [[0, 'sp4 hd10 a20/60 b40/60 t30/60 u-10/10'], [.16, 'sp-8 hd14 a60/40 b80/40 t96/100 u-6/6', 'out'], [.24, 'sp22 hd16 a-10/50 b10/60 t26/6 u-18/24', 'in'], [.5, 'sp10 hd-6 a20/90 b55/84 t18/18 u-20/14', 'io']] },
@@ -3032,6 +3033,9 @@ const BALANCE = {
   finWait: 9, finWaitReach: 14, finWaitDodge: 1.6,   // a readied finisher: how long it waits, how far past its reach it still catches the foe getting up, the computer's roll away (x its dodge)
   // tap a direction twice and keep holding: dash (faster than running). K while dashing into a standing foe: the dash move
   dash: 272, dashSigCost: 15, dashSigCd: 6,
+  // 로프에 걸기 (I, 2026-12-03): hung 3 s (J mashing takes up to 1 s off), 8 s between hangs, 5 s before the same foe can be
+  // hung again; how far in from the rope the hung body stands; 반동 회전 킥: its energy and how long the run may take
+  ropeHangTime: 3, ropeHangMash: 1, ropeHangCd: 8, ropeHangImm: 5, ropeHangRange: 66, ropeHangIn: 13, reboundKickCost: 25, reboundKickMax: 6,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after
   // getting up another chair only rocks you
   chairDownTime: .9, chairImmune: 3,
@@ -3202,6 +3206,8 @@ const ATTACKS = {
   flyKnee: { name: '플라잉 니', startup: .09, active: .2, recover: .34, reach: 36, low: 24, high: 80, hp: 4.2, stun: 23, kb: 200, up: 130, hs: .56, stop: .1, lv: 4, run: 1, carry: 1.05, hop: 150, wind: 'sp20 hd-8 a50/60 b60/50 t50/70 u0/40', hit: 'sp-4 hd-8 a20/60 b30/60 t104/122 u-20/50 lift2', sfx: 'kick2' },
   // air
   dropkick: { name: '드롭킥', startup: .07, active: .5, recover: .46, reach: 44, low: -6, high: 52, hp: 4, stun: 23, kb: 250, up: 120, hs: .55, stop: .1, lv: 4, air: 1, push: 120, wind: 'sp30 hd0 a40/60 b50/60 t100/110 u96/110', hit: 'r-78 sp14 hd24 a34/40 b60/40 t78/4 u84/10', sfx: 'kick2', fallBack: 1 },
+  // 로프에 걸린 상대에게 달려들며 J (2026-12-03): over the top rope (in a cage, a strong hit and no more)
+  ropeDropkick: { name: '로프 드롭킥', startup: .07, active: .5, recover: .46, reach: 48, low: -6, high: 58, hp: 9, stun: 20, kb: 300, up: 170, hs: .55, stop: .14, lv: 4, air: 1, push: 120, overRope: 1, wind: 'sp30 hd0 a40/60 b50/60 t100/110 u96/110', hit: 'r-78 sp14 hd24 a34/40 b60/40 t78/4 u84/10', sfx: 'kick2', fallBack: 1 },
   flyingElbow: { name: '플라잉 엘보', startup: .08, active: .5, recover: .4, reach: 34, low: -10, high: 60, hp: 3.8, stun: 21, kb: 150, up: 40, hs: .5, stop: .1, lv: 3, air: 1, push: 80, ground: 1, wind: 'sp-14 hd-6 a150/90 b40/50 t30/50 u-10/60', hit: 'r34 sp16 hd-10 a96/120 b120/20 t0/40 u-30/30', sfx: 'punch3' },
   crossbody: { name: '크로스보디', startup: .08, active: .5, recover: .5, reach: 36, low: -16, high: 46, hp: 4.2, stun: 24, kb: 120, up: 60, hs: .6, stop: .1, lv: 4, air: 1, push: 150, ground: 1, wind: 'sp10 hd-6 a120/30 b130/30 t40/50 u20/60', hit: 'r84 sp-8 hd-20 a150/10 b156/10 t-6/20 u6/40', sfx: 'belly', fallFront: 1 },
   axeKick: { name: '공중 뒤꿈치찍기', startup: .1, active: .4, recover: .28, reach: 40, low: -14, high: 60, hp: 3.6, stun: 20, kb: 90, hs: .5, stop: .09, lv: 3, air: 1, push: 60, ground: 1, wind: 'sp-10 hd-6 a30/60 b60/60 t130/10 u-10/50', hit: 'sp24 hd-6 a-20/50 b20/60 t60/2 u-16/50', sfx: 'kick2' },
@@ -3361,7 +3367,7 @@ class EntranceDirector {
   }
   // the intent of every entrant while the director runs: only the one walking out moves
   drive(f, dt) {
-    const I = f.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false;
+    const I = f.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.aux = false;
     const g = this.cur;
     if (!g || g.f !== f) return;
     const ar = this.m.arena;
@@ -3550,6 +3556,24 @@ for (let n = 1; n <= 10; n++) {
 ARENAS.deck9 = Object.assign({}, ARENAS.ship9, { name: '리바이어던 부선장의 심연 · 붕괴 갑판', matY: 196, deckHold: true });
 
 return { Arena, ARENAS, SHIP_ARENA_NAMES };
+})();
+// ---- data/auxMoves.js
+__m["data/auxMoves.js"] = (function () {
+// 보조 기술: what the I key can do besides the dash move (2026-12-03). A fighter carries a few (a career buys them as
+// lessons at 파식대 학원; everybody else gets two by style). The moves themselves live in combat/AuxSystem.js.
+const AUX = {
+  ropeHang: { name: '로프에 걸기', how: '쓰러졌거나 휘청이거나 밀려나거나 달리던 상대 앞에서 I', desc: '상대를 가던 쪽 로프에 3초 동안 걸어 둔다. 걸린 상대에게 달려들며 J는 로프 드롭킥, I는 반동 회전 킥(에너지 25).', cost: 0, cd: 8 },
+  spear: { name: '반동 작살', how: '내가 로프 반동을 받아 달려 나올 때 I', desc: '반동을 실어 몸을 날려 상대 허리를 꿰뚫는다. 빗나가면 넘어진다.', cost: 20, cd: 0 },
+  cutterCounter: { name: '역습 커터', how: '달려오거나 로프에서 튕겨 오는 상대 앞에서 I', desc: '달려드는 상대의 목을 감아 커터로 내리꽂는다. 타이밍이 어긋나면 헛손질.', cost: 15, cd: 6 },
+  wavePop: { name: '파도 굴리기', how: '코너 위에서 서 있는 상대에게 I', desc: '코너 위에서 뛰어내리며 상대를 감아 굴려 그대로 누른다. 잡기라 막기를 뚫는다.', cost: 0, cd: 0 },
+};
+const AUX_DEFAULT = {
+  air: ['ropeHang', 'wavePop'], tech: ['ropeHang', 'cutterCounter'], power: ['spear', 'ropeHang'], heavy: ['spear', 'ropeHang'], brawl: ['spear', 'cutterCounter'], all: ['ropeHang', 'spear'],
+};
+// o.aux: the career's own list (bought lessons, possibly none); otherwise the character's, otherwise by style
+function auxLoadout(char, o = {}) { return new Set(o.aux || (char && char.aux) || AUX_DEFAULT[char && char.style] || AUX_DEFAULT.all); }
+
+return { auxLoadout, AUX, AUX_DEFAULT };
 })();
 // ---- data/evolutionMoves.js
 __m["data/evolutionMoves.js"] = (function () {
@@ -4582,6 +4606,7 @@ const STATES = {
   CAGE_CLIMB: { ko: '철창 오르기', input: ['move', 'jump', 'grab', 'guard', 'attack'], hit: 1, next: ['PERCH', 'FALL', 'IDLE'] },
   CASE_HANG: { ko: '가방에 매달림', input: ['grab'], hit: 1, next: ['FALL', 'DOWN'] },
   SEATED: { ko: '코너 위에 걸터앉음', input: ['mash'], hit: 1, next: ['FALL', 'IDLE'] },
+  ROPE_HUNG: { ko: '로프에 걸림', input: ['mash'], hit: 1, next: ['IDLE', 'FALL'] },
   APRON: { ko: '에이프런', input: ['jump', 'move', 'guard', 'attack'], hit: 1, next: ['ENTER_RING', 'FALL', 'JUMP', 'TAGWAIT'] },
   ENTER_RING: { ko: '링 진입', input: [], hit: 1, next: ['IDLE'] },
   EXIT_RING: { ko: '링 밖으로', input: [], hit: 1, next: ['IDLE', 'APRON', 'TAGWAIT'] },
@@ -4940,7 +4965,7 @@ const COMBO_MOVES = {
   },
   // ---------------------------------------------------------------- from the top turnbuckle (상대가 코너 위에 앉아 있을 때)
   superGerman: {
-    name: '슈퍼 저먼', pos: 'super', hp: 24, stun: 40, gain: 0, lift: 9, self: .7, quake: 120, push: 1, desc: '코너 위에 앉은 상대 뒤로 올라가 허리를 감고 높은 곳에서 저먼 수플렉스로 던진다.',
+    name: '슈퍼 저먼', pos: 'super', hp: 28, stun: 40, gain: 0, lift: 9, self: .7, quake: 120, push: 1, desc: '코너 위에 앉은 상대 뒤로 올라가 허리를 감고 높은 곳에서 저먼 수플렉스로 던진다.',
     dur: 1.9, rel: 1.5, vf: 1, vel: [-80, -100, -1.6], land: 'sup',
     A: [[0, 'sp20 hd-10 a60/60 b66/56 t30/40 u-20/30'], [.35, 'sp10 hd-10 a150/40 b140/50 t80/100 u20/40 lift20', 'io'], [.6, REAR_A + ' lift30', 'io'], [.85, 'sp20 hd-4 a78/46 b80/42 t58/74 u8/64 lift30', 'io'], [1.05, 'r-14 sp-30 hd-18 a88/24 b90/22 t22/32 u-12/34 lift34', 'out'], [1.35, 'r-60 sp-50 hd-44 a118/10 b120/10 t72/98 u62/98 ox-12', 'in'], [1.9, 'r-80 sp-10 hd-10 a110/20 b110/20 t50/80 u40/80 ox-12']],
     V: [[0, SEAT_V], [.6, 'sp-4 hd10 a30/60 b40/56 t40/40 u30/40'], [1.05, 'sp-18 hd-20 a90/20 b100/20 t40/30 u30/44'], [1.35, 'sp36 hd50 a150/20 b140/20 t84/24 u96/34'], [1.9, 'sp36 hd50 a140/30 b130/30 t80/30 u92/40']],
@@ -4959,7 +4984,7 @@ const COMBO_MOVES = {
   },
   // ---------------------------------------------------------------- rope swing kick (619형): shove onto the middle rope, swing through, land on the apron
   ropeKick: {
-    name: '로프 회전 킥', pos: 'special', hp: 12, stun: 28, gain: 14, lift: 0, self: .2, push: 1, endApron: 1, revMove: 'ropeLariat', revCost: 44, desc: '상대를 가운데 로프에 걸쳐 놓고 달려와 톱로프를 잡고 몸을 돌려 걷어찬다. 끝나면 에이프런에 선다.',
+    name: '로프 회전 킥', pos: 'special', hp: 20, stun: 36, gain: 14, lift: 0, self: .2, push: 1, endApron: 1, revMove: 'ropeLariat', revCost: 44, desc: '상대를 가운데 로프에 걸쳐 놓고 달려와 톱로프를 잡고 몸을 돌려 걷어찬다. 끝나면 에이프런에 선다.',
     dur: 1.8, rel: 1.36, vf: -1, vel: [-110, -60, .9], land: 'prone',
     A: [[0, HOLD_A], [.18, 'sp34 hd-14 a70/40 b76/36 t40/50 u-20/30', 'io'], [.36, 'sp40 hd-16 a90/10 b96/10 t50/30 u-40/20', 'out'], [.6, 'sp6 hd-6 a20/90 b55/84 t30/30 u-30/20', 'io'], [.8, 'sp30 hd-10 a-20/80 b60/80 t50/40 u-30/30'], [.95, 'sp30 hd-10 a60/80 b-20/80 t-30/30 u50/40'], [1.08, 'sp16 hd-10 a160/20 b150/30 t50/40 u-10/30 lift8'], [1.2, 'r-40 sp-20 hd-10 a120/0 b116/0 t62/0 u56/0 lift34', 'out'], [1.32, 'r-76 sp-10 hd-6 a94/0 b90/0 t26/0 u20/0 lift46', 'in'], [1.46, 'r-40 sp0 hd-4 a120/0 b116/0 t40/20 u30/20 lift30 ox30'], [1.62, 'sp20 hd-6 a40/60 b40/60 t40/60 u20/50 ox50', 'in'], [1.8, 'sp6 hd-4 a70/50 b40/70 t8/6 u-8/8 ox50', 'io']],
     V: [[0, HOLD_V], [.18, 'sp0 hd0 a60/30 b70/30 t10/30 u-10/30'], [.36, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [.8, 'sp-34 hd-36 a166/26 b158/34 t-52/12 u-56/14'], [1.3, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [1.36, 'sp30 hd30 a60/40 b70/40 t20/30 u0/30']],
@@ -4990,6 +5015,22 @@ const COMBO_MOVES = {
 COMBO_MOVES.spb1 = { ...MOVES.fNorth1, name: '슈퍼 파워밤', pos: 'super', hp: 8, stun: 14, gain: 0, desc: '', ev: [[.1, 'cry'], [.56, 'lift'], [1, 'impact', { p: 1.6, d: 1, word: '하나!' }]] };
 COMBO_MOVES.spb3 = { ...MOVES.fNorth2, name: '슈퍼 파워밤', pos: 'super', hp: 15, stun: 28, gain: 0, desc: '파워밤을 놓지 않고 세 번. 에너지 50.', ev: [[.4, 'lift'], [1.2, 'whoosh'], [1.5, 'impact', { p: 2.7, d: 1, word: '셋!! 콰아앙!!' }]] };
 COMBO_MOVES.gRoll = { ...MOVES.fAnchor1, name: '연속 저먼', pos: 'chain', hp: 7, stun: 12, gain: 6, desc: '', ev: [[.1, 'grunt'], [.4, 'lift'], [.6, 'impact', { p: 1.2, d: 1, word: '하나!' }]] };
+// 로프에 걸기 (I, 2026-12-03): a whip that ends with the foe hung on the rope (CharacterController WHIPPED -> AuxSystem.hangOn).
+// The rope the way they were going: in front of you a plain whip, behind you the reverse one (spun round).
+const HANG = { name: '로프에 걸기', pos: 'aux', hp: 0, stun: 0, gain: 4, tags: [], hangRope: 1, desc: '쓰러졌거나 휘청이거나 달리던 상대를 가던 쪽 로프에 3초 동안 걸어 둔다.' };
+COMBO_MOVES.ropeHang = { ...MOVES.irishWhip, ...HANG };
+COMBO_MOVES.ropeHangBack = { ...MOVES.reverseWhip, ...MOVES.reverseWhip.route.back, route: null, chooseRope: 0, evo: undefined, evolvedPower: 1, ...HANG };
+// 반동 회전 킥 (I on a hung foe): the runner comes back off the far rope, grabs the top rope and swings through for the 619.
+// The run is AuxSystem.autoTick; this is the swing, the second half of the rope kick, faster. No reversal, no momentum bonus.
+COMBO_MOVES.reboundKick = {
+  name: '반동 회전 킥', pos: 'aux', hp: 26, stun: 45, gain: 0, lift: 0, self: .2, endApron: 1, noShift: 1, desc: '로프에 걸린 상대를 두고 반대쪽 로프로 달려가 반동을 받아 돌아와서 톱로프를 잡고 몸을 돌려 걷어찬다.',
+  dur: 1.0, rel: .56, vf: -1, vel: [-150, -90, 1.2], land: 'prone',
+  A: [[0, 'sp30 hd-10 a-20/80 b60/80 t50/40 u-30/30'], [.15, 'sp30 hd-10 a60/80 b-20/80 t-30/30 u50/40'], [.28, 'sp16 hd-10 a160/20 b150/30 t50/40 u-10/30 lift8'], [.4, 'r-40 sp-20 hd-10 a120/0 b116/0 t62/0 u56/0 lift34', 'out'], [.52, 'r-76 sp-10 hd-6 a94/0 b90/0 t26/0 u20/0 lift46', 'in'], [.66, 'r-40 sp0 hd-4 a120/0 b116/0 t40/20 u30/20 lift30 ox30'], [.82, 'sp20 hd-6 a40/60 b40/60 t40/60 u20/50 ox50', 'in'], [1.0, 'sp6 hd-4 a70/50 b40/70 t8/6 u-8/8 ox50', 'io']],
+  V: [[0, 'sp-34 hd-36 a166/26 b158/34 t-52/12 u-56/14'], [.5, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [.56, 'sp30 hd30 a60/40 b70/40 t20/30 u0/30']],
+  R: [[0, 106, 40, 58], [.5, 106, 40, 58], [.56, 100, 46, -20, 'in']],
+  ax: [[0, 0, 0], [.28, 76, 0, 'in'], [.52, 84, 0], [.66, 70, 0], [1.0, 70, 0]],
+  ev: [[.05, 'cheer'], [.4, 'whoosh'], [.52, 'impact', { p: 2.2, d: 1, word: '반동 회전 킥!!' }]],
+};
 Object.assign(MOVES, COMBO_MOVES);
 for (const id in COMBO_MOVES) MOVES[id].id = id;
 
@@ -5084,7 +5125,7 @@ const COUNTERS = {
   stomp: { id: 'calfLock', cost: 46, name: '종아리 꺾기' },
 };
 // Space in a front hold when the finisher gauge is not full: the specials.
-const SPECIALS = { ropeKick: 20, shoulderLift: 10, superGerman: 50 };
+const SPECIALS = { ropeKick: 15, shoulderLift: 10, superGerman: 30 };   // 2026-12-03: 20 -> 15 and 50 -> 30 (the 619 hits harder too)
 // Named chains: the moves in order, ending with the last one.
 const SIGNATURES = [
   { name: '파도 넘기', seq: ['ropeKick', 'springMoon'] },
@@ -5496,6 +5537,8 @@ __m["combat/CharacterController.js"] = (function () {
 // both only write an Intent.
 const { clamp, approach, sgn } = __m["core/util.js"];
 const { mashJ, pressK } = __m["combat/Mash.js"];
+// (the 보조 기술 data is auxMoves.js, not aux.js: AUX is a reserved device name on Windows)
+const { auxLoadout } = __m["data/auxMoves.js"];
 const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
 const { FINISHERS, MOVES } = __m["data/moves.js"];
 const { dimsFor, Joints } = __m["anim/skeleton.js"];
@@ -5544,7 +5587,7 @@ class Fighter {
     this.inv = 0; this.grabImm = 0; this.dodgeCd = 0; this.counterCd = 0; this.burstCd = 0; this.regenDelay = 0; this.flash = 0; this.hitShake = 0; this.landT = 0; this.boost = 0; this.staleList = []; this.moveStale = {};
     this.combo = { n: 0, t: 0, dmg: 0 }; this.chainN = 0; this.chainT = 0; this.holdT = 0; this.running = false; this.lastTap = { dir: 0, t: -9 }; this.prevMx = 0; this.guardT = 0; this.whip = null; this.expr = 'neutral'; this.exprT = 0; this.mash = 0; this.escape = 0; this.protect = 0;
     this.outCount = 0; this.eliminated = false; this.tagged = true; this.partner = null; this.legal = true; this.ai = null; this.tails = null; this.sweat = 0; this.touchRope = null; this.gettingUp = null; this.pinTries = 0; this.tagRecover = 0; this.kills = 0; this.perfects = 0;
-    this.cpuTime = 0; this.prop = null; this.dash = false; this.sigCd = 0; this.boss = !!o.boss; this.climb = null; this.aiBoost = o.aiBoost || 0; this.waitTurn = o.waitTurn || 0; this.evolved = o.evolved ? new Set(o.evolved) : null;
+    this.cpuTime = 0; this.prop = null; this.dash = false; this.sigCd = 0; this.hangCd = 0; this.hangImm = 0; this.ropeHung = null; this.autoRun = null; this.auxSet = auxLoadout(char, o); this.boss = !!o.boss; this.climb = null; this.aiBoost = o.aiBoost || 0; this.waitTurn = o.waitTurn || 0; this.evolved = o.evolved ? new Set(o.evolved) : null;
   }
   get st() { return this.fsm.cur; }
   get t() { return this.fsm.t; }
@@ -5567,6 +5610,7 @@ class Fighter {
     if (to !== 'LADDER' && to !== 'CAGE_CLIMB') this.climb = null;
     if (to !== 'CASE_HANG') this.hang = null;
     if (to !== 'GUARD') this.guardT = 0;
+    if (from === 'ROPE_HUNG' && to !== 'ROPE_HUNG') { this.ropeHung = null; this.hangImm = B.ropeHangImm; this.match.emit('ropeUnhang', { f: this, to }); }   // not again for a while
     if (from === 'FINISHER' && to !== 'FINISHER') this.finPhase = null;
     if (to !== 'DOWN' && to !== 'GRABBED' && to !== 'PINNED') this.strongDown = false;
     if (this.prop && !keepsProp(to)) this.match.props.drop(this, to);
@@ -5617,10 +5661,11 @@ class Fighter {
   // ---- per frame ----
   tick(dt) {
     this.fsm.t += dt; this.clipT += dt; this.poseT += dt;
-    for (const k of ['inv', 'grabImm', 'dodgeCd', 'counterCd', 'burstCd', 'regenDelay', 'flash', 'hitShake', 'landT', 'boost', 'exprT', 'protect', 'sigCd', 'chairImm', 'catchHold', 'breakGuard']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
+    for (const k of ['inv', 'grabImm', 'dodgeCd', 'counterCd', 'burstCd', 'regenDelay', 'flash', 'hitShake', 'landT', 'boost', 'exprT', 'protect', 'sigCd', 'chairImm', 'catchHold', 'breakGuard', 'hangCd', 'hangImm']) if (this[k] > 0) this[k] = Math.max(0, this[k] - dt);
     if (this.chainT > 0) { this.chainT -= dt; if (this.chainT <= 0) this.chainN = 0; }
     if (this.standing) { this.freeT = (this.freeT || 0) + dt; if (this.freeT > 1.6) this.grabCount = 0; } else this.freeT = 0;
     if (this.combo.t > 0) { this.combo.t -= dt; if (this.combo.t <= 0) { this.combo.n = 0; this.combo.dmg = 0; } }
+    if (this.autoRun) this.match.aux.autoTick(this, dt);   // 반동 회전 킥: the run to the far rope and back drives itself
     this.readIntent(dt);
     this.updateTarget();
     if (this.rag) { this.x = this.rag.cx; this.side = this.rag.side; }
@@ -5674,6 +5719,9 @@ function chooseAttack(f, I) {
   if (dirHeld) f.face = sgn(I.mx);
   else if (standing && Math.abs(standing.x - f.x) < 62) f.face = sgn(standing.x - f.x) || f.face;
   else if (downed) f.face = sgn(downed.x - f.x) || f.face;
+  // running at somebody hung on the ropes: the rope dropkick, over the top rope with them
+  const hung = (f.running || f.boost > 0) && Math.abs(f.vx) > 110 && sgn(f.vx) === f.face ? f.nearestFoe(170, o => o.st === 'ROPE_HUNG' && o.side === f.side && sgn(o.x - f.x) === f.face && Math.abs(o.x - f.x) > 40) : null;
+  if (hung && f.ground) { f.vy = -B.jump * .62; f.ground = false; startAttack(f, ATTACKS.ropeDropkick); return; }
   if ((f.running || f.boost > 0) && Math.abs(f.vx) > 110 && sgn(f.vx) === f.face) { const d = ATTACKS[f.char.run]; f.vx = f.face * Math.max(Math.abs(f.vx), B.run * f.stats.spd); if (startAttack(f, d) && d.hop) { f.vy = -d.hop; f.ground = false; } return; }
   if (downed && !(standing && Math.abs(standing.x - f.x) < Math.abs(downed.x - f.x) + 8)) { startAttack(f, ATTACKS[f.char.ground || 'stomp']); f.vx = clamp((downed.x - f.x) * 2.4, -90, 90); return; }
   const n = f.chainT > 0 ? f.chainN : 0;
@@ -5858,7 +5906,7 @@ const CONTROL = {
       if (w.lean <= 0) { w.dir = -w.rd; w.back = true; w.t = 0; w.speed = 262; f.x = w.rx; f.arena.twang(w.rd < 0 ? 'L' : 'R', -200); f.match.emit('rope', { f, side: w.rd < 0 ? 'L' : 'R', whip: true }); }
       return;
     }
-    if (!w.back && f.touchRope) { w.lean = B.ropeLean; w.rd = f.touchRope === 'L' ? -1 : 1; w.rx = f.x; return; }
+    if (!w.back && f.touchRope) { if (w.hang && f.match.aux.hangOn(f, f.touchRope === 'L' ? -1 : 1)) return; w.lean = B.ropeLean; w.rd = f.touchRope === 'L' ? -1 : 1; w.rx = f.x; return; }
     if (!w.back && w.t > (w.outMax || 1.6)) { recover(f); return; }
     if (w.back) {
       if (w.t > .2 && f.consume('dodge')) { f.grabImm = .5; recover(f); return; }
@@ -5912,6 +5960,7 @@ const CONTROL = {
     s.t -= dt + mashInput(f) * .1;   // mashing gets you down sooner
     if (s.t <= 0) { f.seat = null; f.ground = false; f.vy = -60; f.vx = -s.face * 80; f.y -= 2; f.set('FALL', { force: true }); f.inv = Math.max(f.inv, .3); f.match.emit('seatOff', { f }); }
   },
+  ROPE_HUNG(f, I, dt) { f.match.aux.hungTick(f, I, dt); },
   ENTER_RING(f, I, dt) {
     const ar = f.arena, e = f.enter, k = clamp(f.t / .55, 0, 1), s = k * k * (3 - 2 * k);
     f.x = e.x0 + (e.x1 - e.x0) * s; f.y = e.y0 + (ar.matY - e.y0) * Math.min(1, s * 1.7) - Math.sin(k * Math.PI) * 14; f.vx = f.vy = 0; f.ground = true; f.side = k > .5 ? 'in' : f.side;
@@ -6056,7 +6105,7 @@ __m["combat/PhysicsSystem.js"] = (function () {
 // Gravity, floors, ropes, walls, body separation and ragdolls. Linked pairs are positioned by the grapple systems.
 const { clamp, sgn } = __m["core/util.js"];
 const { BALANCE: B } = __m["data/balance.js"];
-const NO_PHYS = new Set(['CLIMB', 'PERCH', 'HANG', 'APRON', 'ENTER_RING', 'EXIT_RING', 'TAGWAIT', 'ROPE', 'SEATED', 'LADDER', 'CAGE_CLIMB', 'CASE_HANG']);
+const NO_PHYS = new Set(['CLIMB', 'PERCH', 'HANG', 'APRON', 'ENTER_RING', 'EXIT_RING', 'TAGWAIT', 'ROPE', 'SEATED', 'LADDER', 'CAGE_CLIMB', 'CASE_HANG', 'ROPE_HUNG']);
 class PhysicsSystem {
   constructor(match) { this.m = match; }
   update(dt) {
@@ -6346,6 +6395,11 @@ class CombatSystem {
     if (v.st === 'LADDER' || v.st === 'CAGE_CLIMB') { m.special.struck(v, a, d, dir); return; }   // up the ladder: a step down; low or on the cage: off
     if (v.st === 'CASE_HANG') { m.special.dropHang(v, a); return; }
     if (v.st === 'SEATED') { const o0 = v.seat ? v.seat.face : (v.x < v.arena.mid ? -1 : 1), out = m.rules.cage ? -o0 : o0; v.seat = null; v.seatOver = !m.rules.cage; this.launch(v, out * 170, -120, out * 3, a); m.emit('seatKnock', { a, v }); return; }
+    if (v.st === 'ROPE_HUNG') {   // hung on the rope: a strike shakes them where they are; the rope dropkick takes them over the top
+      const out = v.ropeHung ? v.ropeHung.dir : (v.x < v.arena.mid ? -1 : 1);
+      if (d.overRope) { const cage = !!m.rules.cage; v.seatOver = !cage; this.launch(v, out * 230, -230, out * 4, a); m.emit('ropeDropkickHit', { a, v, over: !cage }); return; }
+      m.arena.press(out < 0 ? 'L' : 'R', 16); return;
+    }
     if (v.st === 'HANG' || v.st === 'APRON') { v.side = 'out'; this.launch(v, (v.x < v.arena.mid ? -1 : 1) * 120, -60, dir * 2, a); return; }
     if (v.rag && v.st === 'HITSTUN') { v.juggle = (v.juggle || 0) + 1; const k = .55 / v.juggle; v.rag.kick(dir * kb * k, -(d.up || 90) * k, dir * 2); return; }
     if (d.lv >= 4 || !v.ground || onPerch || v.combo.n >= B.comboBreak) {
@@ -6900,6 +6954,7 @@ class WrestlingMoveSystem {
   planShift(L) {
     const ar = this.m.arena, { a, move } = L;
     L.shift = 0;
+    if (move.noShift) return;   // placed by hand (the 반동 회전 킥 starts where the runner met the hung foe)
     if (move.tags && move.tags.includes('ringout')) { // stand where the throw clears the rope
       const tx = a.face > 0 ? ar.ropeR - 40 : ar.ropeL + 40;
       L.shift = tx - a.x;
@@ -7189,6 +7244,7 @@ class WrestlingMoveSystem {
         v.whip.outMax = Math.max(1.6, Math.abs(rope - v.x) / 290 + .2);
         v.whip.max = Math.max(.85, Math.abs(rope - a.x) / 262 + .15);
       }
+      if (move.hangRope) { const rope = dir < 0 ? m.arena.ropeL : m.arena.ropeR; v.whip.hang = true; v.whip.outMax = Math.max(1.2, Math.abs(rope - v.x) / 290 + .35); }   // 로프에 걸기: they stay on the rope
       v.set('WHIPPED', { force: true }); v.stun = Math.max(v.stun, L.fromStrong ? getUpStun(v) : v.maxStun * .34); v.vx = dir * 290;
       m.emit('whip', { a, v });
       return;
@@ -7400,7 +7456,7 @@ class AnimationSystem {
     b.from.copy(f.joints); b.t = 0; b.dur = dur; b.x = f.x; b.y = f.y; b.on = true;
   }
   changed(f, from, to, opt) {
-    const soft = { LADDER: .12, CAGE_CLIMB: .12, CASE_HANG: .12, SEATED: .14, IDLE: .1, MOVE: .1, GUARD: .07, ATTACK: .035, AIR_ATTACK: .05, HITSTUN: .03, STAGGER: .1, JUMP: .05, FALL: .1, DODGE: .05, GET_UP: .16, TAUNT: .1, ROPE: .07, WHIPPED: .08, CLIMB: .12, PERCH: .12, ENTER_RING: .12, EXIT_RING: .12, FINISHER: .08, WIN: .2, HANG: .14, APRON: .12, TAGWAIT: .2, PIN: .2, PINNED: .2, KO: .05, INTRO: .1 };
+    const soft = { LADDER: .12, CAGE_CLIMB: .12, CASE_HANG: .12, SEATED: .14, ROPE_HUNG: .14, IDLE: .1, MOVE: .1, GUARD: .07, ATTACK: .035, AIR_ATTACK: .05, HITSTUN: .03, STAGGER: .1, JUMP: .05, FALL: .1, DODGE: .05, GET_UP: .16, TAUNT: .1, ROPE: .07, WHIPPED: .08, CLIMB: .12, PERCH: .12, ENTER_RING: .12, EXIT_RING: .12, FINISHER: .08, WIN: .2, HANG: .14, APRON: .12, TAGWAIT: .2, PIN: .2, PINNED: .2, KO: .05, INTRO: .1 };
     if (!((from === 'IDLE' && to === 'MOVE') || (from === 'MOVE' && to === 'IDLE'))) f.clipT = 0;
     f.clipName = opt && opt.clip ? opt.clip : null;
     if (soft[to] && !(opt && opt.noBlend)) this.freezeBlend(f, soft[to]);
@@ -7544,6 +7600,7 @@ class AnimationSystem {
       case 'HANG': C('hang', f.t); opt = { hang: 1 }; break;
       case 'APRON': C('apron', f.t); break;
       case 'SEATED': C('seatTop', f.t); opt = { seat: 1 }; break;
+      case 'ROPE_HUNG': C('ropeHung', f.t); break;
       case 'LADDER': case 'CAGE_CLIMB': {
         const c = f.climb, top = c && (c.kind === 'ladder' ? c.p >= 1 : c.over != null);
         C('cageClimb', (c ? c.p : 0) * (f.st === 'LADDER' ? 3.4 : 4.4));
@@ -7689,7 +7746,7 @@ class AIController {
   seen(o) { const h = this.mem.get(o); if (!h || !h.length) return { t: 0, x: o.x, y: o.y, st: o.st, face: o.face, atk: null, vx: 0, side: o.side }; return h[0]; }
   update(dt) {
     const f = this.f, I = f.intent, m = f.match;
-    I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false; I.slot = null;
+    I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.aux = false; I.slot = null;
     this.observe();
     if (f.ctrl === 'dummy' || this.behavior) { this.dummy(dt); return; }
     if (f.st === 'INTRO') return;
@@ -7704,7 +7761,8 @@ class AIController {
     if (f.protect > 0 && f.fsm.is('IDLE', 'MOVE') && !this.wakeRead) { this.wakeRead = true; const w = m.fighters.find(o => f.isFoe(o) && o.finPhase && o.finPhase.stage === 'wait' && o.finPhase.target === f && Math.abs(o.x - f.x) < 130); if (w && this.rng.chance(this.D.dodge * B.finWaitDodge)) { I.mx = sgn(f.x - w.x) || 1; this.tap('dodge'); this.note = '피니셔 피하기'; return; } }
     if (f.protect <= 0) this.wakeRead = false;
     if (f.st === 'DOWN' || f.st === 'STAGGER' || f.st === 'HITSTUN') { this.mash(dt, .55); this.burstCheck(); return; }
-    if (f.st === 'SEATED') { this.mash(dt, .7); return; }
+    if (f.st === 'SEATED' || f.st === 'ROPE_HUNG') { this.mash(dt, .7); return; }
+    if (f.autoRun) return;   // the 반동 회전 킥 run drives itself
     if (f.st === 'HANG') { if (this.rng.chance(dt * (2 + this.D.mash * .3))) I.up = true; this.mash(dt, .8); return; }
     if (f.st === 'APRON') {   // springboard onto somebody lying in the ring, or climb back in
       if (f.t < .1) this.apronPick = null;
@@ -7873,6 +7931,12 @@ class AIController {
     if (loose && !t.prop) { const mine = Math.abs(loose.x - f.x) < Math.abs(loose.x - t.x) + 40; add('chair', (mine ? 4.5 : 1.2) * (.6 + (tr.dirty || .3)) * D.pick, loose); }
     if (t.prop && dist < 170 && t.side === f.side) add('steal', 3 * D.pick, t);
     if (!f.prop && !tDown && t.side === f.side && dist > 90 && dist < 260 && f.fin >= B.dashSigCost && f.sigCd <= 0 && t.fsm.is('IDLE', 'MOVE', 'GUARD', 'TAUNT', 'STAGGER')) add('dashSig', 2.2 * D.pick * (.6 + (tr.aggr || .5)), t);
+    // 로프에 걸기 on the same terms as a person (I, a 보조 기술 they carry), and what to do with a foe hung on the rope
+    f.auxWant = null;
+    const hv = !f.prop && f.auxSet.has('ropeHang') && f.hangCd <= 0 && ar.hasRing && f.side === 'in' ? m.aux.hangTarget(f, 150, true) : null;
+    if (hv) add('ropeHang', 2.4 * D.pick * (.5 + (tr.air || .3)), hv);
+    const hung = f.side === 'in' && !f.prop ? f.nearestFoe(600, o => o.st === 'ROPE_HUNG' && o.side === f.side && o.ropeHung && !o.ropeHung.pause) : null;
+    if (hung) add('hungFoe', 9, hung);
     // outside with the foe out there too: fight first, get back in before the count runs out
     const bothOut = t.side === 'out' && f.side === 'out' && !t.entering && t.st !== 'ENTER_RING';
     if (f.side === 'out' && ar.hasRing && m.rules.ringOut !== 'none') add('return', (bothOut && f.outCount < 6 ? .25 : 3) + (f.outCount > 5 ? 6 : 0), null);
@@ -8024,6 +8088,26 @@ class AIController {
         if (t.st !== 'DOWN' && t.st !== 'STAGGER') { this.planT = 0; break; }
         if (this.move(cx, 8, true)) { f.intent.mx = side; this.tap('jump'); this.goal = null; }
         void nr;
+        break;
+      }
+      case 'ropeHang': {
+        if (f.hangCd > 0 || t.side !== f.side || !m.aux.hangable(t)) { this.planT = 0; break; }
+        if (dist > B.ropeHangRange - 10) this.move(t.x, B.ropeHangRange - 14, dist > 120);
+        else { f.face = dir; if (f.fsm.is('IDLE', 'MOVE', 'GUARD')) { f.auxWant = 'ropeHang'; this.tap('aux'); this.goal = null; } }
+        if (g.t > 2) this.planT = 0;
+        break;
+      }
+      case 'hungFoe': {
+        const h = t.ropeHung;
+        if (t.st !== 'ROPE_HUNG' || !h || h.pause) { this.planT = 0; break; }
+        if (!g.how) g.how = f.auxSet.has('ropeHang') && f.fin >= B.reboundKickCost && this.rng.chance(.5 + D.pick * .3) ? 'kick' : this.rng.chance(.65) ? 'drop' : 'strike';
+        if (g.how === 'kick') { if (f.fsm.is('IDLE', 'MOVE')) { f.auxWant = 'reboundKick'; this.tap('aux'); this.goal = null; } }
+        else if (g.how === 'drop') {   // back off for a run-up, then run in and J
+          if (!g.run) { if (this.move(t.x - h.dir * 190, 14, true) || g.t > 1.6) g.run = 1; }
+          else { f.intent.mx = h.dir; f.running = true; if (dist < 150 && dist > 50 && Math.abs(f.vx) > 110) { this.tap('atk'); this.goal = null; } }
+        } else if (dist > reach + 4) this.move(t.x - dir * reach * .8, 4, true);
+        else { f.face = dir; if (this.wait <= 0 && f.fsm.is('IDLE', 'MOVE', 'ATTACK')) { this.tap('atk'); this.wait = .28; } }
+        if (g.t > 3.2) this.planT = 0;
         break;
       }
       case 'dashSig': {
@@ -8327,30 +8411,46 @@ __m["combat/AuxSystem.js"] = (function () {
 // I: the situation key (2026-12-03). Moves that hang on where you are and what the foe is doing, kept off K (K had
 // nine jobs in one priority chain, so a catch turned into a shove and a grab into a dash move):
 //   - the dash move (번개 커터 / 돌파 태클): dashing into a standing foe; into one who just pressed L, their counter
+//   - 로프에 걸기 (a 보조 기술, free, 8 s between hangs): a foe who is down, staggering, being knocked back, dashing or
+//     coming off the ropes is whipped onto the nearest rope the way they were going and hangs there 3 s (the clock
+//     starts when they are on it). Their stun gauge cannot break while they hang, and nobody hangs them again for 5 s.
+//   - 반동 회전 킥 (I on a hung foe, energy 25, no reversal): the runner goes to the far rope, comes back off it and
+//     swings through for the 619. The hang clock stops meanwhile; a hit on the runner ends it (the foe gets free, the
+//     energy is gone). The rebound's speed is in the move's damage already and is not added again.
 // options(f) lists what I would do right now, in the order the HUD shows them: I alone takes the first, S + I the
 // second. Every option says whether it can go now and why not.
 const { BALANCE: B } = __m["data/balance.js"];
 const { MOVES } = __m["data/moves.js"];
 const { attackMomentum } = __m["combat/CharacterController.js"];
+const { mashJ, pressK } = __m["combat/Mash.js"];
+const { sgn } = __m["core/util.js"];
 class AuxSystem {
   constructor(m) { this.m = m; }
   options(f) {
     const m = this.m, out = [];
-    if (!f.alive || f.prop || f.link || m.phase !== 'fight') return out;
+    if (!f.alive || f.prop || f.link || f.autoRun || m.phase !== 'fight') return out;
     const G = m.grapple, dv = G.dashTarget(f);
     // (always: a perfect guard parries the dash move whether it could have gone or not)
     if (dv) { const c = G.dashCheck(f); out.push({ id: 'dashSig', move: c.id, name: MOVES[c.id].name, cost: B.dashSigCost, ok: c.ok, why: c.why, always: true, v: dv, run: () => this.dashSig(f, dv, c) }); }
+    if (f.auxSet && f.auxSet.has('ropeHang')) {
+      const hv = this.hungFoe(f);
+      if (hv) { const c = this.reboundCheck(f, hv); out.push({ id: 'reboundKick', move: 'reboundKick', name: MOVES.reboundKick.name, cost: B.reboundKickCost, ok: c.ok, why: c.why, v: hv, run: () => this.reboundStart(f, hv) }); }
+      const v = this.hangTarget(f);
+      if (v) out.push({ id: 'ropeHang', move: 'ropeHang', name: MOVES.ropeHang.name, cost: 0, ok: f.hangCd <= 0, why: f.hangCd > 0 ? `${Math.ceil(f.hangCd)}초 뒤에 다시` : '', v, run: () => this.ropeHang(f, v) });
+    }
     return out;
   }
   // something for I to do right now? (a press with nothing to do stays in the input buffer a moment: dashing in, the
   // foe comes into reach a few frames later)
   ready(f) { return (f.dash && f.ground && Math.abs(f.vx) >= 150 && this.m.combo.dashCounter(f, true)) || this.options(f).length > 0; }
   tryAux(f, I) {
-    const m = this.m;
-    if (f.dash && f.ground && Math.abs(f.vx) >= 150 && m.combo.dashCounter(f)) return true;   // into somebody who has just pressed L
+    const m = this.m, want = f.auxWant;
+    f.auxWant = null;
+    if (!want && f.dash && f.ground && Math.abs(f.vx) >= 150 && m.combo.dashCounter(f)) return true;   // into somebody who has just pressed L
     const o = this.options(f);
     if (!o.length) return false;
-    const pick = I && I.down && o[1] ? o[1] : o[0];
+    const pick = want ? o.find(x => x.id === want) : I && I.down && o[1] ? o[1] : o[0];   // the AI names the one it means
+    if (!pick) return false;
     if (!pick.ok && !pick.always) { m.emit('deny', { f, why: pick.why, mv: MOVES[pick.move] }); return false; }
     return pick.run(I);
   }
@@ -8362,6 +8462,117 @@ class AuxSystem {
     const momentum = attackMomentum(f); f.fin -= B.dashSigCost; f.sigCd = B.dashSigCd; f.dash = false;
     m.emit('dashSig', { f, v: dv, id: c.id });
     return m.wrestle.start(f, dv, c.id, { momentum });
+  }
+  // ---- 로프에 걸기 ----
+  // who can be hung: lying still, staggering, being knocked back on their feet, dashing, at or coming off the ropes
+  hangable(o) {
+    if (!o || !o.alive || o.link || o.inv > 0 || o.grabImm > 0 || (o.hangImm || 0) > 0 || o.autoRun || o.side !== 'in') return false;
+    switch (o.st) {
+      case 'DOWN': return !o.rag || !!o.rag.ground;
+      case 'STAGGER': case 'ROPE': case 'WHIPPED': return true;
+      case 'HITSTUN': return o.hsKind === 'stand' && o.ground;
+      case 'MOVE': case 'IDLE': return o.ground && ((o.dash && Math.abs(o.vx) >= 150) || o.boost > 0);
+    }
+    return false;
+  }
+  // the rope they go onto: the one they were heading for; still, the nearest
+  hangDir(o) {
+    if (o.st === 'ROPE' && o.ropeRun) return o.ropeRun.dir;
+    if (o.st === 'WHIPPED' && o.whip) return o.whip.dir;
+    if (Math.abs(o.vx) > 60) return sgn(o.vx);
+    return this.m.arena.nearRope(o.x).dir;
+  }
+  hangTarget(f, range = B.ropeHangRange, anyFace = false) {
+    const m = this.m, ar = m.arena;
+    if (!ar.hasRing || f.side !== 'in') return null;
+    return f.nearestFoe(range, o => Math.abs(o.y - f.y) < 30 && (anyFace || sgn(o.x - f.x) === f.face || Math.abs(o.x - f.x) < 20) && this.hangable(o) && !ar.open[this.hangDir(o) < 0 ? 'L' : 'R']);
+  }
+  ropeHang(f, v) {
+    const m = this.m, dir = this.hangDir(v), lying = v.st === 'DOWN';
+    if (Math.abs(v.x - f.x) > 2) f.face = sgn(v.x - f.x);
+    const id = dir === f.face ? 'ropeHang' : 'ropeHangBack';   // the rope behind you: the reverse whip, spun round
+    if (!m.wrestle.begin(f, v, lying ? ['liftUp', id] : [id], { noReverse: true, fromDown: lying })) return false;
+    f.hangCd = B.ropeHangCd;
+    m.emit('ropeHangStart', { a: f, v, dir });
+    return true;
+  }
+  // the whipped body reaches the rope (CharacterController WHIPPED)
+  hangOn(v, dir) {
+    const m = this.m, ar = m.arena, side = dir < 0 ? 'L' : 'R';
+    if (!ar.hasRing || v.side !== 'in' || ar.open[side] || !v.alive) return false;
+    const rope = dir < 0 ? ar.ropeL : ar.ropeR, by = v.whip ? v.whip.by : null;
+    v.whip = null;
+    v.ropeHung = { dir, x: rope - dir * B.ropeHangIn, t: 0, mash: 0, pause: false, by };
+    v.x = v.ropeHung.x; v.vx = v.vy = 0; v.face = -dir; v.ground = true;
+    v.set('ROPE_HUNG', { force: true });
+    if (v.st !== 'ROPE_HUNG') { v.ropeHung = null; return false; }
+    ar.press(side, 18); ar.twang(side, 170);
+    m.emit('ropeHung', { a: by, v });
+    return true;
+  }
+  hungTick(v, I, dt) {
+    const m = this.m, ar = m.arena, h = v.ropeHung;
+    if (!h) { this.unhang(v); return; }
+    const side = h.dir < 0 ? 'L' : 'R';
+    v.x = h.x; v.vx = v.vy = 0; v.ground = true; v.face = -h.dir; v.side = 'in';
+    v.breakGuard = Math.max(v.breakGuard || 0, .1);   // the stun gauge holds at 1 while they hang (the 반동 회전 킥 can still break it)
+    ar.press(side, 9 + Math.sin(m.time * 7) * 2);
+    if (ar.open[side] || m.phase !== 'fight') { this.unhang(v); return; }
+    if (h.pause) return;   // the 반동 회전 킥 is on its way
+    h.t += dt; h.mash = Math.min(B.ropeHangMash, h.mash + mashJ(v) * pressK(v) * .06);
+    if (h.t + h.mash >= B.ropeHangTime) this.unhang(v);
+  }
+  unhang(v) {
+    if (v.st === 'ROPE_HUNG') { v.set('IDLE', { force: true }); v.inv = Math.max(v.inv, .25); v.grabImm = Math.max(v.grabImm, .5); this.m.emit('ropeFree', { v }); }
+    v.ropeHung = null;
+  }
+  // ---- 반동 회전 킥 ----
+  hungFoe(f) { return f.side === 'in' ? f.nearestFoe(600, o => o.st === 'ROPE_HUNG' && o.ropeHung && !o.ropeHung.pause && o.side === f.side) : null; }
+  reboundCheck(f, v) {
+    const ar = this.m.arena, far = v.ropeHung.dir < 0 ? 'R' : 'L';
+    if (ar.open[far]) return { ok: false, why: '반대쪽 로프가 없다' };
+    if (f.fin < B.reboundKickCost) return { ok: false, why: `에너지 ${B.reboundKickCost} 필요` };
+    return { ok: true, why: '' };
+  }
+  reboundStart(f, v) {
+    const m = this.m, h = v.ropeHung;
+    if (!h || h.pause) return false;
+    const c = this.reboundCheck(f, v);
+    if (!c.ok) { m.emit('deny', { f, why: c.why, mv: MOVES.reboundKick }); return false; }
+    f.fin -= B.reboundKickCost; h.pause = true; h.by = f;
+    f.autoRun = { v, dir: -h.dir, phase: 'out', t: 0, stuck: 0 };
+    f.face = -h.dir; f.running = true; f.dash = false;
+    m.emit('reboundStart', { a: f, v });
+    return true;
+  }
+  // every frame of the run, before the fighter reads its input: hold the way to go, run, nothing else
+  autoTick(f, dt) {
+    const m = this.m, R = f.autoRun, v = R.v, h = v.ropeHung;
+    R.t += dt;
+    if (!f.alive || f.link || !f.fsm.is('IDLE', 'MOVE', 'ROPE') || !v.alive || v.st !== 'ROPE_HUNG' || !h || R.t > B.reboundKickMax || m.phase !== 'fight') { this.reboundCancel(f); return; }
+    const I = f.intent;
+    I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.aux = false; I.slot = null;
+    I.mx = R.phase === 'out' ? R.dir : -R.dir;
+    f.clearBuf(); f.running = true;
+    if (R.phase === 'out') {
+      if (f.st === 'ROPE') { R.phase = 'back'; return; }
+      // at the rope but too slow to bounce (started right next to it): lean in anyway
+      if (f.touchRope && f.st !== 'ROPE') { R.stuck += dt; if (R.stuck > .3) { f.ropeRun = { dir: R.dir, x: f.x }; if (f.set('ROPE', { force: true })) m.emit('ropeHit', { f, side: f.touchRope }); } }
+      return;
+    }
+    if (f.st === 'ROPE') return;
+    const s = f.dims.height / 94 * .75 + .25, gap = 106 * s;
+    if (sgn(v.x - f.x) === h.dir && Math.abs(v.x - f.x) <= gap + 6 && f.ground) {
+      f.autoRun = null; f.x = v.x - h.dir * gap; f.face = h.dir; f.running = false; f.dash = false; f.vx = 0;
+      if (!m.wrestle.begin(f, v, ['reboundKick'], { noReverse: true })) { f.autoRun = R; this.reboundCancel(f); }
+    }
+  }
+  reboundCancel(f) {
+    const R = f.autoRun;
+    f.autoRun = null;
+    if (!R) return;
+    if (R.v.st === 'ROPE_HUNG') this.unhang(R.v);
+    this.m.emit('reboundCancel', { a: f, v: R.v });
   }
 }
 
@@ -10214,7 +10425,7 @@ class MatchManager extends Emitter {
       if (bad) { this.emit('fault', { f, why: 'joints', info: { st: f.st, prev: f.fsm.prev, rag: !!f.rag, link: f.link && f.link.kind, move: f.link && f.link.move && f.link.move.id, clip: f.clipName, hs: f.hsKind, x: f.x, y: f.y } }); f.rag = null; f.blend = null; if (!f.link) { f.x = Number.isFinite(f.x) ? f.x : this.arena.mid; f.y = this.arena.ground(f.x, f.y, f.side); this.anim.solo(f, 0); } }
     }
   }
-  blankIntent(f) { const I = f.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = false; I.slot = null; }
+  blankIntent(f) { const I = f.intent; I.mx = 0; I.up = I.down = I.downEdge = I.jump = I.atk = I.grab = I.dodge = I.fin = I.aux = false; I.slot = null; }
   introTick(dt) {
     if (this.entrance && !this.entrance.done) { if (this.phase === 'intro') this.entrance.update(dt); else this.entrance.skipAll(); }   // the bell never rings on somebody still in the aisle
     if (this.phase === 'intro' && this.cfg.claimPlayerCashIn && this.entrance?.done && !this.cashInRequested) {
@@ -13518,6 +13729,7 @@ class HUD {
       // player marker
       if (f.ctrl === 'human' && m.fighters.length > 1) { const y = hy - 8 + Math.round(Math.sin(this.t * 5)); rect(g, '#05060f', hx - 4, y - 1, 9, 6); rect(g, '#ffd65a', hx - 3, y, 7, 2); rect(g, '#ffd65a', hx - 2, y + 2, 5, 1); rect(g, '#ffd65a', hx - 1, y + 3, 3, 1); }
       if (f.st === 'HANG' && f.ctrl !== 'human') drawText(g, '매달림!', hx, hy - 4, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' });
+      if (f.st === 'ROPE_HUNG' && f.ropeHung) { const h = f.ropeHung; drawText(g, '로프에 걸림!', hx, hy - 10, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' }); gauge(g, hx - 18, hy + 4, 36, 3, h.pause ? 1 : 1 - (h.t + h.mash) / B.ropeHangTime, 'fin', { col: '#ff8a2b', colD: '#3a2010' }); }
       if (m.props.threat(f) && Math.floor(this.t * 8) % 2) drawText(g, '!', hx, hy - 30, { scale: 2, align: 'c', color: '#ff5b5b', bold: true, outline: '#05060f' });
       if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount >= 1 && m.phase === 'fight') drawText(g, String(Math.floor(f.outCount)), hx, hy - 16, { scale: 2, align: 'c', color: f.outCount > 7 ? '#ff5b5b' : '#ffd65a', bold: true, outline: '#05060f' });
     }
@@ -13588,6 +13800,8 @@ class HUD {
     const sv = !f.link && f.side === 'in' ? m.combo.seatedFoe(f) : null;
     if (sv) P.push([[inp.label('grab')], '턴버클 백드롭'], [[inp.label('fin')], f.fin >= SPECIALS.superGerman ? `슈퍼 저먼 (에너지 ${SPECIALS.superGerman})` : `슈퍼 저먼: 에너지 ${SPECIALS.superGerman} 필요`], [[inp.label('atk')], '밀어 떨어뜨리기']);
     if (f.st === 'SEATED') P.push([[inp.label('atk')], '연타해서 내려오기']);
+    if (f.st === 'ROPE_HUNG') P.push([[inp.label('atk')], '연타해서 빠져나오기']);
+    else if (!f.link && f.side === 'in' && f.nearestFoe(600, o => o.st === 'ROPE_HUNG' && o.side === f.side)) P.push([[inp.label('atk')], '달려들며: 로프 드롭킥']);
     const SP = m.special;
     if (SP && SP.war) this.warPrompts(g, m, f, P, camX, inp);   // the weapon war: stores, tables, rolling somebody back in
     if (SP && SP.wave) this.wavePrompts(m, f, P, inp);   // the wave match: in the water, on the crates
@@ -16764,7 +16978,11 @@ class MatchScene {
     m.on('sCounter', e => { A.sfx('counter'); S.flash(1, 1, 1, .2); hud.push(e.name + '!', { col: '#ff5fa2', scale: 2, y: 100, life: 1.0, sub: `에너지 ${e.cost}` }); cheer(1.3); });
     m.on('rollAway', e => { A.sfx('whoosh'); fx.word('피했다!', e.v.x, e.v.y - 50, '#6be38a', 2); fx.dust(e.a.x, e.a.y, .8); cheer(.8); });
     m.on('subEscape', e => { A.sfx('good'); fx.word('빠져나왔다!', e.v.x, e.v.y - 50, '#6be38a', 2); cheer(.6); });
-    m.on('seated', e => { A.sfx('rope'); if (isH(e.a)) hud.toast('코너 위에 앉혔다! K 턴버클 백드롭 · Space 슈퍼 저먼(에너지 50) · J 밀어 떨어뜨리기', '#ffd65a'); });
+    m.on('seated', e => { A.sfx('rope'); if (isH(e.a)) hud.toast(`코너 위에 앉혔다! K 턴버클 백드롭 · Space 슈퍼 저먼(에너지 ${SPECIALS.superGerman}) · J 밀어 떨어뜨리기`, '#ffd65a'); });
+    m.on('ropeHung', e => { A.sfx('rope'); fx.word('로프에 걸렸다!', e.v.x, e.v.y - 112, '#ff8a2b', 2); cheer(.8); if (isH(e.a)) hud.toast(`로프에 걸었다! 달려들며 ${this.game.input.label('atk')} 로프 드롭킥 · ${this.game.input.label('aux')} 반동 회전 킥(에너지 ${B.reboundKickCost})`, '#ffd65a'); });
+    m.on('reboundStart', e => { A.sfx('charge'); fx.word('반동!', e.a.x, e.a.y - 110, '#49d6ff', 2); cheer(1); });
+    m.on('reboundCancel', e => { fx.word('끊겼다!', e.a.x, e.a.y - 100, '#9aa6d6', 1); });
+    m.on('ropeDropkickHit', e => { A.sfx('crowdBoom'); fx.word(e.over ? '로프 너머로!' : '드롭킥!', e.v.x, e.v.y - 96, '#ff8a2b', 3); S.shake(.35); cheer(1.3); });
     m.on('seatKnock', e => { A.sfx('punch3'); fx.word('밀려 떨어진다!', e.v.x, e.v.y - 40, '#ffffff', 2); cheer(.9); });
     m.on('carry', e => { A.sfx('lift', { voice: e.a.char.voice }); if (isH(e.a)) hud.toast('어깨에 멨다! 걸어서 코너로 가 K', '#ffd65a'); });
     m.on('springboard', e => { A.sfx('rope'); cheer(1); });

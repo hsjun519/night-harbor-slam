@@ -94,7 +94,7 @@ export const COMBO_MOVES = {
   },
   // ---------------------------------------------------------------- from the top turnbuckle (상대가 코너 위에 앉아 있을 때)
   superGerman: {
-    name: '슈퍼 저먼', pos: 'super', hp: 24, stun: 40, gain: 0, lift: 9, self: .7, quake: 120, push: 1, desc: '코너 위에 앉은 상대 뒤로 올라가 허리를 감고 높은 곳에서 저먼 수플렉스로 던진다.',
+    name: '슈퍼 저먼', pos: 'super', hp: 28, stun: 40, gain: 0, lift: 9, self: .7, quake: 120, push: 1, desc: '코너 위에 앉은 상대 뒤로 올라가 허리를 감고 높은 곳에서 저먼 수플렉스로 던진다.',
     dur: 1.9, rel: 1.5, vf: 1, vel: [-80, -100, -1.6], land: 'sup',
     A: [[0, 'sp20 hd-10 a60/60 b66/56 t30/40 u-20/30'], [.35, 'sp10 hd-10 a150/40 b140/50 t80/100 u20/40 lift20', 'io'], [.6, REAR_A + ' lift30', 'io'], [.85, 'sp20 hd-4 a78/46 b80/42 t58/74 u8/64 lift30', 'io'], [1.05, 'r-14 sp-30 hd-18 a88/24 b90/22 t22/32 u-12/34 lift34', 'out'], [1.35, 'r-60 sp-50 hd-44 a118/10 b120/10 t72/98 u62/98 ox-12', 'in'], [1.9, 'r-80 sp-10 hd-10 a110/20 b110/20 t50/80 u40/80 ox-12']],
     V: [[0, SEAT_V], [.6, 'sp-4 hd10 a30/60 b40/56 t40/40 u30/40'], [1.05, 'sp-18 hd-20 a90/20 b100/20 t40/30 u30/44'], [1.35, 'sp36 hd50 a150/20 b140/20 t84/24 u96/34'], [1.9, 'sp36 hd50 a140/30 b130/30 t80/30 u92/40']],
@@ -113,7 +113,7 @@ export const COMBO_MOVES = {
   },
   // ---------------------------------------------------------------- rope swing kick (619형): shove onto the middle rope, swing through, land on the apron
   ropeKick: {
-    name: '로프 회전 킥', pos: 'special', hp: 12, stun: 28, gain: 14, lift: 0, self: .2, push: 1, endApron: 1, revMove: 'ropeLariat', revCost: 44, desc: '상대를 가운데 로프에 걸쳐 놓고 달려와 톱로프를 잡고 몸을 돌려 걷어찬다. 끝나면 에이프런에 선다.',
+    name: '로프 회전 킥', pos: 'special', hp: 20, stun: 36, gain: 14, lift: 0, self: .2, push: 1, endApron: 1, revMove: 'ropeLariat', revCost: 44, desc: '상대를 가운데 로프에 걸쳐 놓고 달려와 톱로프를 잡고 몸을 돌려 걷어찬다. 끝나면 에이프런에 선다.',
     dur: 1.8, rel: 1.36, vf: -1, vel: [-110, -60, .9], land: 'prone',
     A: [[0, HOLD_A], [.18, 'sp34 hd-14 a70/40 b76/36 t40/50 u-20/30', 'io'], [.36, 'sp40 hd-16 a90/10 b96/10 t50/30 u-40/20', 'out'], [.6, 'sp6 hd-6 a20/90 b55/84 t30/30 u-30/20', 'io'], [.8, 'sp30 hd-10 a-20/80 b60/80 t50/40 u-30/30'], [.95, 'sp30 hd-10 a60/80 b-20/80 t-30/30 u50/40'], [1.08, 'sp16 hd-10 a160/20 b150/30 t50/40 u-10/30 lift8'], [1.2, 'r-40 sp-20 hd-10 a120/0 b116/0 t62/0 u56/0 lift34', 'out'], [1.32, 'r-76 sp-10 hd-6 a94/0 b90/0 t26/0 u20/0 lift46', 'in'], [1.46, 'r-40 sp0 hd-4 a120/0 b116/0 t40/20 u30/20 lift30 ox30'], [1.62, 'sp20 hd-6 a40/60 b40/60 t40/60 u20/50 ox50', 'in'], [1.8, 'sp6 hd-4 a70/50 b40/70 t8/6 u-8/8 ox50', 'io']],
     V: [[0, HOLD_V], [.18, 'sp0 hd0 a60/30 b70/30 t10/30 u-10/30'], [.36, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [.8, 'sp-34 hd-36 a166/26 b158/34 t-52/12 u-56/14'], [1.3, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [1.36, 'sp30 hd30 a60/40 b70/40 t20/30 u0/30']],
@@ -144,6 +144,22 @@ export const COMBO_MOVES = {
 COMBO_MOVES.spb1 = { ...MOVES.fNorth1, name: '슈퍼 파워밤', pos: 'super', hp: 8, stun: 14, gain: 0, desc: '', ev: [[.1, 'cry'], [.56, 'lift'], [1, 'impact', { p: 1.6, d: 1, word: '하나!' }]] };
 COMBO_MOVES.spb3 = { ...MOVES.fNorth2, name: '슈퍼 파워밤', pos: 'super', hp: 15, stun: 28, gain: 0, desc: '파워밤을 놓지 않고 세 번. 에너지 50.', ev: [[.4, 'lift'], [1.2, 'whoosh'], [1.5, 'impact', { p: 2.7, d: 1, word: '셋!! 콰아앙!!' }]] };
 COMBO_MOVES.gRoll = { ...MOVES.fAnchor1, name: '연속 저먼', pos: 'chain', hp: 7, stun: 12, gain: 6, desc: '', ev: [[.1, 'grunt'], [.4, 'lift'], [.6, 'impact', { p: 1.2, d: 1, word: '하나!' }]] };
+// 로프에 걸기 (I, 2026-12-03): a whip that ends with the foe hung on the rope (CharacterController WHIPPED -> AuxSystem.hangOn).
+// The rope the way they were going: in front of you a plain whip, behind you the reverse one (spun round).
+const HANG = { name: '로프에 걸기', pos: 'aux', hp: 0, stun: 0, gain: 4, tags: [], hangRope: 1, desc: '쓰러졌거나 휘청이거나 달리던 상대를 가던 쪽 로프에 3초 동안 걸어 둔다.' };
+COMBO_MOVES.ropeHang = { ...MOVES.irishWhip, ...HANG };
+COMBO_MOVES.ropeHangBack = { ...MOVES.reverseWhip, ...MOVES.reverseWhip.route.back, route: null, chooseRope: 0, evo: undefined, evolvedPower: 1, ...HANG };
+// 반동 회전 킥 (I on a hung foe): the runner comes back off the far rope, grabs the top rope and swings through for the 619.
+// The run is AuxSystem.autoTick; this is the swing, the second half of the rope kick, faster. No reversal, no momentum bonus.
+COMBO_MOVES.reboundKick = {
+  name: '반동 회전 킥', pos: 'aux', hp: 26, stun: 45, gain: 0, lift: 0, self: .2, endApron: 1, noShift: 1, desc: '로프에 걸린 상대를 두고 반대쪽 로프로 달려가 반동을 받아 돌아와서 톱로프를 잡고 몸을 돌려 걷어찬다.',
+  dur: 1.0, rel: .56, vf: -1, vel: [-150, -90, 1.2], land: 'prone',
+  A: [[0, 'sp30 hd-10 a-20/80 b60/80 t50/40 u-30/30'], [.15, 'sp30 hd-10 a60/80 b-20/80 t-30/30 u50/40'], [.28, 'sp16 hd-10 a160/20 b150/30 t50/40 u-10/30 lift8'], [.4, 'r-40 sp-20 hd-10 a120/0 b116/0 t62/0 u56/0 lift34', 'out'], [.52, 'r-76 sp-10 hd-6 a94/0 b90/0 t26/0 u20/0 lift46', 'in'], [.66, 'r-40 sp0 hd-4 a120/0 b116/0 t40/20 u30/20 lift30 ox30'], [.82, 'sp20 hd-6 a40/60 b40/60 t40/60 u20/50 ox50', 'in'], [1.0, 'sp6 hd-4 a70/50 b40/70 t8/6 u-8/8 ox50', 'io']],
+  V: [[0, 'sp-34 hd-36 a166/26 b158/34 t-52/12 u-56/14'], [.5, 'sp-30 hd-40 a170/20 b160/30 t-50/10 u-56/14'], [.56, 'sp30 hd30 a60/40 b70/40 t20/30 u0/30']],
+  R: [[0, 106, 40, 58], [.5, 106, 40, 58], [.56, 100, 46, -20, 'in']],
+  ax: [[0, 0, 0], [.28, 76, 0, 'in'], [.52, 84, 0], [.66, 70, 0], [1.0, 70, 0]],
+  ev: [[.05, 'cheer'], [.4, 'whoosh'], [.52, 'impact', { p: 2.2, d: 1, word: '반동 회전 킥!!' }]],
+};
 Object.assign(MOVES, COMBO_MOVES);
 for (const id in COMBO_MOVES) MOVES[id].id = id;
 
@@ -238,7 +254,7 @@ export const COUNTERS = {
   stomp: { id: 'calfLock', cost: 46, name: '종아리 꺾기' },
 };
 // Space in a front hold when the finisher gauge is not full: the specials.
-export const SPECIALS = { ropeKick: 20, shoulderLift: 10, superGerman: 50 };
+export const SPECIALS = { ropeKick: 15, shoulderLift: 10, superGerman: 30 };   // 2026-12-03: 20 -> 15 and 50 -> 30 (the 619 hits harder too)
 // Named chains: the moves in order, ending with the last one.
 export const SIGNATURES = [
   { name: '파도 넘기', seq: ['ropeKick', 'springMoon'] },
