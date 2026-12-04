@@ -241,7 +241,7 @@ export class MatchScene {
     m.on('airCatch', e => { A.sfx('counter'); S.flash(1, .9, .7, .2); fx.word('낚아챘다!', e.a.x, e.a.y - 110, '#ff8a2b', 2.4); cheer(1.2); if (isH(e.v) && e.heavy && !this.heavyTip) { this.heavyTip = 1; hud.toast('몸무게가 1.5배 넘는 상대는 크로스바디를 받아서 메친다', '#ff8a2b'); } else if (isH(e.v) && !e.heavy && !e.read && !this.catchTip) { this.catchTip = 1; hud.toast('강한 보스는 점프 공격을 낚아챈다 — 같은 공격을 되풀이할수록 더 자주 잡힌다', '#ff8a2b'); } });
     m.on('diveToRopes', e => fx.word('로프까지!', e.v.x - e.a.face * 40, e.v.y - 150, '#9fd6ff', 1.8));   // (above the blow's own word)
     // 버릇 연구: the rival answered the move he studied (and said so before the bell: cfg.habitText)
-    m.on('habitRead', e => { fx.word('읽혔다!', e.f.x, e.f.y - 132, '#49d6ff', 2.6); S.flash(.35, .85, 1, .22); cheer(.8); if (isH(e.a) && !this.readTip) { this.readTip = 1; hud.toast(`${josa(e.f.name, '이/가')} 네 ${josa(e.name || '버릇', '을/를')} 읽었다 — 같은 기술만 되풀이하면 또 읽힌다`, '#49d6ff'); } });
+    m.on('habitRead', e => { fx.word('읽혔다!', e.f.x - e.f.face * 92, e.f.y - 118, '#49d6ff', 2.2); S.flash(.35, .85, 1, .22); cheer(.8); if (isH(e.a) && !this.readTip) { this.readTip = 1; hud.toast(`${josa(e.f.name, '이/가')} 네 ${josa(e.name || '버릇', '을/를')} 읽었다 — 같은 기술만 되풀이하면 또 읽힌다`, '#49d6ff'); } });
     m.on('bell', e => { if (e.start && m.cfg.habitText && !this.habitSaid) { this.habitSaid = 1; hud.toast(m.cfg.habitText, '#49d6ff'); } });
     m.on('divePin', e => fx.word('그대로 핀!', e.a.x, e.a.y - 90, '#ffd65a', 2));
     m.on('moveEnd', e => { if (e.move.id === 'deckHaul' && isH(e.a) && !this.haulDone) { this.haulDone = 1; hud.toast(`링 위로 끌어올렸다! 쓰러진 상대 옆에서 ${this.game.input.label('down')}: 핀폴`, '#ffd65a'); } });   // (when they are down: the tip before it is still up during the throw)

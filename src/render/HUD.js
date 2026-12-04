@@ -126,7 +126,7 @@ export class HUD {
     if (m.mode === 'royal' || m.mode === 'rumble') rule += ` · 링 위 ${m.alive().length}`;
     const SP = m.special;
     if (SP && SP.type) rule = SPECIAL[SP.type].name;
-    if (m.cfg.title) rule = m.cfg.title + (SP && SP.type ? ' · ' + SPECIAL[SP.type].short : '');
+    if (m.cfg.title) { rule = m.cfg.title + (SP && SP.type ? ' · ' + SPECIAL[SP.type].short : ''); if (textWidth(rule, 11) > 150) rule = m.cfg.title; }   // a long title (a rival's chapter) keeps clear of the health bars
     drawText(g, rule, x, y + 28, { size: 11, align: 'c', color: '#c9d4ff', outline: '#05060f' });
     if (SP && SP.iron) { const h = m.human, ht = h ? h.team : 0, foe = m.fighters.find(f => f.team !== ht) || null, a = SP.score[ht] || 0, b = foe ? SP.score[foe.team] || 0 : 0; drawText(g, `${h ? h.name : 'PLAYER'}  ${a} : ${b}  ${foe ? foe.name : ''}`, x, y + 41, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' }); drawText(g, SP.sudden ? 'SUDDEN DEATH — 다음 핀폴이 결승' : `${fmtTime(left)} REMAINING`, x, y + 54, { size: 11, align: 'c', color: SP.sudden || left < 60 ? '#ff8a8a' : '#c9d4ff', outline: '#05060f' }); }
     else if (m.rules.downs) { const h = m.human, foe = h && m.fighters.find(f => f.isFoe(h)); if (h && foe) drawText(g, `다운 ${foe.downs} : ${h.downs} · 먼저 ${m.rules.downs}번`, x, y + 41, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' }); }

@@ -12001,7 +12001,8 @@ return { addAff, questDeadline, questMorning, questDue, makeQuest, questAsk, que
 })();
 // ---- world/blackRope.js
 __m["world/blackRope.js"] = (function () {
-// BLACK ROPE (a working name: change BR.name and the five characters to rename them): a rival crew of five who
+// BLACK ROPE (a working name: change BR.name and the five characters to rename them): the villains' crew of five (the
+// one rival is 서도현, rivalStory.js) who
 // meet you as an up-and-comer, remember every result against you and grow on their own record, turn the lobby into
 // a ring now and then, and run in on your official matches. Everything here works on the career data (testable).
 //   d.br.stage: NONE → MET (they walk into the lobby: BLACK ROPE, the villains' crew) → ACTIVE (after the first match with one of them,
@@ -14472,7 +14473,7 @@ class HUD {
     if (m.mode === 'royal' || m.mode === 'rumble') rule += ` · 링 위 ${m.alive().length}`;
     const SP = m.special;
     if (SP && SP.type) rule = SPECIAL[SP.type].name;
-    if (m.cfg.title) rule = m.cfg.title + (SP && SP.type ? ' · ' + SPECIAL[SP.type].short : '');
+    if (m.cfg.title) { rule = m.cfg.title + (SP && SP.type ? ' · ' + SPECIAL[SP.type].short : ''); if (textWidth(rule, 11) > 150) rule = m.cfg.title; }   // a long title (a rival's chapter) keeps clear of the health bars
     drawText(g, rule, x, y + 28, { size: 11, align: 'c', color: '#c9d4ff', outline: '#05060f' });
     if (SP && SP.iron) { const h = m.human, ht = h ? h.team : 0, foe = m.fighters.find(f => f.team !== ht) || null, a = SP.score[ht] || 0, b = foe ? SP.score[foe.team] || 0 : 0; drawText(g, `${h ? h.name : 'PLAYER'}  ${a} : ${b}  ${foe ? foe.name : ''}`, x, y + 41, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' }); drawText(g, SP.sudden ? 'SUDDEN DEATH — 다음 핀폴이 결승' : `${fmtTime(left)} REMAINING`, x, y + 54, { size: 11, align: 'c', color: SP.sudden || left < 60 ? '#ff8a8a' : '#c9d4ff', outline: '#05060f' }); }
     else if (m.rules.downs) { const h = m.human, foe = h && m.fighters.find(f => f.isFoe(h)); if (h && foe) drawText(g, `다운 ${foe.downs} : ${h.downs} · 먼저 ${m.rules.downs}번`, x, y + 41, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' }); }
@@ -17503,7 +17504,7 @@ return { peopleAt, talk, preFightLine, roomBanter, NPCS, PRE, npcPick };
 __m["world/Dialogue.js"] = (function () {
 // Dialogue box: speaker portrait and name, typewriter text with colour tags, choices, skipping.
 const { clamp } = __m["core/util.js"];
-const { drawText, wrapText, sliceTagged, visLen, stripTags } = __m["render/pixelfont.js"];
+const { drawText, wrapText, sliceTagged, visLen, stripTags, textWidth } = __m["render/pixelfont.js"];
 const { UI, mixHex } = __m["render/palette.js"];
 const { rect } = __m["render/painter.js"];
 const { panel } = __m["render/ui.js"];
@@ -17564,9 +17565,11 @@ class Dialogue {
     if (name) { const nw = Math.max(70, name.length * 14 + 14); rect(u, '#05060f', x + 98, y - 9, nw + 2, 17); rect(u, npc && npc.wrestler ? '#7a1f4a' : '#1f4a7a', x + 99, y - 8, nw, 15); drawText(u, name, x + 105, y - 7, { size: 11, color: '#ffffff' }); }
     const inp = this.game.input, key = inp.device === 'pad' ? 'A' : inp.label('interact') + '·Enter';
     if (c.choice) {
-      drawText(u, c.prompt || '어떻게 할까?', x + 104, y + 12, { color: UI.dim, size: 11 });
-      drawText(u, `↑↓ 고르기 · ${key} 결정`, x + w - 10, y + 12, { size: 11, align: 'r', color: UI.faint });
-      c.choice.forEach((ch, i) => { const yy = y + 28 + i * 16, on = i === this.sel; if (on) rect(u, mixHex(UI.accent, '#0e1330', .5), x + 100, yy - 2, 300, 15); drawText(u, (on ? '▶ ' : '  ') + ch.label, x + 104, yy, { color: on ? '#ffffff' : UI.dim, size: 11 }); });
+      // a long prompt (a rival's terms) wraps under the key hint instead of running into it; the choices move down
+      const hint = `↑↓ 고르기 · ${key} 결정`, pw = w - 114 - textWidth(hint, 11) - 12, P = wrapText(c.prompt || '어떻게 할까?', pw, 11).slice(0, 2), dy = (P.length - 1) * 13;
+      P.forEach((l, i) => drawText(u, l, x + 104, y + 12 + i * 13, { color: UI.dim, size: 11 }));
+      drawText(u, hint, x + w - 10, y + 12, { size: 11, align: 'r', color: UI.faint });
+      c.choice.forEach((ch, i) => { const yy = y + 28 + dy + i * 16, on = i === this.sel; if (on) rect(u, mixHex(UI.accent, '#0e1330', .5), x + 100, yy - 2, 300, 15); drawText(u, (on ? '▶ ' : '  ') + ch.label, x + 104, yy, { color: on ? '#ffffff' : UI.dim, size: 11 }); });
       return;
     }
     let left = Math.floor(this.shown);
@@ -17985,7 +17988,7 @@ class MatchScene {
     m.on('airCatch', e => { A.sfx('counter'); S.flash(1, .9, .7, .2); fx.word('낚아챘다!', e.a.x, e.a.y - 110, '#ff8a2b', 2.4); cheer(1.2); if (isH(e.v) && e.heavy && !this.heavyTip) { this.heavyTip = 1; hud.toast('몸무게가 1.5배 넘는 상대는 크로스바디를 받아서 메친다', '#ff8a2b'); } else if (isH(e.v) && !e.heavy && !e.read && !this.catchTip) { this.catchTip = 1; hud.toast('강한 보스는 점프 공격을 낚아챈다 — 같은 공격을 되풀이할수록 더 자주 잡힌다', '#ff8a2b'); } });
     m.on('diveToRopes', e => fx.word('로프까지!', e.v.x - e.a.face * 40, e.v.y - 150, '#9fd6ff', 1.8));   // (above the blow's own word)
     // 버릇 연구: the rival answered the move he studied (and said so before the bell: cfg.habitText)
-    m.on('habitRead', e => { fx.word('읽혔다!', e.f.x, e.f.y - 132, '#49d6ff', 2.6); S.flash(.35, .85, 1, .22); cheer(.8); if (isH(e.a) && !this.readTip) { this.readTip = 1; hud.toast(`${josa(e.f.name, '이/가')} 네 ${josa(e.name || '버릇', '을/를')} 읽었다 — 같은 기술만 되풀이하면 또 읽힌다`, '#49d6ff'); } });
+    m.on('habitRead', e => { fx.word('읽혔다!', e.f.x - e.f.face * 92, e.f.y - 118, '#49d6ff', 2.2); S.flash(.35, .85, 1, .22); cheer(.8); if (isH(e.a) && !this.readTip) { this.readTip = 1; hud.toast(`${josa(e.f.name, '이/가')} 네 ${josa(e.name || '버릇', '을/를')} 읽었다 — 같은 기술만 되풀이하면 또 읽힌다`, '#49d6ff'); } });
     m.on('bell', e => { if (e.start && m.cfg.habitText && !this.habitSaid) { this.habitSaid = 1; hud.toast(m.cfg.habitText, '#49d6ff'); } });
     m.on('divePin', e => fx.word('그대로 핀!', e.a.x, e.a.y - 90, '#ffd65a', 2));
     m.on('moveEnd', e => { if (e.move.id === 'deckHaul' && isH(e.a) && !this.haulDone) { this.haulDone = 1; hud.toast(`링 위로 끌어올렸다! 쓰러진 상대 옆에서 ${this.game.input.label('down')}: 핀폴`, '#ffd65a'); } });   // (when they are down: the tip before it is still up during the throw)

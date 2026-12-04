@@ -1,6 +1,6 @@
 // Dialogue box: speaker portrait and name, typewriter text with colour tags, choices, skipping.
 import { clamp } from '../core/util.js';
-import { drawText, wrapText, sliceTagged, visLen, stripTags } from '../render/pixelfont.js';
+import { drawText, wrapText, sliceTagged, visLen, stripTags, textWidth } from '../render/pixelfont.js';
 import { UI, mixHex } from '../render/palette.js';
 import { rect } from '../render/painter.js';
 import { panel } from '../render/ui.js';
@@ -62,9 +62,11 @@ export class Dialogue {
     if (name) { const nw = Math.max(70, name.length * 14 + 14); rect(u, '#05060f', x + 98, y - 9, nw + 2, 17); rect(u, npc && npc.wrestler ? '#7a1f4a' : '#1f4a7a', x + 99, y - 8, nw, 15); drawText(u, name, x + 105, y - 7, { size: 11, color: '#ffffff' }); }
     const inp = this.game.input, key = inp.device === 'pad' ? 'A' : inp.label('interact') + '·Enter';
     if (c.choice) {
-      drawText(u, c.prompt || '어떻게 할까?', x + 104, y + 12, { color: UI.dim, size: 11 });
-      drawText(u, `↑↓ 고르기 · ${key} 결정`, x + w - 10, y + 12, { size: 11, align: 'r', color: UI.faint });
-      c.choice.forEach((ch, i) => { const yy = y + 28 + i * 16, on = i === this.sel; if (on) rect(u, mixHex(UI.accent, '#0e1330', .5), x + 100, yy - 2, 300, 15); drawText(u, (on ? '▶ ' : '  ') + ch.label, x + 104, yy, { color: on ? '#ffffff' : UI.dim, size: 11 }); });
+      // a long prompt (a rival's terms) wraps under the key hint instead of running into it; the choices move down
+      const hint = `↑↓ 고르기 · ${key} 결정`, pw = w - 114 - textWidth(hint, 11) - 12, P = wrapText(c.prompt || '어떻게 할까?', pw, 11).slice(0, 2), dy = (P.length - 1) * 13;
+      P.forEach((l, i) => drawText(u, l, x + 104, y + 12 + i * 13, { color: UI.dim, size: 11 }));
+      drawText(u, hint, x + w - 10, y + 12, { size: 11, align: 'r', color: UI.faint });
+      c.choice.forEach((ch, i) => { const yy = y + 28 + dy + i * 16, on = i === this.sel; if (on) rect(u, mixHex(UI.accent, '#0e1330', .5), x + 100, yy - 2, 300, 15); drawText(u, (on ? '▶ ' : '  ') + ch.label, x + 104, yy, { color: on ? '#ffffff' : UI.dim, size: 11 }); });
       return;
     }
     let left = Math.floor(this.shown);
