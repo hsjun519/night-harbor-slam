@@ -7,6 +7,7 @@ import { AUX, AUX_DEFAULT, AUX_SLOT3_LV, auxSlotOpen } from '../data/auxMoves.js
 import { BR, isBR, brState, brAfterMatch, brOffer, brLobbyFix } from './blackRope.js';
 import { RV, rvState, rvMigrate, rvDue, rvTerms, rvAfter, rvFinal, habitAdd } from './rivalStory.js';
 import { champPool, contenderOf, openFoe, royaltyK, champDay, champAfter, reign } from './champion.js';
+import { coachState, coachDue, coachMigrate, spKey } from './coach.js';
 import { RNG, clamp, deepClone, fmtMoney, josa } from '../core/util.js';
 import { Save } from '../core/SaveManager.js';
 import { CHARACTERS, ROSTER_IDS } from '../data/characters.js';
@@ -182,6 +183,7 @@ export class Career {
     });
     c.d.league = c.newLeague(1);
     c.d.aux = { known: [], slots: [null, null, null] };   // 보조 기술 (I): none until 파식대 학원's lessons
+    coachState(c.d);   // 백 관장's visits start empty (an old save without it gets its notes in migrate)
     c.frontOnly();
     c.save(true);
     return c;
@@ -201,6 +203,7 @@ export class Career {
   }
   // old saves: 이동 속도 + 점프력 become 민첩성 (the larger level; the smaller one comes back as points), 크리티컬 starts at 0
   migrate() {
+    const coachOld = !this.d.coach;   // (from before 백 관장's visits: see the end)
     this.d.injury = injuryValue(this.d.injury);
     rvMigrate(this.d);   // careers from before 서도현's chapters: the bouts fought count as chapters
     // careers from before the I slots (2026-12-03) keep the two 보조 기술 they fought with, and are told about them once
@@ -226,7 +229,10 @@ export class Career {
     }
     // Very old saves used Fog King as the placeholder for a vacant title.
     if (!this.d.flags.champion && this.d.champ === 'fogking' && !this.d.flags.fogTitle) this.d.champ = null;
-    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
+    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {};
+    if (coachOld) coachMigrate(this, this.startKnown());   // what they already have: in the notes, no visits
+  }
+  startKnown() { const S = STYLE_BASE[this.d.style] || STYLE_BASE.all; return Array.from(new Set(Object.values(S.moves.front).concat(Object.values(S.moves.rear), [S.moves.catch, S.moves.counter]))); }
   // rear grabs are gone: the moves from the old rear slots go to Q/E/R + K once those are open (and stay known)
   frontOnly() { const M = this.d.moves; if (!M || !M.front) return; M.career = 1; const R = M.rear || {}; for (const [s, r] of [['q', 'n'], ['e', 'b'], ['r', 'u']]) { if (M.front[s] === undefined) M.front[s] = null; if (!M.front[s] && R[r] && slotOpen(this.d, s) && !Object.values(M.front).includes(R[r])) M.front[s] = R[r]; } if (M.front.fk === undefined) M.front.fk = null; }
   // careers from before the story log: the first match, win and loss from the history if it still holds them all
@@ -782,7 +788,7 @@ export class Career {
     if (lv0 < AUX_SLOT3_LV && d.level >= AUX_SLOT3_LV) out.lines.push('보조 기술(I) 셋째 칸 열림! Tab → 상황 기술에서 넣자');
     out.rankAfter = this.rank;
     this.trackFog(out.rankBefore, heldBefore, !!c && ['official', 'title'].includes(kind) && !res.quit && !res.result.forfeit && res.result.how !== 'nocontest');
-    d.lastResult = { won, draw, opp: c ? c.oppName : '', kind, how: res.result.how, day: d.day, inj: out.injury, rank: out.rankAfter, oppId: c ? c.opp : null, season: d.season };
+    d.lastResult = { won, draw, opp: c ? c.oppName : '', kind, how: res.result.how, day: d.day, inj: out.injury, rank: out.rankAfter, oppId: c ? c.opp : null, season: d.season, sp: spKey(res.match && res.match.cfg) || undefined };
     d.history.push(d.lastResult); if (d.history.length > 40) d.history.shift();
     if (kind !== 'practice') this.markStory(d.lastResult);
     d.seasonLog.matches.push(d.lastResult);
@@ -798,10 +804,11 @@ export class Career {
     if (d.known.includes(id)) return;
     d.known.push(id);
     this.markNew('moves', id);
+    if (MOVES[id]) coachDue(d, 'move', id);   // 백 관장: equip it (Tab → 기술)
     // a move that completes a 시너지 (both moves now owned): news for the town
     for (const k in SYNERGY) { const S = SYNERGY[k]; if (!(d.syn || []).includes(k) && needMoves(S).includes(id) && synReady(d.known, S) && (S.kind === 'syn' || d.synText)) (d.synNews || (d.synNews = [])).push(k); }
   }
-  learnSynergy(id) { const d = this.d; if (SYNERGY[id] && !d.syn.includes(id)) { d.syn.push(id); this.markNew('syn', id); } }
+  learnSynergy(id) { const d = this.d; if (SYNERGY[id] && !d.syn.includes(id)) { d.syn.push(id); this.markNew('syn', id); coachDue(d, 'follow'); } }
   // new in Tab (2026-12-03): moves, 시너지 and evolutions not looked at yet. The town screen points at Tab under the goal
   // until the 기술 / 시너지 page has been opened; unspent stat points stay on it until they are spent.
   markNew(kind, id) { const N = this.d.tabNew || (this.d.tabNew = { moves: [], syn: [], evo: [] }); if (!N[kind]) N[kind] = []; if (!N[kind].includes(id)) N[kind].push(id); }
@@ -859,7 +866,7 @@ export class Career {
   learnAux(id) {
     const A = this.d.aux || (this.d.aux = { known: [], slots: [null, null, null] });
     if (!AUX[id] || A.known.includes(id)) return false;
-    A.known.push(id); this.markNew('aux', id);
+    A.known.push(id); this.markNew('aux', id); coachDue(this.d, 'aux', id);
     const i = A.slots.findIndex((s, k) => !s && auxSlotOpen(this.d, k));
     if (i >= 0) A.slots[i] = id;
     return true;
@@ -875,7 +882,7 @@ export class Career {
   equipSpecial(kind, id) { if (MOVES[id] && this.d.known.includes(id) && MOVES[id].pos === kind) this.d.moves[kind] = id; }
   // finishers you can switch between (Tab → 기술 → F)
   finKnown() { const d = this.d; if (!d.finKnown) d.finKnown = [d.finisher]; if (!d.finKnown.includes(d.finisher)) d.finKnown.unshift(d.finisher); return d.finKnown; }
-  learnFinisher(id) { const L = this.finKnown(); if (FINISHERS[id] && !L.includes(id)) L.push(id); }
+  learnFinisher(id) { const L = this.finKnown(); if (FINISHERS[id] && !L.includes(id)) { L.push(id); coachDue(this.d, 'fin', id); } }
   // ---- move mastery ----
   masteryPower() { const o = {}, M = this.d.mastery || {}; for (const k in M) { const lv = masteryLv(M[k]); if (lv) o[k] = lv * MASTERY.bonus; } return o; }
   masteryOf(k) { return (this.d.mastery || {})[k] || 0; }
@@ -899,7 +906,7 @@ export class Career {
     const to = EVOLVE[from], known = this.d.known;
     if (!MOVES[to] || known.includes(to)) return null;
     known.push(to);
-    this.markNew('evo', to);
+    this.markNew('evo', to); coachDue(this.d, 'evolve', { from, to });
     if (MOVES[to].autoEquip !== false) this.swapMove(from, to);
     return to;
   }

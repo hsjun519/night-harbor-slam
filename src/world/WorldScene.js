@@ -2,6 +2,7 @@
 import { meetCine, raidCine, raidWonCine, raidLostCine, allianceCine } from './brStory.js';
 import { rvState, topHabit } from './rivalStory.js';
 import { callOutDue, callOutCine, champGoal, reign } from './champion.js';
+import { coachDue, coachCheck, coachSteps, coachSeen, coachQuiet, spCard } from './coach.js';
 import { rivalCallCine, rivalPreTalk, rivalAfterSteps, habitBellText, nightGymDue, nightGymCine, raidHelpDue, raidHelpLines } from './rivalScenes.js';
 import { Career } from './CareerManager.js';
 import { yahangSteps, yahangOf, fogClearsCine } from './yahang.js';
@@ -144,6 +145,7 @@ export class WorldScene {
     if (due) { this.oceanBeat(due); return; }
     if (!instant && floorOfLoc(id) && this.onBoard(id)) return;
     if (!instant && d.flags.synTutorDue && !d.flags.synTutor && (id === 'lobby' || id === 'gym' || id === 'street') && this.synTutorCome()) return;
+    if (!instant && id === 'street' && d.flags.metBoss) coachDue(d, 'street');   // 백 관장 follows you out the first time (coachTick)
     // the pier: the fund is full (A NEW WAVE), then 구만석 사장 brings the invitation to the world stage
     if ((id === 'street' || id === 'lobby') && !instant && !this.endBusy && !d.ending) {
       if (harborFull(d)) { this.endBusy = true; this.playCine(newWaveCine(this), { onEnd: () => { this.endBusy = false; } }); return; }
@@ -396,6 +398,7 @@ export class WorldScene {
           cfg.events = (cfg.events || []).concat({ kind: 'revengeFinisher', who, at: 18 + (d.day % 4) * 6, claim: () => c.markRevengeRunIn(who) });
         }
       }
+      if (cfg.career && !['practice', 'spar', 'synLesson', 'auxLesson', 'tutorial', 'questTeach'].includes(kind)) { const inp = this.game.input, card = spCard(c, cfg, a => (inp ? inp.label(a) : a)); if (card) cfg.coachCard = card; }   // 백 관장's card before the bell (MatchScene)
       cfg.oceanAd = oceanAd(d);
       d.x = this.player.x;
       c.save();
@@ -519,8 +522,9 @@ export class WorldScene {
     if (kind === 'questSpar') { this.finishQuest('spar', res.won ? QUEST.sparWin : 0); c.spendSlot(1).forEach(m => this.toast(m, '#ffb347')); c.save(); return; }
     if (kind === 'questTeach') { if (res.lesson) this.finishQuest('teach'); else this.toast('아직 기술을 보여 주지 못했다.', '#c9d4ff'); c.save(); return; }
     if (kind === 'auxLesson') { const X = AUX[offer.aux]; if (res.lesson) { c.learnAux(offer.aux); c.save(); this.game.audio.sfx('good'); this.toast(`보조 기술 습득: ${X.name} — Tab → 상황 기술에서 I 칸을 확인하자`, '#ff8a2b'); } else { c.save(); this.toast('강습을 끝까지 하지 못했다. 다음엔 수업료 없이 다시 받는다.', '#ffb347'); } return; }
-    if (kind === 'synLesson') { const S = SYNERGY[offer.syn]; if (res.lesson) { c.learnSynergy(offer.syn); if (offer.tutor || c.d.flags.synTutorDue === offer.syn) { c.d.flags.synTutor = 1; c.d.flags.synTutorDue = null; } c.save(); this.game.audio.sfx('good'); this.toast(`시너지 습득: ${S.name}`, '#6be38a'); this.lesson = offer.tutor ? [{ who: 'trainer', text: `그거다! ${S.name}. 시너지는 그렇게 잇는 거다.` }, { who: 'trainer', text: '다른 조합은 사전(Tab → 시너지)에 다 나와 있다. 두 기술을 갖추면 노랗게 뜬다. 그땐 수업료 들고 와라. 하하!' }] : [{ who: 'trainer', text: `그거다. ${S.name}. 몸이 기억할 때까지 링에서 써 봐라.` }]; } else this.toast('수업을 끝내지 못했다. 다시 오면 수업료 없이 가르쳐 준다.', '#c9d4ff'); return; }
+    if (kind === 'synLesson') { const S = SYNERGY[offer.syn]; if (res.lesson) { c.learnSynergy(offer.syn); coachQuiet(c, 'follow'); if (offer.tutor || c.d.flags.synTutorDue === offer.syn) { c.d.flags.synTutor = 1; c.d.flags.synTutorDue = null; } c.save(); this.game.audio.sfx('good'); this.toast(`시너지 습득: ${S.name}`, '#6be38a'); this.lesson = offer.tutor ? [{ who: 'trainer', text: `그거다! ${S.name}. 시너지는 그렇게 잇는 거다.` }, { who: 'trainer', text: '다른 조합은 사전(Tab → 시너지)에 다 나와 있다. 두 기술을 갖추면 노랗게 뜬다. 그땐 수업료 들고 와라. 하하!' }] : [{ who: 'trainer', text: `그거다. ${S.name}. 몸이 기억할 때까지 링에서 써 봐라.` }]; } else this.toast('수업을 끝내지 못했다. 다시 오면 수업료 없이 가르쳐 준다.', '#c9d4ff'); return; }
     const sum = c.applyResult(kind === 'spar' ? 'practice' : kind, res, { offer });
+    if (kind !== 'practice' && kind !== 'spar' && !res.quit && res.human && !coachSeen(c.d, 'first')) { const H = res.human; coachDue(c.d, 'first', { won: !!res.won, draw: !!res.draw, how: res.result && res.result.how, moves: H.moves || 0, follows: H.follows || 0, guards: H.guards || 0, taken: H.maxHp ? H.dmgTaken / H.maxHp : 0, fin: H.finUses || 0, syn: (c.d.syn || []).length }); }
     // the official match cut short: the harbour, the ship, the dark hall, and three sailors in the ring
     if (res.result && res.result.interrupted) { c.save(); this.oceanBusy = true; const was = offer && CHARACTERS[offer.opp] ? offer.opp : null; this.playCine(invasionCine(this, () => { this.oceanBusy = false; this.startMatch('oceanSpecial', { opp: 'owchief', oppName: '선항 레슬링', kind: 'oceanSpecial', reward: OCEAN.special.money, fame: OCEAN.special.fame, difficulty: c.d.season >= 2 ? 'expert' : 'hard', was }); })); return; }
     if (kind === 'yahang' && res.won) { yahangOf(c.d).wins++; c.save(); }
@@ -624,6 +628,7 @@ export class WorldScene {
     if (this.overlays.length) { this.overlays[this.overlays.length - 1].update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.dialog) { this.dialog.update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.c.d.synNews && this.c.d.synNews.length && !fading) { const k = this.c.d.synNews.shift(), S = SYNERGY[k], d1 = this.c.d; if (S && S.kind === 'syn' && !d1.flags.synTutor && !d1.flags.synTutorDue) { d1.flags.synTutorDue = k; this.c.save(); this.synTutorCome(); } if (S) this.toast(`시너지가 추가되었습니다: ${needMoves(S).map(synName).join(' + ')} → ${S.name} (${S.kind === 'syn' ? '백 관장' : '파식대 학원'})`, '#ffd65a'); }
+    if (!fading && this.coachTick(dt)) return;
     if (this.c.d.flags.auxTip === 'due' && !fading) { this.c.d.flags.auxTip = 1; this.c.save(); this.say([{ who: null, name: '알림', text: `{y}${this.game.input.label('aux')} 키 보조 기술{/}이 생겼다. 지금 쓰던 두 기술은 그대로다. ${this.game.input.label('info')} → {y}상황 기술{/}에서 칸에 넣고 빼며, 조건·에너지·숙련도도 거기서 본다.` }, { who: null, name: '알림', text: `새 보조 기술은 부두의 {y}파식대 학원{/}에서 연습 링 강습으로 배운다. 칸은 둘, 레벨 ${AUX_SLOT3_LV}에 하나 더 열린다.` }]); return; }
     if (this.c.d.flags.seasonEnd && !fading) { this.c.d.flags.seasonEnd = false; this.open(new Menus.SeasonEndMenu(this)); return; }
     if (!fading && this.loc === 'lobby' && !this.oceanBusy && !this.endBusy && this.offerFogFight(true)) return;
@@ -865,6 +870,23 @@ export class WorldScene {
     steps.push({ act: () => this.startMatch('synLesson', { syn: id, kind: 'synLesson', tutor: !!o.tutor }) });
     this.say(steps);
   }
+  openInfo(tab) { this.open(new Menus.InfoMenu(this, tab)); }
+  // 백 관장's visits (world/coach.js, 2026-12-04): one at a time, in the lobby, the gym or on the street, never in the
+  // middle of anything; he walks over from his spot in the gym or in from the side elsewhere. The approach goes with the
+  // room (enter() clears approachers), so leaving before he gets there only puts the visit off.
+  coachTick(dt) {
+    const c = this.c, d = c.d;
+    this.coachClock = (this.coachClock || 0) + dt;
+    if (this.coachClock > 1) { this.coachClock = 0; coachCheck(c); }
+    if (this.coachWait > 0) { this.coachWait -= dt; return false; }
+    const C = d.coach;
+    if (!C || !C.due.length || !d.flags.metBoss || this.approachers.length || this.synTutorBusy || this.endBusy || this.oceanBusy || this.escaping || !['lobby', 'gym', 'street'].includes(this.loc)) return false;
+    const item = C.due[0];
+    let a = this.npcs.find(n => n.id === 'trainer');
+    if (!a) { const N = NPCS.trainer; a = new Actor(N.look, { x: Math.max(40, this.player.x - 240), face: 1, stance: 'hips', id: 'trainer' }); a.idx = this.npcs.length + 1; a.cine = true; this.npcs.push(a); }
+    this.approach(a, () => { this.coachWait = 2.5; const st = coachSteps(this, item); if (st.length) this.say(st); }, { range: 2000, speed: 130, near: 52 });
+    return false;
+  }
   // the first 시너지 you could use: 백 관장 walks over (or is already there in the gym), explains, and teaches it free
   synTutorCome() {
     const d = this.c.d, k = d.flags.synTutorDue;
@@ -880,6 +902,8 @@ export class WorldScene {
     return [
       { who: 'trainer', text: `어이, 거기! 방금 네 기술 목록 봤다. ${A ? A.name : '앞 기술'}에 ${Bm ? Bm.name : '뒤 기술'}까지, 둘 다 몸에 붙었더군.` },
       { who: 'trainer', text: '서로 다른 기술 둘을 끊지 않고 이으면 {y}시너지{/}라고 한다. 따로 쓸 때보다 훨씬 세게 들어가지. 관중도 좋아하고.' },
+      { who: 'trainer', text: '기술을 맞히면 화면 아래에 {y}연계 게이지{/}와 키가 뜬다. 게이지가 닳기 전에 그 키를 누르면 다음 기술로 이어진다.' },
+      { act: () => coachQuiet(c, 'follow') },
       { who: 'trainer', text: `네 경우엔 이거다. {y}${S.name}{/} — ${S.how}.` },
       { who: 'trainer', text: '두 기술을 다 가졌다고 저절로 이어지진 않아. 몸이 기억해야지. 첫 번째는 공짜로 가르쳐 주마. 다음부터는 수업료를 받는다!' },
       { act: () => { if (!d.synBook) d.synBook = 1; d.synPaid = d.synPaid || {}; d.synPaid[k] = 1; c.save(); this.toast('시너지 사전을 받았다 (Tab → 시너지) · 첫 시너지 수업 무료', '#ffd65a'); } },

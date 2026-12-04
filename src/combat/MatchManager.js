@@ -65,6 +65,8 @@ export class MatchManager extends Emitter {
     this.practice = cfg.practice || null;
     this.log = []; this.faults = 0; this.stats = { finishers: 0, reversals: 0, counters: 0, moves: 0 };
     this.on('fault', () => this.faults++);
+    // for 백 관장's word after a first match (world/coach.js): follow-ups, guards, finishers
+    this.on('followUp', e => { if (e.a) e.a.follows = (e.a.follows || 0) + 1; }); this.on('block', e => { if (e.v) e.v.guards = (e.v.guards || 0) + 1; }); this.on('parry', e => { if (e.v) e.v.guards = (e.v.guards || 0) + 1; }); this.on('dodge', e => { if (e.f) e.f.guards = (e.f.guards || 0) + 1; }); this.on('finisherStart', e => { if (e.f) e.f.finUses = (e.f.finUses || 0) + 1; });
     this.on('finisherHit', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('synergy', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('overRope', e => this.onOverRope(e.f));
@@ -317,7 +319,7 @@ export class MatchManager extends Emitter {
     if (p.t >= p.next) {
       p.count++; p.next += B.pinStep;
       this.emit('count', { n: p.count, pin: true, a, v });
-      if (p.count >= 3) { this.end({ winner: a, loser: v, how: 'pin', team: a.team }); }
+      if (p.count >= 3) { if (this.cfg.tutorial) this.breakPin('tut'); else this.end({ winner: a, loser: v, how: 'pin', team: a.team }); }   // (the basics: the three is heard, the practice goes on)
     }
   }
   breakPin(why) {
@@ -403,7 +405,7 @@ export class MatchManager extends Emitter {
         const onFloor = f.y >= ar.floorY - 2 && (f.ground || (f.rag && f.rag.ground));
         if (this.rules.ringOut === 'elim' && onFloor && f.wasIn && f.st !== 'ENTER_RING' && f.st !== 'TAGWAIT') { f.ringOuts++; this.eliminate(f, 'ringout'); continue; }
         // (held in a grapple out there, the count waits for them: the one holding them is still counted, 2026-12-04)
-        if (this.rules.ringOut === 'count' && onFloor && this.mode !== 'practice' && f.st !== 'TAGWAIT' && f.st !== 'GRABBED' && (this.mode !== 'tag' || f.legal)) {
+        if (this.rules.ringOut === 'count' && onFloor && (this.mode !== 'practice' || this.tutCount) && f.st !== 'TAGWAIT' && f.st !== 'GRABBED' && (this.mode !== 'tag' || f.legal)) {
           f.outCount += dt / B.countStep;
           if (Math.floor(f.outCount) !== Math.floor(f.outCount - dt / B.countStep)) this.emit('count', { n: Math.floor(f.outCount), out: true, f });
           if (f.outCount >= B.countMax) this.countOut(f);
@@ -653,6 +655,6 @@ export class MatchManager extends Emitter {
     }
   }
   summary() {
-    return this.fighters.map(f => ({ name: f.name, char: f.charId, team: f.team, hp: f.hp, maxHp: f.maxHp, dmgTaken: f.dmgTaken, dmgDealt: f.dmgDealt, downs: f.downs, ko: f.st === 'KO', out: f.eliminated, finishersTaken: f.finishersTaken, ringOuts: f.ringOuts, kills: f.kills, perfects: f.perfects, counters: f.counters, hits: f.hitsLanded, moves: f.movesDone.size, uses: Object.assign({}, f.moveUses), tries: Object.assign({}, f.habitTries), reads: f.habitReads || 0, readBy: f.readBy || 0 }));
+    return this.fighters.map(f => ({ name: f.name, char: f.charId, team: f.team, hp: f.hp, maxHp: f.maxHp, dmgTaken: f.dmgTaken, dmgDealt: f.dmgDealt, downs: f.downs, ko: f.st === 'KO', out: f.eliminated, finishersTaken: f.finishersTaken, ringOuts: f.ringOuts, kills: f.kills, perfects: f.perfects, counters: f.counters, hits: f.hitsLanded, moves: f.movesDone.size, uses: Object.assign({}, f.moveUses), tries: Object.assign({}, f.habitTries), reads: f.habitReads || 0, readBy: f.readBy || 0, follows: f.follows || 0, guards: f.guards || 0, finUses: f.finUses || 0 }));
   }
 }

@@ -29,6 +29,7 @@ import { BALANCE as B } from '../data/balance.js';
 import { DIFFICULTY } from '../combat/AIController.js';
 import { J, JN, Joints } from '../anim/skeleton.js';
 import { drawPortrait } from '../render/head.js';
+import { LOOKS } from '../data/looks.js';
 import { Save } from '../core/SaveManager.js';
 
 import { MOVES } from '../data/moves.js';
@@ -38,6 +39,9 @@ const tipSeen = (id, set) => { const T = Save.get('tips', {}) || {}; if (set) { 
 export const TIPS = [
   { id: 'space', when: (m, h) => h.link && h.link.kind === 'hold' && h.link.a === h && h.link.pos === 'front' && h.fin >= SPECIALS[m.combo.holdSpecialId(h)],
     text: (inp, m, h) => { const id = m.combo.holdSpecialId(h); return `잡은 채 ${inp.label('fin')}: 에너지 기술. 로프 근처면 ${MOVES.ropeKick.name} (에너지 ${SPECIALS.ropeKick}), 링 가운데면 ${MOVES.shoulderLift.name} (에너지 ${SPECIALS.shoulderLift}). 지금은 ${MOVES[id].name}.`; } },
+  // 2026-12-04: what the basics no longer teach, told the first time it is there
+  { id: 'follow', when: (m, h) => !!h.follow, text: () => '연계 게이지! 게이지가 닳기 전에 화면 아래 키를 누르면 다음 기술로 이어진다. 정해진 두 기술을 이으면 시너지 — 훨씬 세다.' },
+  { id: 'aux', when: (m, h) => m.aux.options(h).some(o => o.ok), text: (inp, m, h) => { const o = m.aux.options(h).find(x => x.ok); return `${inp.label('aux')}: ${o ? o.name : '상황 기술'}! ${inp.label('aux')}는 그 상황에서만 나가는 기술을 쓰는 키다. 게이지가 조금 든다.`; } },
 ];
 const MOVES_NAME = id => (MOVES[id] ? MOVES[id].name : id);
 const SYN_A = id => (SYNERGY[id] ? SYNERGY[id].a : null);
@@ -451,6 +455,12 @@ export class MatchScene {
     if (this.pre && m.phase === 'intro' && (!m.entrance || m.entrance.done) && m.introT > (m.cfg.introTime || 3.2) - .15) this.startPreTalk();
     if (this.talk && m.phase !== 'intro') { this.talk.close(); }   // never let the talk outlive the intro
     if (this.talk) { this.talk.update(dt); m.update(dt); this.hud.update(dt, m); this.ar.update(dt, m.hype); this.camera(dt); return; }
+    // 백 관장's card before the first special match of its kind (world/coach.js, 2026-12-04): the bell waits for Enter
+    if (this.cfg.coachCard && !this.cardDone && m.phase === 'fight' && !this.online) {
+      const K = this.card || (this.card = { t: 0 }); K.t += dt;
+      if (K.t > .6 && (inp.menuPressed('confirm') || inp.menuPressed('cancel'))) { this.cardDone = true; this.card = null; g.audio.sfx('ok'); inp.clear(); }
+      this.hud.update(dt, m); this.ar.update(dt, m.hype); this.camera(dt); return;
+    }
     if (this.online && this.netLost) { if (inp.menuPressed('confirm') || inp.menuPressed('cancel')) this.finish(true); return; }
     if (inp.pressed('pause') && m.phase !== 'end' && !this.paused && !m.cashInShow && !m.cfg.claimPlayerCashIn) { this.paused = true; this.sel = 0; g.audio.sfx('ui'); if (!this.online) return; }
     // human input
@@ -486,6 +496,26 @@ export class MatchScene {
     if (this.tip) { this.tip.t += dt; if (this.tip.t > this.tip.life) this.tip = null; return; }
     if (!h || this.tut || this.lesson || this.online || m.phase !== 'fight' || !h.alive) return;
     for (const T of TIPS) if (!tipSeen(T.id) && T.when(m, h)) { this.tip = { text: T.text(this.game.input, m, h), t: 0, life: 6 }; tipSeen(T.id, true); return; }
+  }
+  drawCard(u) {
+    const C = this.cfg.coachCard, K = this.card, a = Math.min(1, K.t * 4), w = 440, x = (VIEW_W - w) / 2;
+    const rows = C.rows.map(([k, t]) => [k, wrapText(t, w - 110, 11)]), h = 62 + rows.reduce((n, r) => n + r[1].length * 13 + 8, 0) + 18, y = Math.max(40, (330 - h) / 2);
+    u.save(); u.globalAlpha = a;
+    fade(u, .45);
+    panel(u, x, y, w, h, { accent: '#ff8a2b', bg: '#0e1330', alpha: .96 });
+    rect(u, '#05060f', x + 10, y + 10, 40, 40); rect(u, '#1b2450', x + 11, y + 11, 38, 38);
+    drawPortrait(u, LOOKS.trainer, 'neutral', x + 11, y + 11, 38, { px: 2, dy: 4 });
+    drawText(u, '백 관장 · 처음 하는 경기', x + 60, y + 12, { size: 11, color: '#ff8a2b' });
+    drawText(u, C.name, x + 60, y + 27, { color: '#ffffff', bold: true });
+    let yy = y + 58;
+    for (const [k, L] of rows) {
+      drawText(u, k, x + 22, yy, { size: 11, color: '#ffd65a', bold: true });
+      L.forEach((l, i) => drawText(u, l, x + 70, yy + i * 13, { size: 11, color: '#eef2ff' }));
+      yy += L.length * 13 + 8;
+    }
+    if (K.t > .6) prompt(u, ['Enter'], '시작', x + w - 70, y + h - 16, {});
+    drawText(u, '관장 노트에 적어 뒀다', x + 22, y + h - 15, { size: 11, color: UI.faint });
+    u.restore();
   }
   drawTip(u) {
     const T = this.tip, a = Math.min(1, T.t * 5, (T.life - T.t) * 2), lines = wrapText(T.text, 420, 11), w = 448, x = (VIEW_W - w) / 2, h = 10 + lines.length * 13, y = 314 - h;   // at the bottom: the grab menu is up top
@@ -562,7 +592,7 @@ export class MatchScene {
   tutorialDone(completed) { this.tutDone = !!completed; this.finish(true); }
   pauseItems() {
     if (this.online) return [{ label: '계속', act: () => { this.paused = false; } }, { label: '기권하고 나가기', act: () => { this.paused = false; this.finish(true); } }];
-    if (this.tut) return [{ label: '계속하기', act: () => { this.paused = false; this.game.input.clear(); } }, { label: '이 단계 건너뛰기', act: () => { this.tut.skip(); this.paused = false; this.game.input.clear(); } }, { label: '조작법', act: () => this.game.showControls(this) }, { label: '기초 훈련 끝내기', act: () => this.tutorialDone(false) }];
+    if (this.tut) return [{ label: '계속하기', act: () => { this.paused = false; this.game.input.clear(); } }, { label: '이 단계 건너뛰기', act: () => { this.tut.skip(); this.paused = false; this.game.input.clear(); } }, { label: '이 장 건너뛰기', act: () => { this.tut.skipChapter(); this.paused = false; this.game.input.clear(); } }, { label: '조작법', act: () => this.game.showControls(this) }, { label: '기초 훈련 끝내기', act: () => this.tutorialDone(false) }];
     const P = this.m.practice;
     const items = [{ label: '계속하기', act: () => { this.paused = false; this.game.input.clear(); } }, { label: '조작법', act: () => this.game.showControls(this) }, { label: '디버그 표시', value: this.debug ? '켬' : '끔', act: () => { this.debug = !this.debug; }, cycle: () => { this.debug = !this.debug; } }];
     if (P) {
@@ -617,6 +647,7 @@ export class MatchScene {
     this.drawBubbles(u, cam);
     if (this.tut && !this.paused) this.tut.draw(u, cam);
     if (this.tip && !this.paused) this.drawTip(u);
+    if (this.card && !this.paused) this.drawCard(u);
     if (this.lesson && !this.paused) this.drawLesson(u);
     if (this.talk) this.talk.draw(u);
     if (m.phase === 'intro') { drawText(u, `${this.game.input.label('confirm')} 건너뛰기`, 632, 346, { size: 11, align: 'r', color: UI.dim, outline: '#05060f' }); }

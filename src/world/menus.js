@@ -579,7 +579,7 @@ export class AuxLessonMenu extends Menu {
 // finisher), the tab's list on the left, everything about the selected line in the panel on the right, and this
 // tab's keys at the bottom. Nothing is said twice and nothing runs over an edge.
 const POS_NAMES = { front: '정면 잡기', rear: '정면 잡기' }, SLOT_KEYS = SLOT_KEY;
-const INFO_TABS = [['능력치', '#6be38a'], ['커리어', '#49d6ff'], ['기술', '#ffd65a'], ['소지품', '#ff9ad5'], ['시너지', '#c98aff'], ['상황 기술', '#ff8a2b'], ['라이벌', '#49d6ff']];
+const INFO_TABS = [['능력치', '#6be38a'], ['커리어', '#49d6ff'], ['기술', '#ffd65a'], ['소지품', '#ff9ad5'], ['시너지', '#c98aff'], ['상황 기술', '#ff8a2b'], ['라이벌', '#49d6ff'], ['관장 노트', '#ff8a2b']];
 // 상황 기술: how each counter with energy goes (COUNTERS' keys), and the page's groups in order
 const COUNTER_HOW = { dash: '돌진 기술이나 서 있는 몸으로 날아드는 다이브에 맞기 직전 L', run: '달려오며 치는 공격에 맞기 직전 L', heavy: '서서 치는 큰 공격에 맞기 직전 L', stomp: '쓰러져 있을 때 짓밟기에 맞기 직전 L' };
 const SIT_GROUPS = [['aux', 'I 보조 기술 칸', '파식대 학원 강습으로 배운다'], ['i', 'I 그 밖의 상황', '누구나'], ['space', 'Space 에너지 기술', '정면으로 잡은 뒤'], ['corner', '코너', '앉히기 · 코너 위'], ['counter', 'L 에너지 반격', '맞기 직전']];
@@ -663,6 +663,7 @@ export class InfoMenu extends Menu {
     if (this.tab === 2) { const r = []; for (const s of ['n', 'f', 'b', 'u', 'd', 'q', 'e', 'r', 'fk']) r.push({ pos: 'front', s }); r.push({ pos: 'catch' }, { pos: 'counter' }); return r; }
     if (this.tab === 3) return ['bandage', 'bigBandage', 'champBandage', 'drink'].filter(k => (d.items[k] || 0) > 0);
     if (this.tab === 5) return this.sitRows();
+    if (this.tab === 7) return (d.coach && d.coach.notes || []).map((n, i) => i).reverse();   // 관장 노트: the newest first
     if (this.tab === 4) {   // learnable first, then learned, then the ones still missing a move
       if (!d.synBook) return [];
       return synRows(d).map((id, i) => [id, i]).sort((a, b) => SYN_ORDER[synStatus(d, a[0])] - SYN_ORDER[synStatus(d, b[0])] || a[1] - b[1]).map(e => e[0]);
@@ -727,7 +728,7 @@ export class InfoMenu extends Menu {
     if (T === 0) return `↑↓ 고르기 · Enter 포인트 쓰기 · ${base}`;
     if (T === 2) return `↑↓ 고르기 · Enter 기술 바꾸기 · F 피니셔 바꾸기 · ${base}`;
     if (T === 3) return this.rows().length ? `↑↓ 고르기 · Enter 쓰기 · ${base}` : base;
-    if (T === 4) return this.rows().length ? `↑↓ 고르기 · ${base}` : base;
+    if (T === 4 || T === 7) return this.rows().length ? `↑↓ 고르기 · ${base}` : base;
     return base;
   }
   draw(u) {
@@ -737,7 +738,7 @@ export class InfoMenu extends Menu {
     panel(u, 12, 10, 616, 340, { accent: col });
     this.drawTabs(u);
     this.drawHeader(u);
-    [this.drawStats, this.drawCareer, this.drawMoves, this.drawItems, this.drawSynergy, this.drawSituation, this.drawRival][T].call(this, u, col);
+    [this.drawStats, this.drawCareer, this.drawMoves, this.drawItems, this.drawSynergy, this.drawSituation, this.drawRival, this.drawNotes][T].call(this, u, col);
     drawText(u, this.keysText(), 320, 331, { size: 11, align: 'c', color: UI.faint });
     if (this.pickFin) this.drawFinPick(u);
     if (this.pick) this.drawPick(u);
@@ -749,8 +750,8 @@ export class InfoMenu extends Menu {
       const step = Math.floor(600 / INFO_TABS.length), tw0 = step - 4, x = 20 + i * step, on = i === this.tab, badge = i === 0 && d.points > 0 ? d.points : i === 2 ? this.c.newCount('moves') + this.c.newCount('evo') : i === 4 ? ready + this.c.newCount('syn') : i === 5 ? this.c.newCount('aux') : i === 6 && d.rivalCall ? '!' : 0;
       rect(u, on ? '#26315f' : '#111735', x, 16, tw0, 20);
       if (on) rect(u, col, x, 34, tw0, 2);
-      const tw = textWidth(name, 14, 1, on), bw = badge ? textWidth(String(badge), 11) + 8 : 0, tx = x + tw0 / 2 - (tw + (badge ? bw + 4 : 0)) / 2;
-      drawText(u, name, tx, 19, { color: on ? '#ffffff' : UI.dim, bold: on });
+      const bw = badge ? textWidth(String(badge), 11) + 8 : 0, big = textWidth(name, 14, 1, on) + (badge ? bw + 4 : 0) <= tw0 - 4, tw = big ? textWidth(name, 14, 1, on) : textWidth(name, 11), tx = x + tw0 / 2 - (tw + (badge ? bw + 4 : 0)) / 2;
+      drawText(u, name, tx, big ? 19 : 21, { size: big ? 14 : 11, color: on ? '#ffffff' : UI.dim, bold: on && big });
       if (badge) { rect(u, i === 0 ? '#2f8a4a' : '#8a6a1a', tx + tw + 4, 20, bw, 13); drawText(u, String(badge), tx + tw + 4 + bw / 2, 21, { size: 11, align: 'c', color: '#ffffff' }); }
     });
   }
@@ -870,6 +871,29 @@ export class InfoMenu extends Menu {
     drawText(u, fitText(top ? `서도현이 노리는 버릇: ${habitName(top)}` : '아직 서도현이 노릴 만한 버릇은 없다', 282), 328, 234, { size: 11, bold: !!top, color: top ? '#ff8a8a' : '#c9d4ff' });
     H.forEach(([k, v], i) => { const y = 252 + i * 14; drawText(u, fitText(habitName(k), 118), 328, y, { size: 11, color: k === top ? '#ff8a8a' : '#c9d4ff' }); gauge(u, 452, y + 4, 156, 5, Math.min(1, v / (RV.habitMin * 2)), 'stun', {}); });
     drawText(u, fitText('같은 기술만 쓰면 경기 중에 읽힌다 · 경기마다 옅어진다', 282), 328, 298, { size: 11, color: UI.faint });
+  }
+  // ---- 관장 노트 (2026-12-04): what 백 관장 told on his visits and before special matches, the newest first
+  drawNotes(u, col) {
+    const d = this.c.d, N = (d.coach && d.coach.notes) || [], R = this.rows();
+    infoHead(u, '관장 노트', 24, 78, col, `${N.length}개`);
+    if (!R.length) { wrapText('아직 적힌 게 없다. 새로운 걸 처음 마주치면 백 관장이 찾아와 알려 주고, 여기 적어 둔다.', 360, 11).forEach((l, i) => drawText(u, l, 30, 100 + i * 14, { size: 11, color: UI.dim })); return; }
+    const VIS = 11;
+    if (this.sel < this.top) this.top = this.sel;
+    if (this.sel >= this.top + VIS) this.top = this.sel - VIS + 1;
+    R.slice(this.top, this.top + VIS).forEach((k, j) => {
+      const n = N[k], i = this.top + j, y = 94 + j * 20, on = i === this.sel;
+      infoRow(u, 22, y, 370, 18, on, col);
+      drawText(u, fitText(n.title, 270), 30, y + 3, { size: 11, color: on ? '#ffffff' : '#c9d4ff' });
+      drawText(u, `${n.season > 1 ? n.season + '시즌 ' : ''}${n.day}일차`, 384, y + 3, { size: 11, align: 'r', color: UI.faint });
+    });
+    if (this.top > 0) drawText(u, '▲', 384, 82, { size: 11, align: 'r', color: UI.dim });
+    if (this.top + VIS < R.length) drawText(u, `▼ ${R.length - this.top - VIS}개 더`, 384, 94 + VIS * 20, { size: 11, align: 'r', color: UI.dim });
+    const n = N[R[this.sel]];
+    if (!n) return;
+    const P = infoPane(u, 400, 78, 218, 240, col);
+    P.label('백 관장');
+    P.title(n.title, '#ffd65a');
+    for (const l of n.lines) { P.text(l, '#eef2ff', 8); P.gap(4); }
   }
   // ---- 기술: the slots in three groups on the left; the move, its mastery and evolution on the right
   drawMoves(u, col) {

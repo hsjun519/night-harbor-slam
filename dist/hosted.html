@@ -10851,6 +10851,8 @@ class MatchManager extends Emitter {
     this.practice = cfg.practice || null;
     this.log = []; this.faults = 0; this.stats = { finishers: 0, reversals: 0, counters: 0, moves: 0 };
     this.on('fault', () => this.faults++);
+    // for 백 관장's word after a first match (world/coach.js): follow-ups, guards, finishers
+    this.on('followUp', e => { if (e.a) e.a.follows = (e.a.follows || 0) + 1; }); this.on('block', e => { if (e.v) e.v.guards = (e.v.guards || 0) + 1; }); this.on('parry', e => { if (e.v) e.v.guards = (e.v.guards || 0) + 1; }); this.on('dodge', e => { if (e.f) e.f.guards = (e.f.guards || 0) + 1; }); this.on('finisherStart', e => { if (e.f) e.f.finUses = (e.f.finUses || 0) + 1; });
     this.on('finisherHit', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('synergy', e => { if (e.v) e.v.bigAt = this.time; });
     this.on('overRope', e => this.onOverRope(e.f));
@@ -11103,7 +11105,7 @@ class MatchManager extends Emitter {
     if (p.t >= p.next) {
       p.count++; p.next += B.pinStep;
       this.emit('count', { n: p.count, pin: true, a, v });
-      if (p.count >= 3) { this.end({ winner: a, loser: v, how: 'pin', team: a.team }); }
+      if (p.count >= 3) { if (this.cfg.tutorial) this.breakPin('tut'); else this.end({ winner: a, loser: v, how: 'pin', team: a.team }); }   // (the basics: the three is heard, the practice goes on)
     }
   }
   breakPin(why) {
@@ -11189,7 +11191,7 @@ class MatchManager extends Emitter {
         const onFloor = f.y >= ar.floorY - 2 && (f.ground || (f.rag && f.rag.ground));
         if (this.rules.ringOut === 'elim' && onFloor && f.wasIn && f.st !== 'ENTER_RING' && f.st !== 'TAGWAIT') { f.ringOuts++; this.eliminate(f, 'ringout'); continue; }
         // (held in a grapple out there, the count waits for them: the one holding them is still counted, 2026-12-04)
-        if (this.rules.ringOut === 'count' && onFloor && this.mode !== 'practice' && f.st !== 'TAGWAIT' && f.st !== 'GRABBED' && (this.mode !== 'tag' || f.legal)) {
+        if (this.rules.ringOut === 'count' && onFloor && (this.mode !== 'practice' || this.tutCount) && f.st !== 'TAGWAIT' && f.st !== 'GRABBED' && (this.mode !== 'tag' || f.legal)) {
           f.outCount += dt / B.countStep;
           if (Math.floor(f.outCount) !== Math.floor(f.outCount - dt / B.countStep)) this.emit('count', { n: Math.floor(f.outCount), out: true, f });
           if (f.outCount >= B.countMax) this.countOut(f);
@@ -11439,7 +11441,7 @@ class MatchManager extends Emitter {
     }
   }
   summary() {
-    return this.fighters.map(f => ({ name: f.name, char: f.charId, team: f.team, hp: f.hp, maxHp: f.maxHp, dmgTaken: f.dmgTaken, dmgDealt: f.dmgDealt, downs: f.downs, ko: f.st === 'KO', out: f.eliminated, finishersTaken: f.finishersTaken, ringOuts: f.ringOuts, kills: f.kills, perfects: f.perfects, counters: f.counters, hits: f.hitsLanded, moves: f.movesDone.size, uses: Object.assign({}, f.moveUses), tries: Object.assign({}, f.habitTries), reads: f.habitReads || 0, readBy: f.readBy || 0 }));
+    return this.fighters.map(f => ({ name: f.name, char: f.charId, team: f.team, hp: f.hp, maxHp: f.maxHp, dmgTaken: f.dmgTaken, dmgDealt: f.dmgDealt, downs: f.downs, ko: f.st === 'KO', out: f.eliminated, finishersTaken: f.finishersTaken, ringOuts: f.ringOuts, kills: f.kills, perfects: f.perfects, counters: f.counters, hits: f.hitsLanded, moves: f.movesDone.size, uses: Object.assign({}, f.moveUses), tries: Object.assign({}, f.habitTries), reads: f.habitReads || 0, readBy: f.readBy || 0, follows: f.follows || 0, guards: f.guards || 0, finUses: f.finUses || 0 }));
   }
 }
 
@@ -12529,6 +12531,193 @@ function callOutCine(W, id, offer, R) {
 
 return { reign, noteOpp, champPool, contenderOf, openFoe, royaltyK, champDay, champAfter, rosterBoard, nextMilestone, champGoal, callOutDue, callOutCine, CHAMP };
 })();
+// ---- world/coach.js
+__m["world/coach.js"] = (function () {
+// 백 관장 comes by (2026-12-04). The basics teach only what every match needs; the first time something new turns up in a
+// career - stat points, a new move or finisher, a 보조 기술, an evolution, a first 연계, a bad injury or tiredness, the
+// street, the first match - he walks up, says two or three lines and offers to show the Tab page it is on. What he said
+// stays in Tab → 관장 노트. Careers from before this keep what they already have as notes, without a visit.
+// d.coach = { seen: { id: 1 }, due: [{ id, arg }], notes: [{ id, title, lines, day, season }] }
+const { BALANCE: B } = __m["data/balance.js"];
+const { MOVES, FINISHERS } = __m["data/moves.js"];
+const { AUX, AUX_SLOT3_LV } = __m["data/auxMoves.js"];
+const { EVOLVE } = __m["data/mastery.js"];
+const { josa } = __m["core/util.js"];
+const COACH_TAB = 7;   // Tab → 관장 노트
+const FATIGUE_WARN = 70;   // where the town shows it in red
+const TAB_NAME = { 0: '능력치', 2: '기술', 4: '시너지', 5: '상황 기술' };
+const nm = id => (MOVES[id] ? MOVES[id].name : null);
+const pt = (w, pair) => josa(w, pair).slice(w.length);   // the particle alone (the name sits in {y}…{/})
+
+// lines(c, key, arg): key(action) is the key's label (Tab, K, I, Space...); arg is what the hook passed (a move id...)
+const LESSONS = {
+  stats: { title: () => '능력치 점수', tab: 0,
+    lines: (c, key) => ['레벨이 올랐다며? 레벨이 하나 오를 때마다 {y}능력치 점수 2{/}가 생긴다.',
+      `${key('info')} → {y}능력치{/}에서 원하는 데 찍어라. 찍기 전엔 그냥 쌓여만 있다. 무엇을 올리면 뭐가 좋아지는지도 거기 적혀 있다.`] },
+  move: { title: a => (nm(a) ? `새 기술 · ${nm(a)}` : '새 기술 장착'), tab: 2,
+    lines: (c, key, a) => [`${nm(a) ? `새 기술 {y}${nm(a)}{/}${pt(nm(a), '을/를')} 익혔군.` : '새 기술을 익혔군.'} 그런데 익히기만 해선 링에서 안 나온다. 잡기 칸에 {y}장착{/}해야 한다.`,
+      `${key('info')} → {y}기술{/}에서 칸마다 기술을 고른다. 잡고 ${key('grab')}만 누르면 기본기, →·←·W·S + ${key('grab')}마다 다른 칸이다.`] },
+  fin: { title: a => (FINISHERS[a] ? `새 피니셔 · ${FINISHERS[a].name}` : '피니셔 바꾸기'), tab: 2,
+    lines: (c, key, a) => [`피니셔를 하나 더 배웠군${FINISHERS[a] ? ` — {y}${FINISHERS[a].name}{/}` : ''}. 링에는 하나만 들고 나간다.`,
+      `${key('info')} → {y}기술{/}에서 {y}F{/}를 누르면 들고 나갈 피니셔를 바꾼다. 상대와 경기에 맞춰 골라라.`] },
+  aux: { title: () => '보조 기술 (상황 기술)', tab: 5,
+    lines: (c, key, a) => [`${AUX[a] ? `{y}${AUX[a].name}{/}, ` : ''}{y}${key('aux')} 키 보조 기술{/}을 배웠군. 보조 기술은 정해진 상황에서만 나간다. 로프에서, 상대가 달려들 때, 코너 위에서.`,
+      `${key('info')} → {y}상황 기술{/}에서 칸에 넣고 뺀다. 칸은 둘, 레벨 ${AUX_SLOT3_LV}에 하나 더 열린다. 쓸 수 있는 조건과 에너지도 거기 적혀 있다.`] },
+  evolve: { title: a => (a && nm(a.to) ? `기술 진화 · ${nm(a.to)}` : '기술 진화'), tab: 2,
+    lines: (c, key, a) => [`${a && nm(a.from) ? nm(a.from) + ', ' : ''}이제 완전히 네 몸에 붙었군. 한 기술을 계속 쓰면 {y}숙련도{/}가 오르고, 끝까지 차면 기술이 {y}진화{/}한다.`,
+      `${a && nm(a.to) ? `{y}${nm(a.to)}{/}. ` : ''}더 세고 모양도 다르다. ${key('info')} → {y}기술{/}에서 확인하고, 칸에 들어 있는지 봐라.`] },
+  follow: { title: () => '연계', tab: 4,
+    lines: (c, key) => ['연계를 배웠군. 기술을 맞힌 뒤 화면 아래에 {y}연계 게이지{/}와 키가 뜬다. 게이지가 닳기 전에 그 키를 누르면 기술이 이어진다.',
+      '정해진 두 기술을 이으면 {y}시너지{/}라서 훨씬 세게 들어간다. 시너지는 훈련장에서 나한테, 연계는 부두의 {y}파식대 학원{/}에서 배운다.'] },
+  injury: { title: () => '부상', tab: null,
+    lines: () => [`몸이 성치 않구나. {y}부상{/}이 ${B.injuryWarn}%를 넘었다. 부상이 쌓이면 링에서 힘이 안 들어가고, 100%가 되면 선수 생활이 끝난다.`,
+      '정문 밖 {y}항구의원{/}에서 치료받아라. 상회의 붕대로도 조금 줄일 수 있다. 부상이 클 땐 경기를 잡지 말고 쉬어.'] },
+  fatigue: { title: () => '피로', tab: null,
+    lines: () => [`숨이 턱에 차 있군. {y}피로{/}가 ${FATIGUE_WARN}을 넘으면 훈련 효과가 반으로 줄고, 경기에서 다치기도 쉽다.`,
+      '{y}잠{/}을 자면 크게 풀린다. 이온 음료로도 조금 풀리고. 경기와 훈련을 하루에 몰아넣지 마라.'] },
+  street: { title: () => '정문 밖 부둣길', tab: null,
+    lines: () => ['여기가 정문 밖 부둣길이다. 체육관 밖에도 볼일이 많다.',
+      '{y}항구의원{/}에선 치료를, {y}돛대 상회{/}·{y}웨이브 상회{/}에선 물건을 산다. 부두의 {y}파식대 학원{/}에선 연계와 보조 기술을 배우고, 돈이 모자라면 {y}하역장 아르바이트{/}.',
+      '시너지는 훈련장의 나한테 배우면 된다. 하나씩 들러 봐라.'] },
+  first: { title: () => '첫 경기 뒤에', tab: null, lines: (c, key, a) => firstLines(c, key, a) },
+};
+
+// the first match: what went well or not, two points at most
+function firstLines(c, key, a = {}) {
+  const out = [a.won ? '첫 경기 이겼다며? 잘했다. 그래도 몇 가지만 짚자.' : a.draw ? '첫 경기, 비겼다며. 나쁘지 않다. 몇 가지만 짚자.' : '첫 경기는 다 그런 거다. 고개 들어라. 몇 가지만 짚자.'];
+  const tips = [];
+  if (a.how === 'countout' && !a.won) tips.push(`링 밖에서 {y}10카운트{/}에 졌더군. 밖에선 10 전에 꼭 돌아와라. 링 옆에서 ${key('up')}.`);
+  if (!a.moves) tips.push(`레슬링 기술을 한 번도 안 걸었더라. 때리기만 해선 체력이 잘 안 깎인다. 쓰러뜨리고 ${key('grab')}로 잡아서 기술을 걸어라.`);
+  else if (!a.follows) tips.push(a.syn ? '배운 연계를 한 번도 안 썼다. 기술 뒤 화면 아래 키를 눌러라. 이어 거는 게 훨씬 세다.' : '기술을 끊어서만 쓰더군. 훈련장에서 나한테 {y}시너지{/}를 배워라. 기술 둘을 이어 걸면 훨씬 세게 들어간다.');
+  if (a.taken > .55 && !a.guards) tips.push(`맞기만 하더군. ${key('down')}로 막고, 맞는 순간 막으면 {y}패리{/}다. ${key('dodge')}로 피해도 된다.`);
+  if (!tips.length) tips.push('좋은 출발이다. 그 감각 잊지 마라. 다음엔 시너지와 연계로 더 세게 몰아붙여 봐.');
+  return out.concat(tips.slice(0, 2));
+}
+
+function coachState(d) { return d.coach || (d.coach = { seen: {}, due: [], notes: [] }); }
+const coachSeen = (d, id) => !!(d.coach && d.coach.seen[id]);
+// queue a visit (once per kind, ever)
+function coachDue(d, id, arg) {
+  const C = coachState(d);
+  if (C.seen[id] || C.due.some(x => x.id === id)) return false;
+  C.due.push(arg !== undefined ? { id, arg } : { id });
+  return true;
+}
+// what he said, kept for Tab → 관장 노트 (one note per kind, the first)
+function coachNote(d, id, title, lines) {
+  const C = coachState(d);
+  C.seen[id] = 1; C.due = C.due.filter(x => x.id !== id);
+  if (!C.notes.some(n => n.id === id)) C.notes.push({ id, title, lines: lines.slice(), day: d.day, season: d.season });
+}
+function lessonText(c, key, item) {
+  const L = LESSONS[item.id];
+  return L ? { title: L.title(item.arg), lines: L.lines(c, key, item.arg), tab: L.tab } : null;
+}
+// state that may need a word: points to spend, an injury, tiredness (the hooks cover the rest)
+function coachCheck(c) {
+  const d = c.d, C = coachState(d);
+  if (!C.seen.stats && d.points > 0) coachDue(d, 'stats');
+  if (!C.seen.injury && d.injury >= B.injuryWarn) coachDue(d, 'injury');
+  if (!C.seen.fatigue && d.fatigue >= FATIGUE_WARN) coachDue(d, 'fatigue');
+}
+// the visit: his lines, then a look at the Tab page (W.openInfo) or a word about the notes
+function coachSteps(W, item) {
+  const c = W.c, d = c.d, inp = W.game.input, key = a => inp.label(a), T = lessonText(c, key, item), C = coachState(d);
+  if (!T) { C.due = C.due.filter(x => x !== item); return []; }
+  const firstVisit = !C.notes.length;
+  coachNote(d, item.id, T.title, T.lines);
+  c.save();
+  const steps = T.lines.map(text => ({ who: 'trainer', text }));
+  const notes = `내가 한 말은 ${key('info')} → {y}관장 노트{/}에 적어 둔다. 잊어버리면 거기서 봐라.`;
+  if (T.tab != null) {
+    steps.push({ prompt: '백 관장', choice: [
+      { label: `보여 주세요 (${key('info')} → ${TAB_NAME[T.tab]})`, act: () => W.openInfo(T.tab) },
+      { label: '알겠습니다', go: firstVisit ? [{ who: 'trainer', text: notes }] : [] },
+    ] });
+  } else if (firstVisit) steps.push({ who: 'trainer', text: notes });
+  return steps;
+}
+// careers from before the visits: what they already have is told in the notes, nobody walks up about it
+function coachMigrate(c, startKnown = []) {
+  const d = c.d, C = coachState(d), key = a => a === 'info' ? 'Tab' : a === 'grab' ? 'K' : a === 'aux' ? 'I' : a === 'fin' ? 'Space' : a === 'down' ? 'S' : a === 'dodge' ? 'L' : a === 'up' ? 'W' : a;
+  const R = d.record || {}, known = d.known || [], played = (R.w || 0) + (R.l || 0) + (R.d || 0);
+  const lvSpent = d.lv && Object.values(d.lv).some(v => v > 0);
+  const note = (id, arg) => { const T = lessonText(c, key, { id, arg }); if (T) coachNote(d, id, T.title, T.lines); };
+  if (d.level > 1 || d.points > 0 || lvSpent) note('stats');
+  if (known.some(id => !startKnown.includes(id))) note('move');
+  if (d.finKnown && d.finKnown.length > 1) note('fin');
+  if (d.aux && d.aux.known.length) note('aux');
+  if (Object.values(EVOLVE).some(to => known.includes(to))) note('evolve');
+  if ((d.syn && d.syn.length) || (d.flags && d.flags.synTutor)) note('follow');
+  if (d.day > 1 || played) note('street');
+  if (played) note('first', {});
+  C.due = [];
+  // the special matches they have fought: no card before the next one
+  for (const h of d.history || []) if (h.sp) C.seen['sp:' + h.sp] = 1;
+}
+// what this session's work already told (a lesson in the practice ring): a note, no visit
+function coachQuiet(c, id, arg) {
+  const d = c.d; if (coachSeen(d, id)) return;
+  const key = a => ({ info: 'Tab', grab: 'K', aux: 'I', fin: 'Space', down: 'S', dodge: 'L', up: 'W' }[a] || a);
+  const T = lessonText(c, key, arg !== undefined ? { id, arg } : { id });
+  if (T) coachNote(d, id, T.title, T.lines);
+}
+
+// ---- the first special match of each kind: a card before the bell (목적 · 방법 · 주의), once per career
+function spKey(cfg) {
+  if (!cfg) return null;
+  if (cfg.special) return cfg.special;
+  if (cfg.mode === 'rumble' || cfg.mode === 'tag' || cfg.mode === 'royal') return cfg.mode;
+  if (cfg.falls) return 'falls';
+  if (cfg.iron) return 'iron';
+  return null;
+}
+const SP_CARDS = {
+  ladder: { name: '래더 매치', goal: () => '매달린 가방을 떼어 내면 승리. KO·핀폴은 없다.',
+    how: k => `링 가운데 사다리 앞에서 ${k('grab')}로 펼치고 ${k('up')}로 오른다. 꼭대기에서 바늘이 초록 칸에 들 때 ${k('grab')}.`,
+    note: k => `오르는 상대는 ${k('grab')}로 끌어내리거나 사다리를 접어라 (에너지). 가방을 다 떼기 전에 맞으면 떨어진다.` },
+  cage: { name: '스틸 케이지', goal: () => 'KO·핀폴, 또는 철창 벽을 올라 넘어가면 승리.',
+    how: k => `로프 끝에서 ${k('up')}로 철창을 오른다. 꼭대기를 넘어 바깥 바닥에 닿으면 탈출이다.`,
+    note: k => `링 밖으로 던질 수 없고 장외 카운트도 없다. 오르는 상대는 ${k('grab')}로 끌어내려라.` },
+  weapons: { name: '무기 소모전', goal: () => '링 안 3카운트 핀폴만 승리.',
+    how: k => `링 아래 양쪽 보관칸 앞에서 ${k('up')}·${k('down')}로 무기를 고르고 ${k('interact')}로 꺼낸다. 들고 ${k('atk')}로 휘두른다.`,
+    note: () => '장외 카운트가 없다. 무기는 쓸 때마다 닳는다.' },
+  wave: { name: '파도 매치', goal: () => 'KO만 승리. 핀폴도 장외 카운트도 없다.',
+    how: () => '첫 큰 파도가 한쪽 로프를 끊고, 큰 파도가 올 때마다 갑판이 한쪽으로 기운다.',
+    note: () => '끊긴 로프 쪽은 막아 주는 게 없다. 기운 쪽 끝을 조심해라.' },
+  deck: { name: '붕괴 갑판전', goal: () => '링 위 3카운트 핀폴만 승리.',
+    how: () => '가운데 판은 강한 메치기 두 번에 무너진다. 금 간 판 위에서 한 번 더 메치면 상대가 아래층으로 떨어진다.',
+    note: k => `떨어지면 양쪽 끝 사다리에서 ${k('up')}로 올라와라. 핀폴은 링 위에서만 센다.` },
+  cell: { name: '헬 인 어 셀', goal: () => 'KO나 핀폴만이 끝이다.',
+    how: () => '링 밖 바닥까지 거대한 철창으로 덮여 있다. 밖으로 나가서도 계속 싸운다.',
+    note: () => '장외 카운트가 없다. 도망칠 데도 없다.' },
+  rumble: { name: '만선 럼블', goal: () => '끝까지 남은 한 명이 이긴다.',
+    how: () => '선수들이 차례로 들어온다. 로프 근처에서 던져 톱로프 너머로 떨어뜨리면 탈락이다.',
+    note: () => 'KO·핀폴은 없다. 나도 넘어가면 끝이니 로프 앞을 조심해라.' },
+  royal: { name: '배틀로얄', goal: () => '마지막까지 남으면 승리.',
+    how: () => '모두가 처음부터 링에 있다. KO시키거나 톱로프 너머로 던져 떨어뜨린다.',
+    note: () => '여럿이 한꺼번에 덤빈다. 로프 앞을 조심해라.' },
+  tag: { name: '태그 대전', goal: () => '상대 팀을 KO나 핀폴로 이기면 승리.',
+    how: k => `링에는 한 명씩. 자기 코너의 동료 앞에서 ${k('down')}로 교대한다.`,
+    note: () => '지친 채 버티지 말고 교대해서 체력을 아껴라. 동료가 잡혀 있으면 들어가 끊어 줘라.' },
+  falls: { name: '3판 2선승', goal: () => '폴을 두 번 먼저 따면 승리.',
+    how: () => 'KO·핀폴·링 밖 10카운트가 각각 한 폴이다. 한 폴이 끝나면 다시 붙는다.',
+    note: () => '한 폴 내줘도 끝이 아니다. 화면 위 점수를 봐라.' },
+  iron: { name: '아이언맨 매치', goal: () => '시간이 끝날 때 폴을 더 많이 딴 쪽이 이긴다.',
+    how: () => 'KO·핀폴·링 밖 10카운트마다 한 폴. 정해진 시간 동안 계속 싸운다.',
+    note: () => '앞서면 지키고, 뒤지면 몰아붙여라. 남은 시간을 봐라.' },
+};
+// the card for this match if it is the first of its kind (marked seen and noted right away)
+function spCard(c, cfg, key) {
+  const d = c.d, k = spKey(cfg), S = k && SP_CARDS[k];
+  if (!S || coachSeen(d, 'sp:' + k)) return null;
+  const card = { key: k, name: S.name, rows: [['목적', S.goal(key)], ['방법', S.how(key)], ['주의', S.note(key)]] };
+  coachNote(d, 'sp:' + k, `${S.name} 안내`, card.rows.map(([a, b]) => `{y}${a}{/} ${b}`));
+  return card;
+}
+
+return { coachState, coachDue, coachNote, lessonText, coachCheck, coachSteps, coachMigrate, coachQuiet, spKey, spCard, COACH_TAB, FATIGUE_WARN, LESSONS, coachSeen, SP_CARDS };
+})();
 // ---- world/harbor.js
 __m["world/harbor.js"] = (function () {
 // 부두 복구와 세계 무대. Once the LEVIATHAN is at the bottom of the sea (선항 레슬링, the third wave) a sign goes up at the old pier past
@@ -12626,6 +12815,7 @@ const { AUX, AUX_DEFAULT, AUX_SLOT3_LV, auxSlotOpen } = __m["data/auxMoves.js"];
 const { BR, isBR, brState, brAfterMatch, brOffer, brLobbyFix } = __m["world/blackRope.js"];
 const { RV, rvState, rvMigrate, rvDue, rvTerms, rvAfter, rvFinal, habitAdd } = __m["world/rivalStory.js"];
 const { champPool, contenderOf, openFoe, royaltyK, champDay, champAfter, reign } = __m["world/champion.js"];
+const { coachState, coachDue, coachMigrate, spKey } = __m["world/coach.js"];
 const { RNG, clamp, deepClone, fmtMoney, josa } = __m["core/util.js"];
 const { Save } = __m["core/SaveManager.js"];
 const { CHARACTERS, ROSTER_IDS } = __m["data/characters.js"];
@@ -12800,6 +12990,7 @@ class Career {
     });
     c.d.league = c.newLeague(1);
     c.d.aux = { known: [], slots: [null, null, null] };   // 보조 기술 (I): none until 파식대 학원's lessons
+    coachState(c.d);   // 백 관장's visits start empty (an old save without it gets its notes in migrate)
     c.frontOnly();
     c.save(true);
     return c;
@@ -12819,6 +13010,7 @@ class Career {
   }
   // old saves: 이동 속도 + 점프력 become 민첩성 (the larger level; the smaller one comes back as points), 크리티컬 starts at 0
   migrate() {
+    const coachOld = !this.d.coach;   // (from before 백 관장's visits: see the end)
     this.d.injury = injuryValue(this.d.injury);
     rvMigrate(this.d);   // careers from before 서도현's chapters: the bouts fought count as chapters
     // careers from before the I slots (2026-12-03) keep the two 보조 기술 they fought with, and are told about them once
@@ -12844,7 +13036,10 @@ class Career {
     }
     // Very old saves used Fog King as the placeholder for a vacant title.
     if (!this.d.flags.champion && this.d.champ === 'fogking' && !this.d.flags.fogTitle) this.d.champ = null;
-    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {}; }
+    this.d.yahang = this.d.yahang || { wins: 0, king: 0, met: 0 }; this.d.items = this.d.items || {}; this.d.gear = this.d.gear || {}; this.d.npc = this.d.npc || {}; this.d.events = this.d.events || {}; this.d.buffs = this.d.buffs || {}; if (this.d.lv && this.d.lv.brk == null) this.d.lv.brk = 0; if (this.d.lv && this.d.lv.agi == null) { const L = this.d.lv, s = L.spd || 0, j = L.jump || 0; L.agi = Math.max(s, j); this.d.points = (this.d.points || 0) + Math.floor(Math.min(s, j)); L.spd = L.jump = 0; } if (this.d.lv && this.d.lv.crit == null) this.d.lv.crit = 0; if (this.d.dda == null) this.d.dda = 0; if (this.d.mitb === undefined) this.d.mitb = null; if (this.d.champ === undefined) this.d.champ = null; if (!this.d.mastery) this.d.mastery = {}; oceanMigrate(this.d); if (['PORT_RECONSTRUCTION', 'WORLD_WRESTLING_UNLOCKED'].includes(this.d.ow.state) && !this.d.harbor) harborBegin(this.d); if (!this.d.story) this.d.story = this.storyFromHistory(); this.frontOnly(); if (!this.d.syn) this.d.syn = []; if (!this.d.synPaid) this.d.synPaid = {};
+    if (coachOld) coachMigrate(this, this.startKnown());   // what they already have: in the notes, no visits
+  }
+  startKnown() { const S = STYLE_BASE[this.d.style] || STYLE_BASE.all; return Array.from(new Set(Object.values(S.moves.front).concat(Object.values(S.moves.rear), [S.moves.catch, S.moves.counter]))); }
   // rear grabs are gone: the moves from the old rear slots go to Q/E/R + K once those are open (and stay known)
   frontOnly() { const M = this.d.moves; if (!M || !M.front) return; M.career = 1; const R = M.rear || {}; for (const [s, r] of [['q', 'n'], ['e', 'b'], ['r', 'u']]) { if (M.front[s] === undefined) M.front[s] = null; if (!M.front[s] && R[r] && slotOpen(this.d, s) && !Object.values(M.front).includes(R[r])) M.front[s] = R[r]; } if (M.front.fk === undefined) M.front.fk = null; }
   // careers from before the story log: the first match, win and loss from the history if it still holds them all
@@ -13400,7 +13595,7 @@ class Career {
     if (lv0 < AUX_SLOT3_LV && d.level >= AUX_SLOT3_LV) out.lines.push('보조 기술(I) 셋째 칸 열림! Tab → 상황 기술에서 넣자');
     out.rankAfter = this.rank;
     this.trackFog(out.rankBefore, heldBefore, !!c && ['official', 'title'].includes(kind) && !res.quit && !res.result.forfeit && res.result.how !== 'nocontest');
-    d.lastResult = { won, draw, opp: c ? c.oppName : '', kind, how: res.result.how, day: d.day, inj: out.injury, rank: out.rankAfter, oppId: c ? c.opp : null, season: d.season };
+    d.lastResult = { won, draw, opp: c ? c.oppName : '', kind, how: res.result.how, day: d.day, inj: out.injury, rank: out.rankAfter, oppId: c ? c.opp : null, season: d.season, sp: spKey(res.match && res.match.cfg) || undefined };
     d.history.push(d.lastResult); if (d.history.length > 40) d.history.shift();
     if (kind !== 'practice') this.markStory(d.lastResult);
     d.seasonLog.matches.push(d.lastResult);
@@ -13416,10 +13611,11 @@ class Career {
     if (d.known.includes(id)) return;
     d.known.push(id);
     this.markNew('moves', id);
+    if (MOVES[id]) coachDue(d, 'move', id);   // 백 관장: equip it (Tab → 기술)
     // a move that completes a 시너지 (both moves now owned): news for the town
     for (const k in SYNERGY) { const S = SYNERGY[k]; if (!(d.syn || []).includes(k) && needMoves(S).includes(id) && synReady(d.known, S) && (S.kind === 'syn' || d.synText)) (d.synNews || (d.synNews = [])).push(k); }
   }
-  learnSynergy(id) { const d = this.d; if (SYNERGY[id] && !d.syn.includes(id)) { d.syn.push(id); this.markNew('syn', id); } }
+  learnSynergy(id) { const d = this.d; if (SYNERGY[id] && !d.syn.includes(id)) { d.syn.push(id); this.markNew('syn', id); coachDue(d, 'follow'); } }
   // new in Tab (2026-12-03): moves, 시너지 and evolutions not looked at yet. The town screen points at Tab under the goal
   // until the 기술 / 시너지 page has been opened; unspent stat points stay on it until they are spent.
   markNew(kind, id) { const N = this.d.tabNew || (this.d.tabNew = { moves: [], syn: [], evo: [] }); if (!N[kind]) N[kind] = []; if (!N[kind].includes(id)) N[kind].push(id); }
@@ -13477,7 +13673,7 @@ class Career {
   learnAux(id) {
     const A = this.d.aux || (this.d.aux = { known: [], slots: [null, null, null] });
     if (!AUX[id] || A.known.includes(id)) return false;
-    A.known.push(id); this.markNew('aux', id);
+    A.known.push(id); this.markNew('aux', id); coachDue(this.d, 'aux', id);
     const i = A.slots.findIndex((s, k) => !s && auxSlotOpen(this.d, k));
     if (i >= 0) A.slots[i] = id;
     return true;
@@ -13493,7 +13689,7 @@ class Career {
   equipSpecial(kind, id) { if (MOVES[id] && this.d.known.includes(id) && MOVES[id].pos === kind) this.d.moves[kind] = id; }
   // finishers you can switch between (Tab → 기술 → F)
   finKnown() { const d = this.d; if (!d.finKnown) d.finKnown = [d.finisher]; if (!d.finKnown.includes(d.finisher)) d.finKnown.unshift(d.finisher); return d.finKnown; }
-  learnFinisher(id) { const L = this.finKnown(); if (FINISHERS[id] && !L.includes(id)) L.push(id); }
+  learnFinisher(id) { const L = this.finKnown(); if (FINISHERS[id] && !L.includes(id)) { L.push(id); coachDue(this.d, 'fin', id); } }
   // ---- move mastery ----
   masteryPower() { const o = {}, M = this.d.mastery || {}; for (const k in M) { const lv = masteryLv(M[k]); if (lv) o[k] = lv * MASTERY.bonus; } return o; }
   masteryOf(k) { return (this.d.mastery || {})[k] || 0; }
@@ -13517,7 +13713,7 @@ class Career {
     const to = EVOLVE[from], known = this.d.known;
     if (!MOVES[to] || known.includes(to)) return null;
     known.push(to);
-    this.markNew('evo', to);
+    this.markNew('evo', to); coachDue(this.d, 'evolve', { from, to });
     if (MOVES[to].autoEquip !== false) this.swapMove(from, to);
     return to;
   }
@@ -17822,42 +18018,67 @@ const { UI } = __m["render/palette.js"];
 const { LOOKS } = __m["data/looks.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const fresh = v => { v.hp = v.maxHp; v.stun = v.maxStun; };
+// every step starts from the middle of the ring, both on their feet, nothing held, no pin, no count (2026-12-04: a foe sent
+// over the top rope used to start the next step out there)
+function place(m, h, v, gap = 90) {
+  if (m.pin) m.breakPin('tut');
+  for (const L of m.links.slice()) { if (L.kind === 'hold') m.grapple.breakLink(L, 'tut'); else m.wrestle.unlink(L); }
+  for (const f of [h, v]) {
+    f.dropRag(); f.atk = null; f.climb = null; f.side = 'in'; f.y = m.arena.matY; f.vx = f.vy = 0; f.ground = true; f.inv = 0;
+    f.boost = 0; f.running = false; f.dash = false; f.outCount = 0; f.follow = null; f.strongDown = false; f.set('IDLE', { force: true });
+  }
+  h.x = m.arena.mid - gap / 2 - 20; v.x = h.x + gap; h.face = 1; v.face = -1;
+  m.tutCount = false; m.rules.ringOut = 'none';   // (the practice's own: no count outside)
+}
+// flat on his back where he stands, and he stays down (the pin steps)
+function floor(m, v, t = 30) {
+  v.downTime = t; v.downClock = 0; v.postMove = false; v.strongDown = true; v.stun = Math.min(v.stun, 1);
+  v.dropRag(); v.atk = null; v.lieClip = 'downSup'; v.set('DOWN', { force: true }); m.anim.freezeBlend(v, .2);
+}
+const airHit = (e, h) => e.a === h && e.d && e.d.air && !e.d.dive && !e.d.auxGrab;
+const CHAPTERS = ['움직임', '공중 공격', '타격과 방어', '잡기와 기술', '링 활용', '이기는 법', '피니셔'];
+// 2026-12-04: seven chapters of what every match needs; the rest (연계·시너지, 잡은 채 Space, I 상황 기술, Tab) 백 관장 tells
+// when it first comes up in the career (world/coach.js)
 const TUTORIAL = [
-  { say: '좋아, 링에 올라왔군. 먼저 몸부터 풀자. {y}A{/}·{y}D{/}로 좌우로 움직여 봐.', goal: '좌우로 움직이기', need: 1.5,
+  // ---- 1 움직임
+  { ch: 0, say: '좋아, 링에 올라왔군. 먼저 몸부터 풀자. {y}A{/}·{y}D{/}로 좌우로 움직여 봐.', goal: '좌우로 움직이기', need: 1.5,
     check: (m, h, v, T, dt) => (Math.abs(h.vx) > 40 ? dt : 0) },
-  { say: '같은 방향을 {y}두 번 빠르게{/} 누르고 그대로 꾹 누르고 있으면 {y}돌진{/}이다. 돌진해서 로프에 몸을 튕겨 봐!', goal: '돌진해서 로프에 튕기기', need: 1,
+  { ch: 0, say: '같은 방향을 {y}두 번 빠르게{/} 누르고 그대로 꾹 누르고 있으면 {y}돌진{/}이다. 돌진해서 로프에 몸을 튕겨 봐!', goal: '돌진해서 로프에 튕기기', need: 1,
     on: { rope: (e, h) => e.f === h } },
-  { say: '{y}W{/}는 점프다. 두 번 뛰어 봐. 링 바닥이 꺼지진 않으니 걱정 말고.', goal: '점프 두 번', need: 2,
+  { ch: 0, say: '{y}W{/}는 점프다. 두 번 뛰어 봐. 링 바닥이 꺼지진 않으니 걱정 말고.', goal: '점프 두 번', need: 2,
     on: { jump: (e, h) => e.f === h } },
-  { say: '이제 상대다. 도현아, 신입 상대 좀 해 줘라! …{y}J{/}를 연타하면 3단 콤보야. 3연타를 끝까지 맞혀 봐.', goal: 'J 3연타 맞히기', need: 1,
-    setup: (m, h, v) => { v.ai.behavior = 'idle'; fresh(v); m.practice.stunLock = false; },
+  // ---- 2 공중 공격
+  { ch: 1, say: '도현아, 신입 상대 좀 해 줘라! …공중에서도 때릴 수 있다. {y}W{/}로 뛰어올라 {y}J{/}! {y}드롭킥{/}이다. 도현이한테 맞혀 봐.', goal: '점프 J로 드롭킥 맞히기', need: 1,
+    setup: (m, h, v) => { v.ai.behavior = 'idle'; },
+    on: { hit: airHit } },
+  { ch: 1, say: '로프에 튕겨 나온 직후에 뛰면 더 높이, 더 세게 날아간다. 돌진해서 로프 반동 → 바로 {y}W{/} → {y}J{/}! {y}반동 드롭킥{/}이다.', goal: '로프 반동 뒤 점프 J 맞히기', need: 1,
+    setup: (m, h, v) => { v.ai.behavior = 'idle'; },
+    on: { hit: (e, h) => airHit(e, h) && (h.jumpBoost || 1) >= B.moveRopeHit - 1e-6 } },
+  { ch: 1, say: '달리는 중에 {y}J{/}는 {y}달리기 공격{/}이다. 돌진하다가 상대 앞에서 그대로 {y}J{/}!', goal: '달리며 J 맞히기', need: 1,
+    setup: (m, h, v) => { v.ai.behavior = 'idle'; },
+    on: { hit: (e, h) => e.a === h && e.d && !!e.d.run } },
+  // ---- 3 타격과 방어
+  { ch: 2, say: '{y}J{/}를 연타하면 3단 콤보야. 3연타를 끝까지 맞혀 봐.', goal: 'J 3연타 맞히기', need: 1, gap: 60,
+    setup: (m, h, v) => { v.ai.behavior = 'idle'; },
     on: { hit: (e, h) => e.a === h && e.combo >= 3 }, check: (m, h, v) => { if (v.stun < v.maxStun * .4) v.stun = v.maxStun; return 0; } },
-  { say: '이번엔 도현이가 때린다. {y}S{/}를 누르고 막아. 맞는 바로 그 순간에 누르면 {y}패리{/}야. 상대가 휘청하지!', goal: '막기 2번 (패리는 2번으로 쳐 준다)', need: 2,
-    setup: (m, h, v) => { v.ai.behavior = 'attack'; v.ctrl = 'dummy'; fresh(v); },
+  { ch: 2, say: '이번엔 도현이가 때린다. {y}S{/}를 누르고 막아. 맞는 바로 그 순간에 누르면 {y}패리{/}야. 상대가 휘청하지!', goal: '막기 2번 (패리는 2번으로 쳐 준다)', need: 2,
+    setup: (m, h, v) => { v.ai.behavior = 'attack'; v.ctrl = 'dummy'; },
     on: { block: (e, h) => (e.v === h ? 1 : 0), parry: (e, h) => (e.v === h ? 2 : 0) } },
-  { say: '{y}L{/}은 회피다. 공격이 날아오는 순간 누르면 피하면서 그대로 던져 버리지. 한 번 피해 봐.', goal: '공격 피하기 또는 반격', need: 1,
+  { ch: 2, say: '{y}L{/}은 회피다. 공격이 날아오는 순간 누르면 피하면서 그대로 던져 버리지. 한 번 피해 봐.', goal: '공격 피하기 또는 반격', need: 1,
+    setup: (m, h, v) => { v.ai.behavior = 'attack'; },
     on: { dodge: (e, h) => e.f === h, counter: (e, h) => e.f === h } },
-  { say: '계속 때려서 노란 {y}기절 저항{/} 줄을 다 깎으면 상대가 쓰러진다. 쓰러진 상대에게 다가가 {y}K{/}로 잡아!', goal: '쓰러뜨리고 K로 잡기', need: 1,
-    setup: (m, h, v) => { v.ai.behavior = 'idle'; fresh(v); v.stun = v.maxStun * .35; },
+  // ---- 4 잡기와 기술
+  { ch: 3, say: '계속 때려서 노란 {y}기절 저항{/} 줄을 다 깎으면 상대가 쓰러진다. 쓰러진 상대에게 다가가 {y}K{/}로 잡아!', goal: '쓰러뜨리고 K로 잡기', need: 1, gap: 60,
+    setup: (m, h, v) => { v.ai.behavior = 'idle'; v.stun = v.maxStun * .35; },
     on: { grab: (e, h) => e.a === h } },
-  { say: '잡은 다음 {y}K{/}만 누르면 기본기, {y}→+K{/}·{y}←+K{/}·{y}W+K{/}·{y}S+K{/}마다 기술이 다르다. 레슬링 기술을 두 번 걸어 봐.', goal: '레슬링 기술 2번', need: 2,
+  { ch: 3, keep: true, say: '잡은 다음 {y}K{/}만 누르면 기본기, {y}→+K{/}·{y}←+K{/}·{y}W+K{/}·{y}S+K{/}마다 기술이 다르다. 레슬링 기술을 두 번 걸어 봐.', goal: '레슬링 기술 2번', need: 2,
     setup: (m, h, v) => { m.practice.stunLock = true; },
     on: { moveStart: (e, h) => e.a === h && !e.fin } },
-  { say: '기술을 맞힌 뒤 연계 게이지가 뜨면 화면 아래 키를 눌러라. 바디 슬램 뒤 {y}점프 + J{/}는 엘보 드롭 {y}시너지{/}, 수플렉스 뒤 {y}K{/}는 한 번 더 거는 {y}연계{/}다. DDT 뒤 {y}S{/}는 핀! 커리어에선 시너지는 내가, 연계는 파식대 학원이 가르쳐 준다. 오늘은 다 열어 뒀으니 하나 이어 봐.', goal: '기술 뒤 연계 1번', need: 1,
-    setup: (m, h, v) => { m.practice.stunLock = true; fresh(v); },
-    on: { followUp: (e, h) => e.a === h } },
-  { say: '잡은 채 {y}Space{/}는 에너지 기술이다. {y}로프 근처{/}에서는 상대를 로프에 걸쳐 놓고 차는 {y}로프 회전 킥{/}, 링 가운데서는 {y}어깨 메기{/}. 에너지는 오늘만 채워 주마.', goal: '잡고 Space로 에너지 기술', need: 1,
-    setup: (m, h, v) => { m.practice.stunLock = true; fresh(v); h.fin = Math.max(h.fin, 40); },
-    check: (m, h) => { if (h.fin < 30 && !h.link) h.fin = 40; return 0; },
-    on: { special: (e, h) => e.a === h } },
-  { say: '쓰러진 상대 옆에서 {y}S{/}를 누르면 {y}핀폴{/}이다. 심판이 바닥을 두 번 칠 때까지 눌러 봐.', goal: '핀폴 카운트 2', need: 1,
-    setup: (m, h, v) => { m.practice.stunLock = true; },
-    on: { count: (e, h, v, m) => { if (e.pin && e.a === h && e.n >= 2) { m.breakPin('let'); return true; } return false; } } },
-  { say: '{y}조르기{/}는 누운 상대를 꺾어 체력과 기절 저항을 깎는 기술이다. 잡고 {y}K{/}로 백브레이커, 끝나는 순간 {y}K{/}를 한 번 더 누르면 {y}등 꺾기 조르기{/}! 오늘만 백브레이커를 빌려주지.', goal: '백브레이커 뒤 K로 조르기 걸기', need: 1,
-    setup: (m, h, v, T) => { m.practice.stunLock = true; fresh(v); T.moves0 = h.moves; h.moves = JSON.parse(JSON.stringify(h.moves)); h.moves.front.n = 'backbreaker'; },
+  { ch: 3, say: '{y}조르기{/}는 누운 상대를 꺾어 체력과 기절 저항을 깎는 기술이다. 잡고 {y}K{/}로 백브레이커, 끝나는 순간 {y}K{/}를 한 번 더 누르면 {y}등 꺾기 조르기{/}! 오늘만 백브레이커를 빌려주지.', goal: '백브레이커 뒤 K로 조르기 걸기', need: 1, gap: 60,
+    setup: (m, h, v, T) => { m.practice.stunLock = true; T.moves0 = h.moves; h.moves = JSON.parse(JSON.stringify(h.moves)); h.moves.front.n = 'backbreaker'; },
     on: { moveStart: (e, h) => e.a === h && !!e.mv.sub } },
-  { say: '거꾸로 조르기에 걸리면 {y}J{/}를 연타해서 빠져나와야 한다. 체력이 많이 남았을수록 빨리 풀린다. 센 놈한테 잡히면 눌러야 할 키가 {y}K{/}·{y}L{/}로 갑자기 바뀌니, 머리 위 키를 잘 봐라! 도현아, 걸어 봐라!', goal: '연타로 조르기 풀기', need: 1,
-    setup: (m, h, v, T) => { if (T.moves0) { h.moves = T.moves0; T.moves0 = null; } m.practice.stunLock = false; fresh(h); fresh(v); T.subT = .8; },
+  { ch: 3, say: '거꾸로 조르기에 걸리면 {y}J{/}를 연타해서 빠져나와야 한다. 체력이 많이 남았을수록 빨리 풀린다. 센 놈한테 잡히면 눌러야 할 키가 {y}K{/}·{y}L{/}로 갑자기 바뀌니, 머리 위 키를 잘 봐라! 도현아, 걸어 봐라!', goal: '연타로 조르기 풀기', need: 1, gap: 50,
+    setup: (m, h, v, T) => { fresh(h); T.subT = .8; },
     check: (m, h, v, T, dt) => {   // 도현 puts the hold on again until the player breaks out
       if (h.link || v.link || !h.alive || !v.alive) return 0;
       T.subT -= dt;
@@ -17865,26 +18086,50 @@ const TUTORIAL = [
       return 0;
     },
     on: { subEscape: (e, h) => e.v === h } },
-  { say: '이제 하늘을 날아 보자. 로프 끝 코너 앞에서 {y}W{/}로 올라가. 위에서 {y}A·D{/}로 방향을 고르고 {y}J{/}로 다이빙!', goal: '코너에서 다이빙', need: 1,
-    setup: (m) => { m.practice.stunLock = true; },
+  // ---- 5 링 활용
+  { ch: 4, say: '이제 하늘을 날아 보자. 로프 끝 코너 앞에서 {y}W{/}로 올라가. 위에서 {y}A·D{/}로 방향을 고르고 {y}J{/}로 다이빙!', goal: '코너에서 다이빙', need: 1,
+    setup: (m, h, v) => { m.practice.stunLock = true; v.ai.behavior = 'idle'; },
     on: { dive: (e, h) => e.f === h } },
-  { say: '링 밖으로 나갈 땐 로프 앞에서 {y}S{/}를 누른 채 로프 쪽 방향키. 돌아올 땐 링 옆에서 {y}W{/}. 실전에선 밖에 있는 동안 카운트가 올라가니 10 전에 돌아와야 해. 나갔다 들어와 봐!', goal: '링 밖으로 나갔다가 다시 들어오기', need: 2,
-    setup: (m, h, v, T) => { T.outStage = 0; m.practice.stunLock = true; },
+  { ch: 4, say: '링 밖으로 나갈 땐 로프 앞에서 {y}S{/}를 누른 채 로프 쪽 방향키. 돌아올 땐 링 옆에서 {y}W{/}. 나갔다 들어와 봐!', goal: '링 밖으로 나갔다가 다시 들어오기', need: 2,
+    setup: (m, h, v, T) => { T.outStage = 0; v.ai.behavior = 'idle'; },
     check: (m, h, v, T) => {
       if (T.outStage === 0 && h.side === 'out' && h.st !== 'EXIT_RING') { T.outStage = 1; return 1; }
       if (T.outStage === 1 && h.side === 'in' && h.st !== 'ENTER_RING') { T.outStage = 2; return 1; }
       return 0;
     } },
-  { say: '돌진하다가 서 있는 상대에게 {y}I{/}! 돌진 기술이다. {y}I{/}는 그때그때 상황에 맞는 기술을 쓰는 키다. 게이지가 조금 필요한데, 오늘은 내가 채워 주마.', goal: '돌진 중 I로 돌진 기술', need: 1,
-    setup: (m, h, v) => { m.practice.stunLock = false; fresh(v); h.fin = Math.max(h.fin, 40); h.sigCd = 0; },
-    check: (m, h) => { if (h.fin < B.dashSigCost) h.fin = 40; return 0; },
-    on: { dashSig: (e, h) => e.f === h } },
-  { say: '마지막이다. 게이지가 가득 차면 {y}Space{/}로 {y}피니셔{/}! 이번만 공짜로 채워 주지.', goal: '피니셔 쓰기', need: 1,
-    setup: (m, h, v) => { h.fin = B.finMax; fresh(v); },
+  // ---- 6 이기는 법
+  { ch: 5, say: '경기는 {y}핀폴 3카운트{/}로 이긴다. 쓰러진 상대 옆에서 {y}S{/}! …그런데 체력이 많이 남은 놈은 금방 빠져나온다. 한번 걸어 봐.', goal: '핀폴 걸기 (빠져나가는 걸 보자)', need: 1, gap: 70,
+    setup: (m, h, v, T) => { v.ai.behavior = 'idle'; floor(m, v); T.kicked = 0; },
+    check: (m, h, v, T, dt) => { T.downT = keepDown(m, v, T.downT, dt); return 0; },
+    on: { count: (e, h, v, m) => { if (e.pin && e.a === h && m.pin) m.pin.kick = m.pin.need; return false; }, kickout: (e, h) => e.a === h } },
+  { ch: 5, say: '봤지? 그래서 먼저 때리고 기술을 걸어 {y}체력{/}을 깎아야 한다. 오늘은 내가 깎아 놨다. 이번엔 3카운트까지!', goal: '체력을 깎은 상대에게 3카운트', need: 1, gap: 70,
+    setup: (m, h, v) => { v.ai.behavior = 'idle'; v.hp = v.maxHp * .2; floor(m, v); },
+    check: (m, h, v, T, dt) => { if (m.pin && m.pin.a === h) m.pin.kick = 0; v.hp = Math.min(v.hp, v.maxHp * .2); T.downT = keepDown(m, v, T.downT, dt); return 0; },
+    on: { count: (e, h) => e.pin && e.a === h && e.n >= 3 } },
+  { ch: 5, say: '링 밖에 있으면 심판이 {y}카운트{/}를 센다. {y}10{/}이 되면 그대로 {y}패배{/}다! 밖으로 나가서 카운트 {y}5{/}까지 들은 다음 링 안으로 돌아와.', goal: '링 밖 카운트 5까지 버티고 돌아오기', need: 2,
+    setup: (m, h, v, T) => { T.outStage = 0; v.ai.behavior = 'idle'; m.tutCount = true; m.rules.ringOut = 'count'; },
+    check: (m, h, v, T) => {
+      h.outCount = Math.min(h.outCount, 8);   // never a count out here
+      if (T.outStage === 1 && h.side === 'in' && h.st !== 'ENTER_RING') { T.outStage = 2; return 1; }
+      return 0;
+    },
+    on: { count: (e, h, v, m, T) => { if (e.out && e.f === h && e.n >= 5 && T.outStage === 0) { T.outStage = 1; return true; } return false; } } },
+  // ---- 7 피니셔
+  { ch: 6, say: '마지막이다. 게이지가 가득 차면 {y}Space{/}로 {y}피니셔{/}! 이번만 공짜로 채워 주지.', goal: '피니셔 쓰기', need: 1,
+    setup: (m, h, v) => { h.fin = B.finMax; v.ai.behavior = 'idle'; },
     check: (m, h) => { if (h.fin < B.finMax && !h.finPhase && h.st !== 'FINISHER') h.fin = B.finMax; return 0; },
     on: { finisherStart: (e, h) => e.f === h } },
 ];
-const EVENTS = ['rope', 'jump', 'hit', 'block', 'parry', 'dodge', 'counter', 'grab', 'moveStart', 'count', 'dive', 'dashSig', 'finisherStart', 'followUp', 'subEscape', 'special'];
+// the pin steps: he stays down until pinned; got up somehow (a stray hit), he is put down again a moment later
+function keepDown(m, v, t = 0, dt) {
+  if (m.pin) return 0;
+  if (v.st === 'DOWN') { v.downClock = 0; return 0; }
+  if (v.link || v.st === 'PINNED') return 0;
+  t += dt; if (t > 1) { floor(m, v); return 0; }
+  return t;
+}
+const EVENTS = ['rope', 'jump', 'hit', 'block', 'parry', 'dodge', 'counter', 'grab', 'moveStart', 'count', 'kickout', 'dive', 'finisherStart', 'subEscape'];
+const chapterSteps = ch => TUTORIAL.filter(s => s.ch === ch).length;
 
 class Tutorial {
   constructor(scene) {
@@ -17896,17 +18141,24 @@ class Tutorial {
   get v() { return this.m.fighters.find(f => f !== this.h); }
   get step() { return TUTORIAL[this.i]; }
   begin(i) {
+    const prev = this.step;
     this.i = i; this.n = 0; this.doneT = 0;
-    const st = this.step;
-    if (!st) { this.text = '합격이다! 이 정도면 링에 올라도 창피하진 않겠군. 나머지는 실전에서 배워라.'; this.endT = 2.6; this.s.game.audio.sfx('good'); return; }
+    const st = this.step, m = this.m, h = this.h, v = this.v;
+    if (this.moves0) { h.moves = this.moves0; this.moves0 = null; }   // the backbreaker was lent for one step
+    if (!st) { m.practice.stunLock = false; m.tutCount = false; m.rules.ringOut = 'none'; this.text = '합격이다! 이 정도면 링에 올라도 창피하진 않겠군. 연계나 시너지, 상황 기술 같은 건 네가 처음 마주칠 때 내가 찾아가서 알려 주마.'; this.endT = 3.2; this.s.game.audio.sfx('good'); return; }
+    if (!prev || prev.ch !== st.ch) this.chT = 2.4;
     this.text = st.say;
-    if (st.setup) st.setup(this.m, this.h, this.v, this);
+    if (!st.keep || !(h.link || v.link)) {
+      m.practice.stunLock = false; v.ai.behavior = 'idle';
+      place(m, h, v, st.gap || 90); fresh(h); fresh(v);
+    }
+    if (st.setup) st.setup(m, h, v, this);
     this.s.game.audio.sfx('ui');
   }
   event(k, e) {
     const st = this.step;
     if (!st || this.doneT > 0 || !st.on || !st.on[k]) return;
-    const r = st.on[k](e, this.h, this.v, this.m);
+    const r = st.on[k](e, this.h, this.v, this.m, this);
     if (r) this.progress(r === true ? 1 : r);
   }
   progress(k) {
@@ -17915,8 +18167,9 @@ class Tutorial {
     if (this.n >= st.need) { this.doneT = 1.4; this.text = pick(['좋아! 바로 그거야.', '그렇지! 몸이 기억하는군.', '훌륭해. 다음으로 가자.', '오, 제법인데?']); this.s.game.audio.sfx('good'); }
   }
   skip() { if (this.step) this.begin(this.i + 1); }
+  skipChapter() { const st = this.step; if (!st) return; let j = this.i + 1; while (TUTORIAL[j] && TUTORIAL[j].ch === st.ch) j++; this.begin(j); }
   update(dt) {
-    this.t += dt;
+    this.t += dt; if (this.chT > 0) this.chT -= dt;
     if (this.endT > 0) { this.endT -= dt; if (this.endT <= 0 && !this.finished) { this.finished = true; this.s.tutorialDone(true); } return; }
     const st = this.step;
     if (!st) return;
@@ -17934,13 +18187,21 @@ class Tutorial {
     rect(u, '#05060f', x + 5, y + 5, 42, 42); rect(u, '#1b2450', x + 6, y + 6, 40, 40);
     drawPortrait(u, LOOKS.trainer, this.doneT > 0 || this.endT > 0 ? 'happy' : 'neutral', x + 6, y + 6, 40, { px: 2, dy: 4 });
     drawText(u, '백 관장', x + 54, y + 3, { size: 11, color: '#ff8a2b' });
-    drawText(u, `기초 훈련 ${Math.min(this.i + 1, TUTORIAL.length)}/${TUTORIAL.length} · ${this.s.game.input.label('pause')} 건너뛰기`, x + w - 8, y + 3, { size: 11, align: 'r', color: UI.dim });
+    if (st) { const k = TUTORIAL.slice(0, this.i).filter(s => s.ch === st.ch).length + 1; drawText(u, `${st.ch + 1}/${CHAPTERS.length}장 ${CHAPTERS[st.ch]} · ${k}/${chapterSteps(st.ch)} · ${this.s.game.input.label('pause')} 건너뛰기`, x + w - 8, y + 3, { size: 11, align: 'r', color: UI.dim }); }
     lines.forEach((l, k) => drawText(u, l, x + 54, y + 16 + k * 13, { size: 11, color: '#eef2ff' }));
     if (st && this.doneT <= 0) {
       drawText(u, '목표: ' + st.goal, x + 54, y + 17 + lines.length * 13, { size: 11, color: '#ffd65a' });
       gauge(u, x + w - 128, y + 20 + lines.length * 13, 120, 5, this.n / st.need, 'fin', { col: '#6be38a' });
     }
     u.restore();
+    if (st && this.chT > 0) {   // the chapter's name, up top for a moment
+      const a = Math.min(1, (2.4 - this.chT) * 4, this.chT * 2), bw = 260, bx = (VIEW_W - bw) / 2;
+      u.save(); u.globalAlpha = Math.max(0, a);
+      panel(u, bx, 46, bw, 44, { accent: '#ff8a2b', bg: '#0e1330', alpha: .92 });
+      drawText(u, `기초 훈련 ${st.ch + 1}장`, VIEW_W / 2, 52, { size: 11, align: 'c', color: '#ff8a2b' });
+      drawText(u, CHAPTERS[st.ch], VIEW_W / 2, 66, { align: 'c', color: '#ffffff', bold: true });
+      u.restore();
+    }
   }
 }
 
@@ -17961,13 +18222,13 @@ class TutorialOffer {
     rect(u, '#05060f', 128, 92, 82, 82); rect(u, '#1b2450', 129, 93, 80, 80);
     drawPortrait(u, LOOKS.trainer, 'neutral', 129, 93, 80, { px: 3, dy: 10 });
     drawText(u, '백 관장', 222, 92, { color: '#ff8a2b', bold: true });
-    wrapText('링에 오르기 전에 기초부터 배우고 가라. 이동, 공격, 막기, 잡기, 기술, 핀폴, 다이빙, 피니셔까지. 5분이면 된다.', 290, 11).forEach((l, i) => drawText(u, l, 222, 114 + i * 15, { size: 11, color: '#eef2ff' }));
+    wrapText('링에 오르기 전에 기초부터 배우고 가라. 움직임부터 이기는 법, 피니셔까지 7장. 5분이면 된다. 나머지는 실전에서 처음 마주칠 때 내가 알려 주마.', 290, 11).forEach((l, i) => drawText(u, l, 222, 114 + i * 15, { size: 11, color: '#eef2ff' }));
     ['기초 훈련 받기 (추천)', '건너뛰기 (훈련장 관장에게 나중에 받을 수 있다)'].forEach((t, i) => { const on = this.sel === i, y = 200 + i * 26; rect(u, on ? '#3a2a1a' : '#141a36', 140, y, 360, 22); if (on) rect(u, '#ff8a2b', 140, y, 2, 22); drawText(u, (on ? '▶ ' : '  ') + t, 150, y + 5, { size: 11, color: on ? '#ffffff' : UI.dim }); });
     prompt(u, ['↑↓'], '고르기', 250, 262, {}); prompt(u, ['Enter'], '결정', 330, 262, {});
   }
 }
 
-return { Tutorial, TutorialOffer, TUTORIAL };
+return { Tutorial, TutorialOffer, CHAPTERS, TUTORIAL };
 })();
 // ---- scenes/MatchScene.js
 __m["scenes/MatchScene.js"] = (function () {
@@ -18002,6 +18263,7 @@ const { BALANCE: B } = __m["data/balance.js"];
 const { DIFFICULTY } = __m["combat/AIController.js"];
 const { J, JN, Joints } = __m["anim/skeleton.js"];
 const { drawPortrait } = __m["render/head.js"];
+const { LOOKS } = __m["data/looks.js"];
 const { Save } = __m["core/SaveManager.js"];const { MOVES } = __m["data/moves.js"];
 const { SYNERGY } = __m["data/synergy.js"];
 // told once per browser (Save 'tips'); when() runs every frame of a fight
@@ -18009,6 +18271,9 @@ const tipSeen = (id, set) => { const T = Save.get('tips', {}) || {}; if (set) { 
 const TIPS = [
   { id: 'space', when: (m, h) => h.link && h.link.kind === 'hold' && h.link.a === h && h.link.pos === 'front' && h.fin >= SPECIALS[m.combo.holdSpecialId(h)],
     text: (inp, m, h) => { const id = m.combo.holdSpecialId(h); return `잡은 채 ${inp.label('fin')}: 에너지 기술. 로프 근처면 ${MOVES.ropeKick.name} (에너지 ${SPECIALS.ropeKick}), 링 가운데면 ${MOVES.shoulderLift.name} (에너지 ${SPECIALS.shoulderLift}). 지금은 ${MOVES[id].name}.`; } },
+  // 2026-12-04: what the basics no longer teach, told the first time it is there
+  { id: 'follow', when: (m, h) => !!h.follow, text: () => '연계 게이지! 게이지가 닳기 전에 화면 아래 키를 누르면 다음 기술로 이어진다. 정해진 두 기술을 이으면 시너지 — 훨씬 세다.' },
+  { id: 'aux', when: (m, h) => m.aux.options(h).some(o => o.ok), text: (inp, m, h) => { const o = m.aux.options(h).find(x => x.ok); return `${inp.label('aux')}: ${o ? o.name : '상황 기술'}! ${inp.label('aux')}는 그 상황에서만 나가는 기술을 쓰는 키다. 게이지가 조금 든다.`; } },
 ];
 const MOVES_NAME = id => (MOVES[id] ? MOVES[id].name : id);
 const SYN_A = id => (SYNERGY[id] ? SYNERGY[id].a : null);
@@ -18422,6 +18687,12 @@ class MatchScene {
     if (this.pre && m.phase === 'intro' && (!m.entrance || m.entrance.done) && m.introT > (m.cfg.introTime || 3.2) - .15) this.startPreTalk();
     if (this.talk && m.phase !== 'intro') { this.talk.close(); }   // never let the talk outlive the intro
     if (this.talk) { this.talk.update(dt); m.update(dt); this.hud.update(dt, m); this.ar.update(dt, m.hype); this.camera(dt); return; }
+    // 백 관장's card before the first special match of its kind (world/coach.js, 2026-12-04): the bell waits for Enter
+    if (this.cfg.coachCard && !this.cardDone && m.phase === 'fight' && !this.online) {
+      const K = this.card || (this.card = { t: 0 }); K.t += dt;
+      if (K.t > .6 && (inp.menuPressed('confirm') || inp.menuPressed('cancel'))) { this.cardDone = true; this.card = null; g.audio.sfx('ok'); inp.clear(); }
+      this.hud.update(dt, m); this.ar.update(dt, m.hype); this.camera(dt); return;
+    }
     if (this.online && this.netLost) { if (inp.menuPressed('confirm') || inp.menuPressed('cancel')) this.finish(true); return; }
     if (inp.pressed('pause') && m.phase !== 'end' && !this.paused && !m.cashInShow && !m.cfg.claimPlayerCashIn) { this.paused = true; this.sel = 0; g.audio.sfx('ui'); if (!this.online) return; }
     // human input
@@ -18457,6 +18728,26 @@ class MatchScene {
     if (this.tip) { this.tip.t += dt; if (this.tip.t > this.tip.life) this.tip = null; return; }
     if (!h || this.tut || this.lesson || this.online || m.phase !== 'fight' || !h.alive) return;
     for (const T of TIPS) if (!tipSeen(T.id) && T.when(m, h)) { this.tip = { text: T.text(this.game.input, m, h), t: 0, life: 6 }; tipSeen(T.id, true); return; }
+  }
+  drawCard(u) {
+    const C = this.cfg.coachCard, K = this.card, a = Math.min(1, K.t * 4), w = 440, x = (VIEW_W - w) / 2;
+    const rows = C.rows.map(([k, t]) => [k, wrapText(t, w - 110, 11)]), h = 62 + rows.reduce((n, r) => n + r[1].length * 13 + 8, 0) + 18, y = Math.max(40, (330 - h) / 2);
+    u.save(); u.globalAlpha = a;
+    fade(u, .45);
+    panel(u, x, y, w, h, { accent: '#ff8a2b', bg: '#0e1330', alpha: .96 });
+    rect(u, '#05060f', x + 10, y + 10, 40, 40); rect(u, '#1b2450', x + 11, y + 11, 38, 38);
+    drawPortrait(u, LOOKS.trainer, 'neutral', x + 11, y + 11, 38, { px: 2, dy: 4 });
+    drawText(u, '백 관장 · 처음 하는 경기', x + 60, y + 12, { size: 11, color: '#ff8a2b' });
+    drawText(u, C.name, x + 60, y + 27, { color: '#ffffff', bold: true });
+    let yy = y + 58;
+    for (const [k, L] of rows) {
+      drawText(u, k, x + 22, yy, { size: 11, color: '#ffd65a', bold: true });
+      L.forEach((l, i) => drawText(u, l, x + 70, yy + i * 13, { size: 11, color: '#eef2ff' }));
+      yy += L.length * 13 + 8;
+    }
+    if (K.t > .6) prompt(u, ['Enter'], '시작', x + w - 70, y + h - 16, {});
+    drawText(u, '관장 노트에 적어 뒀다', x + 22, y + h - 15, { size: 11, color: UI.faint });
+    u.restore();
   }
   drawTip(u) {
     const T = this.tip, a = Math.min(1, T.t * 5, (T.life - T.t) * 2), lines = wrapText(T.text, 420, 11), w = 448, x = (VIEW_W - w) / 2, h = 10 + lines.length * 13, y = 314 - h;   // at the bottom: the grab menu is up top
@@ -18533,7 +18824,7 @@ class MatchScene {
   tutorialDone(completed) { this.tutDone = !!completed; this.finish(true); }
   pauseItems() {
     if (this.online) return [{ label: '계속', act: () => { this.paused = false; } }, { label: '기권하고 나가기', act: () => { this.paused = false; this.finish(true); } }];
-    if (this.tut) return [{ label: '계속하기', act: () => { this.paused = false; this.game.input.clear(); } }, { label: '이 단계 건너뛰기', act: () => { this.tut.skip(); this.paused = false; this.game.input.clear(); } }, { label: '조작법', act: () => this.game.showControls(this) }, { label: '기초 훈련 끝내기', act: () => this.tutorialDone(false) }];
+    if (this.tut) return [{ label: '계속하기', act: () => { this.paused = false; this.game.input.clear(); } }, { label: '이 단계 건너뛰기', act: () => { this.tut.skip(); this.paused = false; this.game.input.clear(); } }, { label: '이 장 건너뛰기', act: () => { this.tut.skipChapter(); this.paused = false; this.game.input.clear(); } }, { label: '조작법', act: () => this.game.showControls(this) }, { label: '기초 훈련 끝내기', act: () => this.tutorialDone(false) }];
     const P = this.m.practice;
     const items = [{ label: '계속하기', act: () => { this.paused = false; this.game.input.clear(); } }, { label: '조작법', act: () => this.game.showControls(this) }, { label: '디버그 표시', value: this.debug ? '켬' : '끔', act: () => { this.debug = !this.debug; }, cycle: () => { this.debug = !this.debug; } }];
     if (P) {
@@ -18588,6 +18879,7 @@ class MatchScene {
     this.drawBubbles(u, cam);
     if (this.tut && !this.paused) this.tut.draw(u, cam);
     if (this.tip && !this.paused) this.drawTip(u);
+    if (this.card && !this.paused) this.drawCard(u);
     if (this.lesson && !this.paused) this.drawLesson(u);
     if (this.talk) this.talk.draw(u);
     if (m.phase === 'intro') { drawText(u, `${this.game.input.label('confirm')} 건너뛰기`, 632, 346, { size: 11, align: 'r', color: UI.dim, outline: '#05060f' }); }
@@ -21233,7 +21525,7 @@ class AuxLessonMenu extends Menu {
 // finisher), the tab's list on the left, everything about the selected line in the panel on the right, and this
 // tab's keys at the bottom. Nothing is said twice and nothing runs over an edge.
 const POS_NAMES = { front: '정면 잡기', rear: '정면 잡기' }, SLOT_KEYS = SLOT_KEY;
-const INFO_TABS = [['능력치', '#6be38a'], ['커리어', '#49d6ff'], ['기술', '#ffd65a'], ['소지품', '#ff9ad5'], ['시너지', '#c98aff'], ['상황 기술', '#ff8a2b'], ['라이벌', '#49d6ff']];
+const INFO_TABS = [['능력치', '#6be38a'], ['커리어', '#49d6ff'], ['기술', '#ffd65a'], ['소지품', '#ff9ad5'], ['시너지', '#c98aff'], ['상황 기술', '#ff8a2b'], ['라이벌', '#49d6ff'], ['관장 노트', '#ff8a2b']];
 // 상황 기술: how each counter with energy goes (COUNTERS' keys), and the page's groups in order
 const COUNTER_HOW = { dash: '돌진 기술이나 서 있는 몸으로 날아드는 다이브에 맞기 직전 L', run: '달려오며 치는 공격에 맞기 직전 L', heavy: '서서 치는 큰 공격에 맞기 직전 L', stomp: '쓰러져 있을 때 짓밟기에 맞기 직전 L' };
 const SIT_GROUPS = [['aux', 'I 보조 기술 칸', '파식대 학원 강습으로 배운다'], ['i', 'I 그 밖의 상황', '누구나'], ['space', 'Space 에너지 기술', '정면으로 잡은 뒤'], ['corner', '코너', '앉히기 · 코너 위'], ['counter', 'L 에너지 반격', '맞기 직전']];
@@ -21317,6 +21609,7 @@ class InfoMenu extends Menu {
     if (this.tab === 2) { const r = []; for (const s of ['n', 'f', 'b', 'u', 'd', 'q', 'e', 'r', 'fk']) r.push({ pos: 'front', s }); r.push({ pos: 'catch' }, { pos: 'counter' }); return r; }
     if (this.tab === 3) return ['bandage', 'bigBandage', 'champBandage', 'drink'].filter(k => (d.items[k] || 0) > 0);
     if (this.tab === 5) return this.sitRows();
+    if (this.tab === 7) return (d.coach && d.coach.notes || []).map((n, i) => i).reverse();   // 관장 노트: the newest first
     if (this.tab === 4) {   // learnable first, then learned, then the ones still missing a move
       if (!d.synBook) return [];
       return synRows(d).map((id, i) => [id, i]).sort((a, b) => SYN_ORDER[synStatus(d, a[0])] - SYN_ORDER[synStatus(d, b[0])] || a[1] - b[1]).map(e => e[0]);
@@ -21381,7 +21674,7 @@ class InfoMenu extends Menu {
     if (T === 0) return `↑↓ 고르기 · Enter 포인트 쓰기 · ${base}`;
     if (T === 2) return `↑↓ 고르기 · Enter 기술 바꾸기 · F 피니셔 바꾸기 · ${base}`;
     if (T === 3) return this.rows().length ? `↑↓ 고르기 · Enter 쓰기 · ${base}` : base;
-    if (T === 4) return this.rows().length ? `↑↓ 고르기 · ${base}` : base;
+    if (T === 4 || T === 7) return this.rows().length ? `↑↓ 고르기 · ${base}` : base;
     return base;
   }
   draw(u) {
@@ -21391,7 +21684,7 @@ class InfoMenu extends Menu {
     panel(u, 12, 10, 616, 340, { accent: col });
     this.drawTabs(u);
     this.drawHeader(u);
-    [this.drawStats, this.drawCareer, this.drawMoves, this.drawItems, this.drawSynergy, this.drawSituation, this.drawRival][T].call(this, u, col);
+    [this.drawStats, this.drawCareer, this.drawMoves, this.drawItems, this.drawSynergy, this.drawSituation, this.drawRival, this.drawNotes][T].call(this, u, col);
     drawText(u, this.keysText(), 320, 331, { size: 11, align: 'c', color: UI.faint });
     if (this.pickFin) this.drawFinPick(u);
     if (this.pick) this.drawPick(u);
@@ -21403,8 +21696,8 @@ class InfoMenu extends Menu {
       const step = Math.floor(600 / INFO_TABS.length), tw0 = step - 4, x = 20 + i * step, on = i === this.tab, badge = i === 0 && d.points > 0 ? d.points : i === 2 ? this.c.newCount('moves') + this.c.newCount('evo') : i === 4 ? ready + this.c.newCount('syn') : i === 5 ? this.c.newCount('aux') : i === 6 && d.rivalCall ? '!' : 0;
       rect(u, on ? '#26315f' : '#111735', x, 16, tw0, 20);
       if (on) rect(u, col, x, 34, tw0, 2);
-      const tw = textWidth(name, 14, 1, on), bw = badge ? textWidth(String(badge), 11) + 8 : 0, tx = x + tw0 / 2 - (tw + (badge ? bw + 4 : 0)) / 2;
-      drawText(u, name, tx, 19, { color: on ? '#ffffff' : UI.dim, bold: on });
+      const bw = badge ? textWidth(String(badge), 11) + 8 : 0, big = textWidth(name, 14, 1, on) + (badge ? bw + 4 : 0) <= tw0 - 4, tw = big ? textWidth(name, 14, 1, on) : textWidth(name, 11), tx = x + tw0 / 2 - (tw + (badge ? bw + 4 : 0)) / 2;
+      drawText(u, name, tx, big ? 19 : 21, { size: big ? 14 : 11, color: on ? '#ffffff' : UI.dim, bold: on && big });
       if (badge) { rect(u, i === 0 ? '#2f8a4a' : '#8a6a1a', tx + tw + 4, 20, bw, 13); drawText(u, String(badge), tx + tw + 4 + bw / 2, 21, { size: 11, align: 'c', color: '#ffffff' }); }
     });
   }
@@ -21524,6 +21817,29 @@ class InfoMenu extends Menu {
     drawText(u, fitText(top ? `서도현이 노리는 버릇: ${habitName(top)}` : '아직 서도현이 노릴 만한 버릇은 없다', 282), 328, 234, { size: 11, bold: !!top, color: top ? '#ff8a8a' : '#c9d4ff' });
     H.forEach(([k, v], i) => { const y = 252 + i * 14; drawText(u, fitText(habitName(k), 118), 328, y, { size: 11, color: k === top ? '#ff8a8a' : '#c9d4ff' }); gauge(u, 452, y + 4, 156, 5, Math.min(1, v / (RV.habitMin * 2)), 'stun', {}); });
     drawText(u, fitText('같은 기술만 쓰면 경기 중에 읽힌다 · 경기마다 옅어진다', 282), 328, 298, { size: 11, color: UI.faint });
+  }
+  // ---- 관장 노트 (2026-12-04): what 백 관장 told on his visits and before special matches, the newest first
+  drawNotes(u, col) {
+    const d = this.c.d, N = (d.coach && d.coach.notes) || [], R = this.rows();
+    infoHead(u, '관장 노트', 24, 78, col, `${N.length}개`);
+    if (!R.length) { wrapText('아직 적힌 게 없다. 새로운 걸 처음 마주치면 백 관장이 찾아와 알려 주고, 여기 적어 둔다.', 360, 11).forEach((l, i) => drawText(u, l, 30, 100 + i * 14, { size: 11, color: UI.dim })); return; }
+    const VIS = 11;
+    if (this.sel < this.top) this.top = this.sel;
+    if (this.sel >= this.top + VIS) this.top = this.sel - VIS + 1;
+    R.slice(this.top, this.top + VIS).forEach((k, j) => {
+      const n = N[k], i = this.top + j, y = 94 + j * 20, on = i === this.sel;
+      infoRow(u, 22, y, 370, 18, on, col);
+      drawText(u, fitText(n.title, 270), 30, y + 3, { size: 11, color: on ? '#ffffff' : '#c9d4ff' });
+      drawText(u, `${n.season > 1 ? n.season + '시즌 ' : ''}${n.day}일차`, 384, y + 3, { size: 11, align: 'r', color: UI.faint });
+    });
+    if (this.top > 0) drawText(u, '▲', 384, 82, { size: 11, align: 'r', color: UI.dim });
+    if (this.top + VIS < R.length) drawText(u, `▼ ${R.length - this.top - VIS}개 더`, 384, 94 + VIS * 20, { size: 11, align: 'r', color: UI.dim });
+    const n = N[R[this.sel]];
+    if (!n) return;
+    const P = infoPane(u, 400, 78, 218, 240, col);
+    P.label('백 관장');
+    P.title(n.title, '#ffd65a');
+    for (const l of n.lines) { P.text(l, '#eef2ff', 8); P.gap(4); }
   }
   // ---- 기술: the slots in three groups on the left; the move, its mastery and evolution on the right
   drawMoves(u, col) {
@@ -22158,6 +22474,7 @@ __m["world/WorldScene.js"] = (function () {
 const { meetCine, raidCine, raidWonCine, raidLostCine, allianceCine } = __m["world/brStory.js"];
 const { rvState, topHabit } = __m["world/rivalStory.js"];
 const { callOutDue, callOutCine, champGoal, reign } = __m["world/champion.js"];
+const { coachDue, coachCheck, coachSteps, coachSeen, coachQuiet, spCard } = __m["world/coach.js"];
 const { rivalCallCine, rivalPreTalk, rivalAfterSteps, habitBellText, nightGymDue, nightGymCine, raidHelpDue, raidHelpLines } = __m["world/rivalScenes.js"];
 const { Career } = __m["world/CareerManager.js"];
 const { yahangSteps, yahangOf, fogClearsCine } = __m["world/yahang.js"];
@@ -22299,6 +22616,7 @@ class WorldScene {
     if (due) { this.oceanBeat(due); return; }
     if (!instant && floorOfLoc(id) && this.onBoard(id)) return;
     if (!instant && d.flags.synTutorDue && !d.flags.synTutor && (id === 'lobby' || id === 'gym' || id === 'street') && this.synTutorCome()) return;
+    if (!instant && id === 'street' && d.flags.metBoss) coachDue(d, 'street');   // 백 관장 follows you out the first time (coachTick)
     // the pier: the fund is full (A NEW WAVE), then 구만석 사장 brings the invitation to the world stage
     if ((id === 'street' || id === 'lobby') && !instant && !this.endBusy && !d.ending) {
       if (harborFull(d)) { this.endBusy = true; this.playCine(newWaveCine(this), { onEnd: () => { this.endBusy = false; } }); return; }
@@ -22551,6 +22869,7 @@ class WorldScene {
           cfg.events = (cfg.events || []).concat({ kind: 'revengeFinisher', who, at: 18 + (d.day % 4) * 6, claim: () => c.markRevengeRunIn(who) });
         }
       }
+      if (cfg.career && !['practice', 'spar', 'synLesson', 'auxLesson', 'tutorial', 'questTeach'].includes(kind)) { const inp = this.game.input, card = spCard(c, cfg, a => (inp ? inp.label(a) : a)); if (card) cfg.coachCard = card; }   // 백 관장's card before the bell (MatchScene)
       cfg.oceanAd = oceanAd(d);
       d.x = this.player.x;
       c.save();
@@ -22674,8 +22993,9 @@ class WorldScene {
     if (kind === 'questSpar') { this.finishQuest('spar', res.won ? QUEST.sparWin : 0); c.spendSlot(1).forEach(m => this.toast(m, '#ffb347')); c.save(); return; }
     if (kind === 'questTeach') { if (res.lesson) this.finishQuest('teach'); else this.toast('아직 기술을 보여 주지 못했다.', '#c9d4ff'); c.save(); return; }
     if (kind === 'auxLesson') { const X = AUX[offer.aux]; if (res.lesson) { c.learnAux(offer.aux); c.save(); this.game.audio.sfx('good'); this.toast(`보조 기술 습득: ${X.name} — Tab → 상황 기술에서 I 칸을 확인하자`, '#ff8a2b'); } else { c.save(); this.toast('강습을 끝까지 하지 못했다. 다음엔 수업료 없이 다시 받는다.', '#ffb347'); } return; }
-    if (kind === 'synLesson') { const S = SYNERGY[offer.syn]; if (res.lesson) { c.learnSynergy(offer.syn); if (offer.tutor || c.d.flags.synTutorDue === offer.syn) { c.d.flags.synTutor = 1; c.d.flags.synTutorDue = null; } c.save(); this.game.audio.sfx('good'); this.toast(`시너지 습득: ${S.name}`, '#6be38a'); this.lesson = offer.tutor ? [{ who: 'trainer', text: `그거다! ${S.name}. 시너지는 그렇게 잇는 거다.` }, { who: 'trainer', text: '다른 조합은 사전(Tab → 시너지)에 다 나와 있다. 두 기술을 갖추면 노랗게 뜬다. 그땐 수업료 들고 와라. 하하!' }] : [{ who: 'trainer', text: `그거다. ${S.name}. 몸이 기억할 때까지 링에서 써 봐라.` }]; } else this.toast('수업을 끝내지 못했다. 다시 오면 수업료 없이 가르쳐 준다.', '#c9d4ff'); return; }
+    if (kind === 'synLesson') { const S = SYNERGY[offer.syn]; if (res.lesson) { c.learnSynergy(offer.syn); coachQuiet(c, 'follow'); if (offer.tutor || c.d.flags.synTutorDue === offer.syn) { c.d.flags.synTutor = 1; c.d.flags.synTutorDue = null; } c.save(); this.game.audio.sfx('good'); this.toast(`시너지 습득: ${S.name}`, '#6be38a'); this.lesson = offer.tutor ? [{ who: 'trainer', text: `그거다! ${S.name}. 시너지는 그렇게 잇는 거다.` }, { who: 'trainer', text: '다른 조합은 사전(Tab → 시너지)에 다 나와 있다. 두 기술을 갖추면 노랗게 뜬다. 그땐 수업료 들고 와라. 하하!' }] : [{ who: 'trainer', text: `그거다. ${S.name}. 몸이 기억할 때까지 링에서 써 봐라.` }]; } else this.toast('수업을 끝내지 못했다. 다시 오면 수업료 없이 가르쳐 준다.', '#c9d4ff'); return; }
     const sum = c.applyResult(kind === 'spar' ? 'practice' : kind, res, { offer });
+    if (kind !== 'practice' && kind !== 'spar' && !res.quit && res.human && !coachSeen(c.d, 'first')) { const H = res.human; coachDue(c.d, 'first', { won: !!res.won, draw: !!res.draw, how: res.result && res.result.how, moves: H.moves || 0, follows: H.follows || 0, guards: H.guards || 0, taken: H.maxHp ? H.dmgTaken / H.maxHp : 0, fin: H.finUses || 0, syn: (c.d.syn || []).length }); }
     // the official match cut short: the harbour, the ship, the dark hall, and three sailors in the ring
     if (res.result && res.result.interrupted) { c.save(); this.oceanBusy = true; const was = offer && CHARACTERS[offer.opp] ? offer.opp : null; this.playCine(invasionCine(this, () => { this.oceanBusy = false; this.startMatch('oceanSpecial', { opp: 'owchief', oppName: '선항 레슬링', kind: 'oceanSpecial', reward: OCEAN.special.money, fame: OCEAN.special.fame, difficulty: c.d.season >= 2 ? 'expert' : 'hard', was }); })); return; }
     if (kind === 'yahang' && res.won) { yahangOf(c.d).wins++; c.save(); }
@@ -22779,6 +23099,7 @@ class WorldScene {
     if (this.overlays.length) { this.overlays[this.overlays.length - 1].update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.dialog) { this.dialog.update(dt); this.physics(p, dt, 0); p.pose(dt); for (const a of this.npcs) a.pose(dt); return; }
     if (this.c.d.synNews && this.c.d.synNews.length && !fading) { const k = this.c.d.synNews.shift(), S = SYNERGY[k], d1 = this.c.d; if (S && S.kind === 'syn' && !d1.flags.synTutor && !d1.flags.synTutorDue) { d1.flags.synTutorDue = k; this.c.save(); this.synTutorCome(); } if (S) this.toast(`시너지가 추가되었습니다: ${needMoves(S).map(synName).join(' + ')} → ${S.name} (${S.kind === 'syn' ? '백 관장' : '파식대 학원'})`, '#ffd65a'); }
+    if (!fading && this.coachTick(dt)) return;
     if (this.c.d.flags.auxTip === 'due' && !fading) { this.c.d.flags.auxTip = 1; this.c.save(); this.say([{ who: null, name: '알림', text: `{y}${this.game.input.label('aux')} 키 보조 기술{/}이 생겼다. 지금 쓰던 두 기술은 그대로다. ${this.game.input.label('info')} → {y}상황 기술{/}에서 칸에 넣고 빼며, 조건·에너지·숙련도도 거기서 본다.` }, { who: null, name: '알림', text: `새 보조 기술은 부두의 {y}파식대 학원{/}에서 연습 링 강습으로 배운다. 칸은 둘, 레벨 ${AUX_SLOT3_LV}에 하나 더 열린다.` }]); return; }
     if (this.c.d.flags.seasonEnd && !fading) { this.c.d.flags.seasonEnd = false; this.open(new Menus.SeasonEndMenu(this)); return; }
     if (!fading && this.loc === 'lobby' && !this.oceanBusy && !this.endBusy && this.offerFogFight(true)) return;
@@ -23020,6 +23341,23 @@ class WorldScene {
     steps.push({ act: () => this.startMatch('synLesson', { syn: id, kind: 'synLesson', tutor: !!o.tutor }) });
     this.say(steps);
   }
+  openInfo(tab) { this.open(new Menus.InfoMenu(this, tab)); }
+  // 백 관장's visits (world/coach.js, 2026-12-04): one at a time, in the lobby, the gym or on the street, never in the
+  // middle of anything; he walks over from his spot in the gym or in from the side elsewhere. The approach goes with the
+  // room (enter() clears approachers), so leaving before he gets there only puts the visit off.
+  coachTick(dt) {
+    const c = this.c, d = c.d;
+    this.coachClock = (this.coachClock || 0) + dt;
+    if (this.coachClock > 1) { this.coachClock = 0; coachCheck(c); }
+    if (this.coachWait > 0) { this.coachWait -= dt; return false; }
+    const C = d.coach;
+    if (!C || !C.due.length || !d.flags.metBoss || this.approachers.length || this.synTutorBusy || this.endBusy || this.oceanBusy || this.escaping || !['lobby', 'gym', 'street'].includes(this.loc)) return false;
+    const item = C.due[0];
+    let a = this.npcs.find(n => n.id === 'trainer');
+    if (!a) { const N = NPCS.trainer; a = new Actor(N.look, { x: Math.max(40, this.player.x - 240), face: 1, stance: 'hips', id: 'trainer' }); a.idx = this.npcs.length + 1; a.cine = true; this.npcs.push(a); }
+    this.approach(a, () => { this.coachWait = 2.5; const st = coachSteps(this, item); if (st.length) this.say(st); }, { range: 2000, speed: 130, near: 52 });
+    return false;
+  }
   // the first 시너지 you could use: 백 관장 walks over (or is already there in the gym), explains, and teaches it free
   synTutorCome() {
     const d = this.c.d, k = d.flags.synTutorDue;
@@ -23035,6 +23373,8 @@ class WorldScene {
     return [
       { who: 'trainer', text: `어이, 거기! 방금 네 기술 목록 봤다. ${A ? A.name : '앞 기술'}에 ${Bm ? Bm.name : '뒤 기술'}까지, 둘 다 몸에 붙었더군.` },
       { who: 'trainer', text: '서로 다른 기술 둘을 끊지 않고 이으면 {y}시너지{/}라고 한다. 따로 쓸 때보다 훨씬 세게 들어가지. 관중도 좋아하고.' },
+      { who: 'trainer', text: '기술을 맞히면 화면 아래에 {y}연계 게이지{/}와 키가 뜬다. 게이지가 닳기 전에 그 키를 누르면 다음 기술로 이어진다.' },
+      { act: () => coachQuiet(c, 'follow') },
       { who: 'trainer', text: `네 경우엔 이거다. {y}${S.name}{/} — ${S.how}.` },
       { who: 'trainer', text: '두 기술을 다 가졌다고 저절로 이어지진 않아. 몸이 기억해야지. 첫 번째는 공짜로 가르쳐 주마. 다음부터는 수업료를 받는다!' },
       { act: () => { if (!d.synBook) d.synBook = 1; d.synPaid = d.synPaid || {}; d.synPaid[k] = 1; c.save(); this.toast('시너지 사전을 받았다 (Tab → 시너지) · 첫 시너지 수업 무료', '#ffd65a'); } },

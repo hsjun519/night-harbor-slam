@@ -18,6 +18,18 @@ const st = () => ev(`const g=__NHS.game, sc=g.scene, W=sc; const r={scene:sc&&sc
   if (sc && sc.m) Object.assign(r,{phase:sc.m.phase});
   return JSON.stringify(r);`).then(JSON.parse);
 async function walk(code, until, max = 900) { await kd(code); let r; for (let i = 0; i < max; i += 6) { await step(6); r = await st(); if (until(r)) break; } await ku(code); await step(3); return st(); }
+// 백 관장's visits (world/coach.js): wait for whatever is due here, read it, answer '알겠습니다', close a Tab he opened
+async function coachVisits(max = 120) {
+  const said = [];
+  for (let i = 0; i < max; i++) {
+    const q = await ev(`const W=__NHS.game.scene, D=W.dialog, cur=D&&D.cur; return JSON.stringify({ dlg: !!D, text: cur ? (cur.text || cur.prompt || '') : '', choice: !!(cur && cur.choice), ov: (W.overlays||[]).length, due: (W.c && W.c.d.coach && W.c.d.coach.due.length) || 0, ap: (W.approachers||[]).length })`).then(JSON.parse);
+    if (q.ov) { await tap('Escape'); continue; }
+    if (q.dlg) { if (q.text && said[said.length - 1] !== q.text) said.push(q.text); if (q.choice) await tap('ArrowDown'); await tap('KeyE', 2); await step(4); continue; }
+    if (!q.due && !q.ap) return said;
+    await step(30);
+  }
+  return said;
+}
 async function advanceDialog(max = 30) { for (let i = 0; i < max; i++) { const r = await st(); if (!r.dialog) return r; await tap('KeyE', 2); await step(2); } return st(); }
 
 try {
@@ -204,8 +216,14 @@ try {
 
   // ---- clinic: arena -> lobby -> street -> clinic, talk to the doctor, first aid
   r = await walk('KeyA', q => q.prompt && q.prompt.startsWith('door:'), 1800); await tap('KeyF'); await step(50);
+  // in the lobby 백 관장 walks up with a word about the first match (and the stat points it gave)
+  let said = await coachVisits();
+  check(said.some(t => /첫 경기/.test(t)), '백 관장 comes over after the first match', JSON.stringify(said).slice(0, 300));
+  await p.shot('e2e_13b_coach');
   r = await walk('KeyA', q => q.prompt && q.prompt.includes('건물 밖'), 3000); await tap('KeyF'); await step(50);
   r = await st(); check(r.loc === 'street', 'lobby -> street', JSON.stringify(r));
+  said = await coachVisits();   // and follows you out the first time
+  check(said.some(t => /부둣길/.test(t)), '백 관장 shows the street the first time out', JSON.stringify(said).slice(0, 300));
   r = await walk('KeyA', q => q.prompt && q.prompt.includes('항구의원'), 1800); await tap('KeyF'); await step(50);   // out of the front door, the clinic is on the left
   r = await st(); check(r.loc === 'clinic', 'street -> clinic', JSON.stringify(r));
   r = await walk('KeyD', q => q.prompt && q.prompt.startsWith('npc:한 선생'), 1200);
@@ -386,10 +404,19 @@ try {
   await p.shot('e2e_21_basics');
   for (let i = 0; i < 2; i++) { await tap('KeyW'); await step(50); }
   await step(90); T = await tut(); check(T.i === 3, 'basics: two jumps clear step 3', JSON.stringify(T));
-  // walk in with short steps (held, the key makes a run; tapped quickly, a dash: J in either is the lariat), toward wherever 도현 is
-  for (let i = 0; i < 60; i++) { const dx = await ev(`const m=__NHS.game.scene.m; return m.fighters[1].x-m.fighters[0].x`); if (Math.abs(dx) < 40) break; const k = dx > 0 ? 'KeyD' : 'KeyA'; await kd(k); await step(16); await ku(k); await step(22); }
-  for (let k = 0; k < 4; k++) { for (let i = 0; i < 3; i++) { await tap('KeyJ', 2); await step(6); } await step(60); if ((await tut()).i === 4) break; }
-  await step(90); T = await tut(); check(T.i === 4, 'basics: a three-hit string clears step 4', JSON.stringify(T));
+  // 2 공중 공격: walk in with short steps (held, the key makes a run; tapped quickly, a dash: J in either is the lariat), then W and J
+  const walkTo = async gap => { for (let i = 0; i < 60; i++) { const dx = await ev(`const m=__NHS.game.scene.m; return m.fighters[1].x-m.fighters[0].x`); if (Math.abs(dx) < gap) break; const k = dx > 0 ? 'KeyD' : 'KeyA'; await kd(k); await step(16); await ku(k); await step(22); } };
+  await step(60);
+  for (let k = 0; k < 5; k++) { await walkTo(70); await tap('KeyW', 2); await step(8); await tap('KeyJ', 2); await step(70); if ((await tut()).i === 4) break; }
+  await step(90); T = await tut(); check(T.i === 4, 'basics: a jump J (the dropkick) clears step 4', JSON.stringify(T));
+  await p.shot('e2e_21b_basics_air');
+  // the rest of the chapter skipped from the pause menu (이 장 건너뛰기, the third item)
+  await tap('Escape'); await tap('ArrowDown'); await tap('ArrowDown'); await tap('Enter'); await step(10);
+  T = await tut(); const ch3 = await ev(`return __m['scenes/Tutorial.js'].TUTORIAL.findIndex(s => s.ch === 2)`);
+  check(T.i === ch3, 'basics: 이 장 건너뛰기 goes to the next chapter', JSON.stringify({ T, ch3 }));
+  await step(60);
+  for (let k = 0; k < 4; k++) { await walkTo(40); for (let i = 0; i < 3; i++) { await tap('KeyJ', 2); await step(6); } await step(60); if ((await tut()).i === ch3 + 1) break; }
+  await step(90); T = await tut(); check(T.i === ch3 + 1, 'basics: a three-hit string clears its step', JSON.stringify(T));
   const left = await ev(`return __m['scenes/Tutorial.js'].TUTORIAL.length - __NHS.game.scene.tut.i`);   // the basics grow: skip whatever is left
   for (let i = 0; i < left + 1; i++) { await tap('Escape'); await tap('ArrowDown'); await tap('Enter'); await step(4); }
   await step(200);

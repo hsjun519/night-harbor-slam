@@ -89,11 +89,13 @@ const run = (m, n, each) => { for (let i = 0; i < n; i++) { if (each) each(i); m
   const L = h.link;
   check(L && L.stale < 1 && stale.length === 1, `a stale move is told to the screen (${stale.join()})`);
 }
-// ---- the tutorial teaches the Space moves; the one-time tip
+// ---- the Space moves: told by the one-time tip in a match (2026-12-04: no longer a step of the basics, which keep to
+// what every match needs)
 {
   const { TUTORIAL } = await import('../src/scenes/Tutorial.js');
-  const i = TUTORIAL.findIndex(s => s.goal === '잡고 Space로 에너지 기술');
-  check(i > 0 && TUTORIAL[i].on.special && /로프 회전 킥/.test(TUTORIAL[i].say) && /어깨 메기/.test(TUTORIAL[i].say), 'the basics have a Space step (로프 회전 킥 near the ropes, 어깨 메기 in the middle)');
+  const { TIPS } = await import('../src/scenes/MatchScene.js').catch(() => ({ TIPS: null }));
+  check(!TUTORIAL.some(s => /Space로 에너지/.test(s.goal)), 'the basics leave the Space moves to the match tip');
+  if (TIPS) check(TIPS.some(t => t.id === 'space'), 'the one-time Space tip is there');
 }
 
 // ---- the I key (상황 기술): the dash move lives there now; K while dashing is a plain grab
