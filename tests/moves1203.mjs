@@ -268,7 +268,7 @@ function sgn0(x) { return x < 0 ? -1 : 1; }
   const rev = h.link && !h.link.noReverse && h.link.move.revMove === 'ropeLariat';   // it can be turned round (this foe does not try)
   run(m, 150, () => blank(I));
   const dmg = hp0 - v.hp;   // health points: listed 26 x grappling power x the in-ring bonus (no crit on this seed)
-  check(rev && dmg > 22 && v.st !== 'ROPE_HUNG' && h.st === 'APRON', '반동 회전 킥 lands hard (reversible, not reversed here) and the runner ends on the apron', `rev=${rev} dmg=${dmg | 0} v=${v.st} h=${h.st}`);
+  check(rev && dmg > 22 * B.stunPhase.hp && v.st !== 'ROPE_HUNG' && h.st === 'APRON', '반동 회전 킥 lands hard (reversible, not reversed here) and the runner ends on the apron', `rev=${rev} dmg=${dmg | 0} v=${v.st} h=${h.st}`);
   check(cancel === 0, 'nothing cancelled it', cancel);
 }
 {
@@ -409,7 +409,7 @@ const runIn = (m, h, v, I, when, aiH) => {
   check(def === 'cutterLeap' && spent > 14 && spent < 16 && cd > B.dashSigCd - .1, `역습 커터: energy ${B.cutterCounterCost} and the dash move's ${B.dashSigCd} s`, `${def} spent=${spent} cd=${cd}`);
   check(hit && hit.id === 'cutterCounterMove', `pressed ${gap | 0} px out, it catches the runner`, `hit=${hit && hit.id} miss=${miss}`);
   const hp0 = v.hp; run(m, 90, () => { blank(I); blank(J); });
-  check(hp0 - v.hp > 10 || v.dmgTaken > 10, 'a full cutter', v.dmgTaken | 0);
+  check(hp0 - v.hp > 10 * B.stunPhase.hp || v.dmgTaken > 10 * B.stunPhase.hp, 'a full cutter', v.dmgTaken | 0);
   // a foe standing still is not a target
   h.sigCd = 0; h.fin = 40; h.set('IDLE', { force: true }); v.set('IDLE', { force: true }); v.x = h.x + 100; v.vx = 0; v.running = false;
   check(!m.aux.options(h).some(x => x.id === 'cutterCounter'), 'nobody running in: no 역습 커터');

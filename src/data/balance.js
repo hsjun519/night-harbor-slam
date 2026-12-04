@@ -22,6 +22,12 @@ export const BALANCE = {
   habitAir: .5, habitRun: .45, habitDive: .6, habitRev: 2.2, habitMax: 3, habitGap: 6,
   // 반동 작살 (I coming off your own rope rebound) and 역습 커터 (I on somebody running at you; shares the dash move's 6 s)
   ropeSpearCost: 20, cutterCounterCost: 15, cutterCounterRange: 170,
+  // 보조 기술 open a down (2026-12-04): the move does not use up the down's one move (pick them up for another), the down
+  // lasts at least auxDown s, and a foe left lying gets up dazed (auxDazeT s of stagger, no invincibility). Once a down,
+  // and not again on the same foe within auxOpenGap s. The same one again: -25% a time (to 50%). They give no energy
+  // back; 반동 작살 shares the dash move's 6 s. A boss reads the third one of a match at auxBossRead; a rival who
+  // studied it at habitAux.
+  auxOpenGap: 6, auxDown: 1.4, auxDazeT: .5, auxStaleStep: .25, auxBossRead: .35, habitAux: .5,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after
   // getting up another chair only rocks you
   chairDownTime: .9, chairImmune: 3,
@@ -33,6 +39,11 @@ export const BALANCE = {
   // moves allowed per down and how long the body stays down after the last one, by the victim's down count:
   // the first down lets in one move and the victim is back up quickly, so one knockdown cannot decide a match
   moveChainByDown: [1, 2, 2, 3], moveDownTimes: [1.05, 1.4, 1.7, 1.9],
+  // the gauge first, then the body (2026-12-04): while a foe's stun gauge holds, a move takes a share of the whole gauge
+  // (light 25% ... heavy 40% by the move's damage, 보조 기술 30%; a high stun stat a little less, a low one a little more)
+  // and 60% of its damage; a finisher breaks the gauge outright for 80%. With the gauge broken: 120% (a finisher 100%).
+  // Getting up from a down that did not break it gives back at most 15% of the gauge (a broken one: as before).
+  stunPhase: { light: .25, heavy: .4, aux: .3, hpFrom: 12, hpStep: .025, statRef: 110, statMin: .8, statMax: 1.2, hp: .6, finHp: .8, brokenHp: 1.2 }, getUpRefill: .15,
   getUpProtect: .665, hitGetUpProtect: .35, getUpInv: .42,   // getting up: 30% shorter than it was (.95 / .5 / .6)
   mashDown: .07,
   // every wrestler's health is multiplied by this (tuned with tests/sim.mjs so single matches are not over in a minute)
@@ -202,7 +213,8 @@ export const ATTACKS = {
   ropeDropkick: { name: '로프 드롭킥', startup: .07, active: .5, recover: .46, reach: 48, low: -6, high: 58, hp: 9, stun: 20, kb: 300, up: 170, hs: .55, stop: .14, lv: 4, air: 1, push: 120, overRope: 1, wind: 'sp30 hd0 a40/60 b50/60 t100/110 u96/110', hit: 'r-78 sp14 hd24 a34/40 b60/40 t78/4 u84/10', sfx: 'kick2', fallBack: 1 },
   // 보조 기술 flights (2026-12-03): no damage of their own; touching a foe on their feet starts the move named in auxGrab.
   // A miss lands hard (crash: half again the recovery of a missed strike; face down or on the back).
-  ropeSpear: { name: '반동 작살', startup: .05, active: .4, recover: .8, reach: 46, low: 0, high: 66, hp: 0, stun: 0, kb: 0, up: 0, hs: .3, stop: .06, lv: 4, air: 1, crash: 1, auxGrab: 'ropeSpearMove', fallFront: 1, wind: 'sp52 hd-12 a64/64 b40/40 t74/92 u-12/40', hit: 'r74 sp16 hd-26 a104/104 b8/8 t-14/-6 u10/8 lift8', sfx: 'whoosh' },
+  // 반동 작살 (2026-12-04): the run goes on for load s with the shoulder dropping, then the body goes low and flat (launch: [vx, vy])
+  ropeSpear: { name: '반동 작살', startup: .08, active: .34, recover: .8, reach: 46, low: 0, high: 66, hp: 0, stun: 0, kb: 0, up: 0, hs: .3, stop: .06, lv: 4, air: 1, crash: 1, auxGrab: 'ropeSpearMove', fallFront: 1, load: .08, launch: [600, 125], wind: 'sp64 hd-16 a72/60 b46/50 t84/100 u-22/40', hit: 'r74 sp16 hd-26 a104/104 b8/8 t-14/-6 u10/8 lift8', sfx: 'whoosh' },
   cutterLeap: { name: '역습 커터', startup: .08, active: .22, recover: .7, reach: 70, low: -8, high: 92, hp: 0, stun: 0, kb: 0, up: 0, hs: .3, stop: .06, lv: 3, air: 1, crash: 1, auxGrab: 'cutterCounterMove', fallBack: 1, wind: 'sp22 hd-10 a60/40 b60/40 t44/54 u-10/24', hit: 'r-24 sp-8 hd-12 a156/64 b36/30 t24/34 u12/24 lift10', sfx: 'whoosh' },
   wavePopLeap: { name: '파도 굴리기', startup: .03, active: .62, recover: .7, reach: 44, low: 6, high: 104, hp: 0, stun: 0, kb: 0, up: 0, hs: .3, stop: .06, lv: 3, air: 1, crash: 1, auxGrab: 'wavePopMove', beatsGuard: 1, fallFront: 1, wind: 'sp30 hd0 a96/60 b40/40 t60/64 u-20/24', hit: 'r36 sp28 hd-10 a124/124 b20/20 t34/34 u44/44', sfx: 'whoosh' },
   flyingElbow: { name: '플라잉 엘보', startup: .08, active: .5, recover: .4, reach: 34, low: -10, high: 60, hp: 3.8, stun: 21, kb: 150, up: 40, hs: .5, stop: .1, lv: 3, air: 1, push: 80, ground: 1, wind: 'sp-14 hd-6 a150/90 b40/50 t30/50 u-10/60', hit: 'r34 sp16 hd-10 a96/120 b120/20 t0/40 u-30/30', sfx: 'punch3' },

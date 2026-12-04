@@ -242,6 +242,11 @@ export class MatchScene {
     m.on('diveToRopes', e => fx.word('로프까지!', e.v.x - e.a.face * 40, e.v.y - 150, '#9fd6ff', 1.8));   // (above the blow's own word)
     // 버릇 연구: the rival answered the move he studied (and said so before the bell: cfg.habitText)
     m.on('habitRead', e => { fx.word('읽혔다!', e.f.x - e.f.face * 92, e.f.y - 118, '#49d6ff', 2.2); S.flash(.35, .85, 1, .22); cheer(.8); if (isH(e.a) && !this.readTip) { this.readTip = 1; hud.toast(`${josa(e.f.name, '이/가')} 네 ${josa(e.name || '버릇', '을/를')} 읽었다 — 같은 기술만 되풀이하면 또 읽힌다`, '#49d6ff'); } });
+    // 보조 기술 open a down (2026-12-04): pick them up for another move; left alone they get up dazed
+    m.on('auxOpen', e => { fx.word('연계 기회!', e.v.x, e.v.y - 120, '#9be36b', 1.8); if (isH(e.a) && !this.openTip) { this.openTip = 1; hud.toast(`보조 기술로 쓰러뜨렸다 — ${this.game.input.label('grab')}로 일으켜 기술을 하나 더 걸 수 있다. 그냥 두면 비틀거리며 일어난다`, '#9be36b'); } });
+    m.on('dazeRise', e => fx.word('비틀!', e.f.x, e.f.y - 110, '#ffd65a', 1.6));
+    // the gauge holds: moves take a share of it for less damage; the first time a gauge breaks, say what that means
+    m.on('down', e => { if (!e.quiet && !e.fin && !e.chair && !this.phaseTip && m.fighters.some(o => isH(o) && o.isFoe(e.f))) { this.phaseTip = 1; hud.toast('기절 게이지를 깼다 — 이제부터 기술 피해가 커진다 (게이지가 남아 있으면 피해가 줄고 게이지가 크게 깎인다)', '#ffd65a'); } });
     m.on('bell', e => { if (e.start && m.cfg.habitText && !this.habitSaid) { this.habitSaid = 1; hud.toast(m.cfg.habitText, '#49d6ff'); } });
     m.on('divePin', e => fx.word('그대로 핀!', e.a.x, e.a.y - 90, '#ffd65a', 2));
     m.on('moveEnd', e => { if (e.move.id === 'deckHaul' && isH(e.a) && !this.haulDone) { this.haulDone = 1; hud.toast(`링 위로 끌어올렸다! 쓰러진 상대 옆에서 ${this.game.input.label('down')}: 핀폴`, '#ffd65a'); } });   // (when they are down: the tip before it is still up during the throw)

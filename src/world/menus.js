@@ -1,6 +1,7 @@
 // Windows opened in the world: contracts, matches, shop, clinic, food, moves, info (Tab), map, ranking, results.
 import { BR } from './blackRope.js';
 import { RV, rvBoard, rvWhen, topHabit } from './rivalStory.js';
+import { CHAMP, reign, rosterBoard, nextMilestone, royaltyK } from './champion.js';
 import { habitName } from '../data/habits.js';
 import { price as mPrice, stock as mStock, bought as mBought, trend as mTrend, marketNote, WAVE_ITEMS, WEIGHT_FOOD_CAP, waveBooks, discountStock, discountPrice } from './market.js';
 import { SYNERGY, SYN_KIND, synMoves, needMoves, synName, comboOnly } from '../data/synergy.js';
@@ -101,20 +102,24 @@ export class OffersMenu extends Menu {
     const d = this.c.d, list = d.offers;
     this.frame(u, '경기 제안', 40, 26, 560, 304, '#ffd65a');
     if (d.contract) drawText(u, `현재 계약: ${d.contract.oppName} (${d.contract.day}일까지) — 먼저 이 경기를 치러야 새 계약이 가능하다.`, 320, 46, { size: 11, align: 'c', color: '#ffb347' });
-    list.forEach((o, i) => {
-      const y = 62 + i * 56, on = i === this.sel, ch = CHARACTERS[o.opp];
+    const rows = Math.min(4, list.length), start = clamp(Math.min(this.sel, list.length - 1) - rows + 1, 0, Math.max(0, list.length - rows));   // four rows; more scroll (the champion's office)
+    if (start > 0) drawText(u, '▲', 584, 48, { size: 11, align: 'r', color: UI.dim });
+    if (start + rows < list.length) drawText(u, `▼ ${list.length - start - rows}개 더`, 584, 62 + rows * 56 + 2, { size: 11, align: 'r', color: UI.dim });
+    list.slice(start, start + rows).forEach((o, k) => {
+      const i = start + k, y = 62 + k * 56, on = i === this.sel, ch = CHARACTERS[o.opp];
       rect(u, on ? '#26315f' : '#141a36', 52, y, 536, 52); if (on) rect(u, '#ffd65a', 52, y, 2, 52);
       rect(u, '#05060f', 58, y + 4, 44, 44);
-      if (ch) drawPortrait(u, ch.look, 'smug', 58, y + 4, 44, { px: 1, dy: 4 }); else { drawText(u, o.mitb ? '래더' : o.mode === 'rumble' ? '럼블' : '태그', 80, y + 18, { size: 11, align: 'c', color: '#ffd65a' }); }
-      const tag = { normal: '일반', challenge: '도전', stip: '특수', event: '이벤트', title: '타이틀', rival: '라이벌', brmatch: 'BLACK ROPE' }[o.kind];
-      drawText(u, `[${tag}] ${o.oppName}${o.rank ? ` (${o.rank}위)` : ''}`, 110, y + 4, { color: o.kind === 'title' ? '#ffd65a' : '#ffffff' });
+      if (o.open) drawText(u, '?', 80, y + 12, { scale: 2, bold: true, align: 'c', color: '#ffd65a' });   // the open challenge: who answers is shown at the entrance
+      else if (ch) drawPortrait(u, ch.look, 'smug', 58, y + 4, 44, { px: 1, dy: 4 }); else { drawText(u, o.mitb ? '래더' : o.mode === 'rumble' ? '럼블' : '태그', 80, y + 18, { size: 11, align: 'c', color: '#ffd65a' }); }
+      const tag = o.defense ? '방어전' : o.nonTitle ? '논타이틀' : o.open ? '오픈' : { normal: '일반', challenge: '도전', stip: '특수', event: '이벤트', title: '타이틀', rival: '라이벌', brmatch: 'BLACK ROPE', official: '공식' }[o.kind];
+      drawText(u, `[${tag}] ${o.oppName}${o.rank && !o.open ? ` (${o.rank}위)` : ''}`, 110, y + 4, { color: o.kind === 'title' ? '#ffd65a' : '#ffffff' });
       drawText(u, `${matchName(o)} · ${ARENAS[o.arena].name} · AI ${DIFFICULTY[o.difficulty].name} · ${o.day}일까지`, 110, y + 21, { size: 11, color: UI.dim });
-      drawText(u, o.desc, 110, y + 35, { size: 11, color: '#c9d4ff' });
+      drawText(u, fitText(o.desc, 474), 110, y + 35, { size: 11, color: '#c9d4ff' });
       drawText(u, fmtMoney(o.reward), 580, y + 4, { align: 'r', color: UI.money });
       drawText(u, `명성 +${o.fame}`, 580, y + 21, { size: 11, align: 'r', color: UI.fame });
     });
-    const y = 62 + list.length * 56;
-    rect(u, this.sel === list.length ? '#26315f' : '#141a36', 52, y, 536, 18); drawText(u, '닫기', 320, y + 2, { size: 11, align: 'c', color: this.sel === list.length ? '#ffffff' : UI.dim });
+    const y = 62 + rows * 56;
+    rect(u, this.sel === list.length ? '#26315f' : '#141a36', 52, y, start + rows < list.length ? 470 : 536, 14); drawText(u, '닫기', 320, y + 1, { size: 11, align: 'c', color: this.sel === list.length ? '#ffffff' : UI.dim });
     this.foot(u, '↑↓ 고르기 · Enter/E 계약 · Esc 닫기', 300);
     drawText(u, '부상과 피로는 경기 결과에 영향을 준다. 무리한 일정은 피하자.', 320, 316, { size: 11, align: 'c', color: UI.faint });
   }
@@ -815,6 +820,7 @@ export class InfoMenu extends Menu {
       kv('부탁', questText(d.quest), 289, '#ff8fc4');
       kv('기한', questDeadline(d), 303, '#ff8fc4');
     }
+    if (d.flags.champion) { this.drawChamp(u); return; }   // the belt: its standing, the defenses, 도전자 명부 (champion.js)
     infoBox(u, 320, 202, 298, 116, '#c9d4ff', '최근 경기');
     const h = d.history.slice(-5).reverse();
     if (!h.length) drawText(u, '아직 치른 경기가 없다', 328, 228, { size: 11, color: UI.faint });
@@ -823,6 +829,17 @@ export class InfoMenu extends Menu {
       rect(u, r.won ? '#2f8a4a' : r.draw ? '#3a4060' : '#8a2a3a', 328, y - 1, 18, 14); drawText(u, res, 337, y, { size: 11, align: 'c', color: '#ffffff' });
       drawText(u, fitText(`${r.day}일 · ${r.opp}`, 190), 352, y, { size: 11, color: '#c9d4ff' }); drawText(u, `부상 +${r.inj}`, 610, y, { size: 11, align: 'r', color: UI.dim });
     });
+  }
+  // ---- the champion's box on 커리어 (2026-12-04): the belt's standing, the next defense reward, the #1 contender, 도전자 명부
+  drawChamp(u) {
+    const c = this.c, d = c.d, R = reign(d), M = nextMilestone(d), id = c.contender, V = rosterBoard(c), roy = Math.round((8000 + d.fame * 60) * royaltyK(d) / 1000) * 1000;
+    infoBox(u, 320, 202, 298, 116, '#ffd65a', '챔피언');
+    drawText(u, `벨트 위상 ${Math.round(R.prestige)}`, 328, 224, { size: 11, bold: true, color: '#ffd65a' });
+    gauge(u, 430, 228, 180, 5, R.prestige / 100, 'stun', { col: '#ffd65a' });
+    drawText(u, fitText(`방어 ${d.flags.defenses || 0}회` + (M ? ` · ${M.n}회에 칭호 '${M.title}'` : ` · 칭호 '${CHAMP.milestones[CHAMP.milestones.length - 1].title}'`), 282), 328, 240, { size: 11, color: '#ffffff' });
+    drawText(u, fitText(`1위 도전자: ${id && CHARACTERS[id] ? CHARACTERS[id].name : '없음'} · 로열티 하루 ${fmtMoney(roy)}`, 282), 328, 256, { size: 11, color: '#c9d4ff' });
+    drawText(u, `도전자 명부 ${V.n}/${V.list.length}` + (R.roster ? ' · 완성' : ''), 328, 272, { size: 11, bold: true, color: R.roster ? '#6be38a' : '#ffffff' });
+    V.list.forEach((x, i) => { const xx = 328 + (i % 4) * 71, y = 288 + Math.floor(i / 4) * 14; drawText(u, fitText((x.beat ? '✓ ' : '· ') + x.name, 68), xx, y, { size: 11, color: x.beat ? '#6be38a' : UI.faint }); });
   }
   // ---- 라이벌 (2026-12-03): 서도현's five chapters with their results, where the story stands, what comes next, and the habit
   // he is studying (rivalStory.js)

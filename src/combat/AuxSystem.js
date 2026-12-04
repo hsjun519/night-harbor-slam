@@ -22,6 +22,8 @@ import { MOVES } from '../data/moves.js';
 import { AUX } from '../data/auxMoves.js';
 import { attackMomentum, startAttack, topPick } from './CharacterController.js';
 import { sgn, clamp } from '../core/util.js';
+import { attackHabit, readsBlow } from '../data/habits.js';
+import { habitReady, habitMark } from './HabitRead.js';
 
 export class AuxSystem {
   constructor(m) { this.m = m; }
@@ -36,7 +38,7 @@ export class AuxSystem {
     const G = m.grapple, dv = G.dashTarget(f), free = f.ground && f.fsm.is('IDLE', 'MOVE', 'GUARD');
     // (always: a perfect guard parries the dash move whether it could have gone or not)
     if (dv) { const c = G.dashCheck(f); out.push({ id: 'dashSig', move: c.id, name: MOVES[c.id].name, cost: B.dashSigCost, ok: c.ok, why: c.why, always: true, v: dv, run: () => this.dashSig(f, dv, c) }); }
-    if (S.has('ropeSpear') && this.offRope(f)) { const ok = f.fin >= B.ropeSpearCost; out.push({ id: 'ropeSpear', move: 'ropeSpearMove', name: AUX.ropeSpear.name, cost: B.ropeSpearCost, ok, why: ok ? '' : `에너지 ${B.ropeSpearCost} 필요`, run: () => this.ropeSpear(f) }); }
+    if (S.has('ropeSpear') && this.offRope(f)) { const why = f.sigCd > 0 ? `${Math.ceil(f.sigCd)}초 뒤에 다시` : f.fin < B.ropeSpearCost ? `에너지 ${B.ropeSpearCost} 필요` : ''; out.push({ id: 'ropeSpear', move: 'ropeSpearMove', name: AUX.ropeSpear.name, cost: B.ropeSpearCost, ok: !why, why, run: () => this.ropeSpear(f) }); }
     if (S.has('cutterCounter') && free) { const v = this.counterTarget(f); if (v) { const c = this.cutterCheck(f); out.push({ id: 'cutterCounter', move: 'cutterCounterMove', name: AUX.cutterCounter.name, cost: B.cutterCounterCost, ok: c.ok, why: c.why, v, run: () => this.cutterCounter(f, v) }); } }
     if (S.has('ropeHang') && free) {
       const hv = this.hungFoe(f);
@@ -73,10 +75,11 @@ export class AuxSystem {
   // just off your own rope rebound, still running out of it
   offRope(f) { return f.boost > 0 && f.ground && f.fsm.is('MOVE', 'IDLE') && Math.abs(f.vx) >= 150 && sgn(f.vx) === f.face; }
   ropeSpear(f) {
-    if (f.fin < B.ropeSpearCost) return false;
-    f.fin -= B.ropeSpearCost; f.running = false; f.dash = false;
-    f.vy = -165; f.vx = f.face * 480; f.ground = false;   // the same flight whatever the run-up: about 170 px
-    if (!startAttack(f, ATTACKS.ropeSpear)) { f.fin += B.ropeSpearCost; f.ground = true; f.vy = 0; return false; }
+    if (f.fin < B.ropeSpearCost || f.sigCd > 0) return false;
+    f.fin -= B.ropeSpearCost; f.sigCd = B.dashSigCd; f.running = false; f.dash = false;   // (the dash move's 6 s)
+    // the run carries on into the dropped shoulder, then a low flight of about 160 px (AIR_ATTACK: load, launch)
+    f.vx = f.face * Math.max(Math.abs(f.vx), 300);
+    if (!startAttack(f, ATTACKS.ropeSpear)) { f.fin += B.ropeSpearCost; f.sigCd = 0; return false; }
     this.m.emit('auxStart', { f, id: 'ropeSpear' });
     return true;
   }
@@ -123,6 +126,16 @@ export class AuxSystem {
   grabHit(a, v, d, dir, facing, hx, hy) {
     const m = this.m;
     if (v.link || v.side !== a.side || !v.alive || v.ground === false || !v.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK', 'TAUNT', 'STAGGER', 'WHIPPED', 'ROPE', 'HITSTUN') || (v.st === 'HITSTUN' && v.hsKind !== 'stand')) return null;
+    // read: a rival who studied this one, or a boss seeing it the third time this match, steps into it like a perfect guard
+    const hk = attackHabit(d), seen = hk && a.habitTries ? a.habitTries[hk] || 0 : 0;
+    const study = readsBlow(v.studied, d) && habitReady(m, v), boss = v.ai && v.boss && seen >= 3 && v.fsm.is('IDLE', 'MOVE', 'GUARD');
+    const read = (study && m.rng.chance(B.habitAux)) || (!study && boss && m.rng.chance(B.auxBossRead));
+    if (read && facing) {
+      a.atk.connected = false; v.face = -a.face;
+      m.combat.launch(a, -dir * 190, -130, dir * 4, null); m.hitstop(.11); m.emit('parry', { a, v, x: hx, y: hy, read: 1 });
+      if (study) habitMark(m, v, a, 'aux');
+      return 'parry';
+    }
     // a perfect guard turns the spear and the cutter back; the roll from the corner is a grab and goes through
     if (!d.beatsGuard && v.st === 'GUARD' && v.guardT <= B.perfectGuard && facing) {
       a.atk.connected = false; m.combat.addFin(v, B.finPerfect); v.perfects++;
@@ -131,6 +144,7 @@ export class AuxSystem {
     }
     a.atk.connected = true;
     const id = d.auxGrab, name = MOVES[id].name;
+    if (MOVES[id].keepV != null) a.x = v.x - a.face * MOVES[id].keepV * a.dims.height / 94;   // the body met stays where it was met: the flier closes the last gap
     a.set('IDLE', { force: true });
     if (!m.wrestle.begin(a, v, [id], { noReverse: true, airFollow: true })) { a.set('FALL', { force: true }); return null; }
     m.hitstop(.07);

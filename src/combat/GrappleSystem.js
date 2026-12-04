@@ -125,7 +125,7 @@ export class GrappleSystem {
     const rear = pos === 'rear';   // only scripted: every hold is from the front now (a foe facing away is turned round)
     if (!rear && v.face === f.face) v.face = -f.face;
     const down = v.st === 'DOWN';
-    v.dropRag();
+    v.dropRag(); v.auxDaze = 0;   // (picked up: a dazed rise from a 보조 기술 is spent)
     v.set('GRABBED', { force: true });
     const link = { kind: 'hold', a: f, v, pos: rear ? 'rear' : 'front', t: 0, phase: 'pickup', pick: down ? B.pickup : .14, hold: B.grabHold * (.8 + .2 * f.stats.grp), strikes: 0, strikeT: 0, switches: 0, switchT: 0, fromDown: down, heldAt: m.time };
     f.link = v.link = link;

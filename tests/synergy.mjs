@@ -77,8 +77,9 @@ function whip(syn, keys = ['grab']) {
     const mat = 1 + B.slamBonus + .2 * B.slamBonusStrong;
     const damage = [(v.maxHp - health[0]) / mat, (health[0] - health[1]) / mat];
     const felt = (v.maxHp - health[1]);
-    check(damage.every((d, i) => Math.abs(d - [23, 14.4][i]) < .0001) && Math.abs(felt - 43) < .05 && ev.synergy.some(e => e.id === 'dragon2'),
-      `Dragon Suplex with ${learned}: 23 + 14.4 base damage, ${felt.toFixed(2)} off a foe the same size in the ring, using its own follow-up`, JSON.stringify(damage));
+    const k = B.stunPhase.hp;   // the foe's stun gauge holds through both: 60% of the damage (2026-12-04)
+    check(damage.every((d, i) => Math.abs(d - [23 * k, 14.4 * k][i]) < .0001) && Math.abs(felt - 43 * k) < .05 && ev.synergy.some(e => e.id === 'dragon2'),
+      `Dragon Suplex with ${learned}: (23 + 14.4) x ${k} base damage while the gauge holds, ${felt.toFixed(2)} off a foe the same size in the ring, using its own follow-up`, JSON.stringify(damage));
   }
 }
 // ---- the same move twice at most (the old endless suplex)

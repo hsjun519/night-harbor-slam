@@ -158,7 +158,7 @@ export class MatchManager extends Emitter {
   // ---- feedback hooks ----
   hitstop(s) { this.freeze = Math.max(this.freeze, Math.min(.2, s)); }
   slowmo(k, t) { this.slowK = Math.min(this.slowK, k); this.slowT = Math.max(this.slowT, t); }
-  addHype(v) { this.hype = clamp(this.hype + v, 0, 100); }
+  addHype(v) { this.hype = clamp(this.hype + v, 0, 100); if (this.hype > (this.peakHype || 0)) this.peakHype = this.hype; }
   // ---- per frame ----
   update(dtReal) {
     dtReal = Math.min(dtReal, 1 / 20);
@@ -402,7 +402,8 @@ export class MatchManager extends Emitter {
       if (ar.hasRing && f.side === 'out' && !f.eliminated && this.phase === 'fight') {
         const onFloor = f.y >= ar.floorY - 2 && (f.ground || (f.rag && f.rag.ground));
         if (this.rules.ringOut === 'elim' && onFloor && f.wasIn && f.st !== 'ENTER_RING' && f.st !== 'TAGWAIT') { f.ringOuts++; this.eliminate(f, 'ringout'); continue; }
-        if (this.rules.ringOut === 'count' && onFloor && this.mode !== 'practice' && f.st !== 'TAGWAIT' && (this.mode !== 'tag' || f.legal)) {
+        // (held in a grapple out there, the count waits for them: the one holding them is still counted, 2026-12-04)
+        if (this.rules.ringOut === 'count' && onFloor && this.mode !== 'practice' && f.st !== 'TAGWAIT' && f.st !== 'GRABBED' && (this.mode !== 'tag' || f.legal)) {
           f.outCount += dt / B.countStep;
           if (Math.floor(f.outCount) !== Math.floor(f.outCount - dt / B.countStep)) this.emit('count', { n: Math.floor(f.outCount), out: true, f });
           if (f.outCount >= B.countMax) this.countOut(f);
@@ -561,6 +562,7 @@ export class MatchManager extends Emitter {
     if (this.special && this.special.onEnd(r)) return;   // best of three falls / iron man: the match goes on
     if (this.cfg.playerCashIn && !this.playerCashInApproved) r.invalidCashIn = true;
     if (this.cashIn) r.cashIn = this.cashIn;
+    r.hype = Math.round(this.peakHype || this.hype);   // how hot it got (a champion's defense: the belt's standing)
     this.phase = 'end'; this.result = r; this.endT = 0;
     const lb = this.lastBig;
     if (r.winner && (r.how === 'ko' || r.how === 'pin') && lb && lb.by && lb.by.team === r.winner.team && this.time - lb.t < 9) r.finishBy = lb.kind;

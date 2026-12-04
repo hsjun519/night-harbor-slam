@@ -272,9 +272,16 @@ export const COMBO = { window: 1.5, springWindow: 2.2, counterWindow: .16, maxCh
 // 보조 기술 that start as a flight and become these on contact (AuxSystem.grabHit, 2026-12-03): 반동 작살 the 돌파 태클's
 // takedown, 역습 커터 the 번개 커터 caught in mid-run, 파도 굴리기 a roll-up from the corner that goes into a pin where there are pins
 for (const [id, base, o] of [
-  ['ropeSpearMove', 'spear', { name: '반동 작살', hp: 18, stun: 32, gain: 10, desc: '로프 반동을 실어 몸을 날려 상대 허리를 꿰뚫고 매트에 눕힌다.' }],
-  ['cutterCounterMove', 'cutter', { name: '역습 커터', hp: 14, stun: 30, gain: 10, desc: '달려드는 상대의 목을 공중에서 감아 커터로 내리꽂는다.' }],
-  ['wavePopMove', 'rollUp', { name: '파도 굴리기', hp: 12, stun: 40, gain: 10, toPin: 1, autoPin: 1.4, desc: '코너 위에서 뛰어내리며 상대를 감아 굴려 그대로 누른다.',
+  ['ropeSpearMove', 'spear', { name: '반동 작살', hp: 18, stun: 32, gain: 0, desc: '로프 반동을 실어 몸을 날려 상대 허리를 꿰뚫고 매트에 눕힌다.',
+    // (2026-12-04) the first frame is the flight's: the shoulder already in the waist, both carried on by the run
+    dur: .72, rel: .4, self: .3, keepV: 26,
+    A: [[0, 'r50 sp52 hd-14 a92/40 b96/40 t40/64 u4/62 lift4', 'out'], [.12, 'r56 sp46 hd-12 a78/50 b82/50 t32/58 u14/68 ox18', 'in'], [.26, 'r64 sp38 hd-10 a66/60 b72/60 t36/74 u26/84 ox34', 'in'], [.36, 'r66 sp34 hd-10 a64/60 b70/60 t40/80 u30/90 ox44'], [.72, 'r66 sp34 hd-10 a64/60 b70/60 t40/80 u30/90 ox44']],
+    V: [[0, 'sp36 hd30 a70/30 b60/30 t36/30 u-4/30'], [.12, 'sp54 hd32 a100/30 b90/30 t60/40 u40/40'], [.26, 'sp24 hd14 a124/30 b114/30 t70/40 u50/50'], [.36, 'sp-8 hd-12 a130/10 b110/20 t24/20 u34/30'], [.72, 'sp-8 hd-12 a130/10 b110/20 t24/20 u34/30']],
+    R: [[0, 26, 46, 14], [.12, 34, 48, 34, 'out'], [.26, 50, 30, 72, 'in'], [.36, 62, 'g', 92, 'in'], [.72, 62, 'g', 92]],
+    ik: [[.02, .36, 'N', 'pelvis'], [.02, .36, 'F', 'pelvis']],
+    ev: [[0, 'impact', { p: .55, d: .3, word: '퍽!' }], [.04, 'grunt'], [.36, 'impact', { p: 1.3, d: .7, word: '쾅!' }]] }],
+  ['cutterCounterMove', 'cutter', { name: '역습 커터', hp: 14, stun: 30, gain: 0, desc: '달려드는 상대의 목을 공중에서 감아 커터로 내리꽂는다.' }],
+  ['wavePopMove', 'rollUp', { name: '파도 굴리기', hp: 12, stun: 40, gain: 0, toPin: 1, autoPin: 1.4, desc: '코너 위에서 뛰어내리며 상대를 감아 굴려 그대로 누른다.',
     ax: [[0, -18, 40], [.25, 0, 0, 'in'], [.8, 0, 0]], ev: [[.1, 'grunt'], [.45, 'whoosh'], [.78, 'impact', { p: 1.1, d: 1, word: '철썩!' }]] }],
 ]) MOVES[id] = { ...MOVES[base], ...o, id, pos: 'aux', sig: 0, evo: undefined };
 // a boss's 공중 낚아채기 (GrappleSystem.airCatch): the 스파인버스터 on somebody caught in the middle of a jumping attack

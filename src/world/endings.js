@@ -59,7 +59,8 @@ export function highlights(d, id) {
     add('br', 'BLACK ROPE', B.raids ? `로비를 링으로 바꾼 녀석들 — ${B.raids}번의 습격, ${w}승 ${l}패` : `검은 로프의 다섯 명 — ${w}승 ${l}패`, { other: 'brLeader', tone: 'rival', expr: 'fierce' });
   }
   const t0 = (d.titles || [])[0];
-  if (t0) add('champ', '챔피언 등극', `${t0.name}${(d.titles || []).length > 1 ? ` (타이틀 ${d.titles.length}개)` : ''}`, { s: t0.season, day: t0.day, tone: 'gold', expr: 'happy', belt: 1 });
+  const hn = (d.honors || []).slice(-1)[0];   // the last 칭호 earned as champion (champion.js)
+  if (t0) add('champ', '챔피언 등극', `${t0.name}${(d.titles || []).length > 1 ? ` (타이틀 ${d.titles.length}개)` : ''}${hn ? ` · 칭호 '${hn.name}'` : ''}`, { s: t0.season, day: t0.day, tone: 'gold', expr: 'happy', belt: 1 });
   if (d.flags && d.flags.mitbWon) add('mitb', '머니 인 더 뱅크', '래더 꼭대기의 가방을 손에 넣었다', { tone: 'win', expr: 'happy' });
   // 선항 레슬링 — THE THREE WAVES (and the old story, for careers that lived it before the update)
   const o = d.ow || {}, OL = oceanLog(d);

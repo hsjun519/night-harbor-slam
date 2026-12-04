@@ -306,6 +306,10 @@ export const CONTROL = {
     const a = f.atk;
     if (!a) { f.set('FALL', { force: true }); return; }
     a.t += dt;
+    if (a.def.load && !a.launched) {   // still on the run, the shoulder dropping (반동 작살); then off the mat, low
+      if (a.t < a.def.load) { f.ground = true; f.vy = 0; return; }
+      a.launched = 1; f.vx = f.face * Math.max(a.def.launch[0], Math.abs(f.vx)); f.vy = -a.def.launch[1]; f.ground = false; return;
+    }
     if (a.def.dive && !f.ground) diveSteer(f, a, I, dt);   // 다이빙 엘보 steered, 문설트 after a foe rolling away
     if (f.ground && a.t > .05) { landAttack(f, a); return; }
   },
@@ -360,7 +364,7 @@ export const CONTROL = {
   GET_UP(f, I, dt) {
     friction(f, dt, 1.5);
     if (f.gettingUp.wait > 0) { f.gettingUp.wait -= dt; f.clipT = 0; return; }
-    if (f.clipT >= f.gettingUp.dur) { f.inv = Math.max(f.inv, f.gettingUp.prot); f.protect = f.gettingUp.prot; f.gettingUp = null; recover(f); }
+    if (f.clipT >= f.gettingUp.dur) { const dz = f.gettingUp.daze; f.inv = Math.max(f.inv, f.gettingUp.prot); f.protect = f.gettingUp.prot; f.gettingUp = null; if (dz) { f.match.combat.stagger(f, dz, null); return; } recover(f); }
   },
   GRAB(f, I, dt) { f.match.grapple.holdControl(f, I, dt); },
   GRABBED(f, I, dt) { f.match.grapple.heldControl(f, I, dt); },
@@ -577,10 +581,13 @@ export function standUp(f, wait = 0, lie) {
   const L = lie || f.lieClip || 'downSup', pro = L === 'downProne';
   const quick = f.stats.spd * f.stats.jump > 1.25 && !pro && L !== 'sit';
   f.gettingUp = { wait, dur: .56, prot: f.st === 'DOWN' ? B.getUpProtect : B.hitGetUpProtect, clip: L === 'sit' ? 'getupProne' : quick ? 'kipup' : pro ? 'getupProne' : 'getupSup' };
-  const wasDown = f.st === 'DOWN' || f.st === 'PINNED';
+  const wasDown = f.st === 'DOWN' || f.st === 'PINNED', wasStrong = !!f.strongDown;   // (GET_UP clears the flag)
   if (wasDown && f.strongDown) f.breakGuard = B.rebreakGuard;   // a strong down is not followed straight by another
   if (wasDown && f.chairDazed) { f.chairDazed = false; f.stun = Math.max(f.stun, f.maxStun * .6); f.chairImm = B.chairImmune; }   // for a moment another chair only rocks them
   f.set('GET_UP', { force: true });
-  f.inv = Math.max(f.inv, B.getUpInv);
-  if (wasDown) { f.stun = Math.max(f.stun, getUpStun(f)); f.grabImm = 0; f.combo.n = 0; f.grabCount = 0; f.postMove = false; f.moveChain = 0; }
+  if (wasDown && f.auxDaze) { f.auxDaze = 0; f.gettingUp.daze = B.auxDazeT; f.gettingUp.prot = 0; f.match.emit('dazeRise', { f }); }   // up from a 보조 기술 left alone: no invincibility, a stagger
+  else f.inv = Math.max(f.inv, B.getUpInv);
+  if (wasDown) f.auxOpened = 0;
+  // up from a down that broke the gauge: it comes back as before; from one that did not, at most B.getUpRefill of it
+  if (wasDown) { f.stun = wasStrong ? Math.max(f.stun, getUpStun(f)) : Math.min(Math.max(f.stun, getUpStun(f)), f.stun + f.maxStun * B.getUpRefill); f.grabImm = 0; f.combo.n = 0; f.grabCount = 0; f.postMove = false; f.moveChain = 0; }
 }

@@ -1,6 +1,7 @@
 // Exploration: walk the facility and the harbour street, talk, use things, go through doors, start matches.
 import { meetCine, raidCine, raidWonCine, raidLostCine, allianceCine } from './brStory.js';
 import { rvState, topHabit } from './rivalStory.js';
+import { callOutDue, callOutCine, champGoal, reign } from './champion.js';
 import { rivalCallCine, rivalPreTalk, rivalAfterSteps, habitBellText, nightGymDue, nightGymCine, raidHelpDue, raidHelpLines } from './rivalScenes.js';
 import { Career } from './CareerManager.js';
 import { yahangSteps, yahangOf, fogClearsCine } from './yahang.js';
@@ -152,6 +153,9 @@ export class WorldScene {
     const rival = id === 'lobby' && !instant && !this.endBusy ? c.rivalCall() : null;
     if (rival) { const RC = rivalCallCine(this, rival); this.playCine(RC.steps, { onEnd: RC.onEnd }); return; }   // 서도현's chapter: why tonight, where, the rule, what is on it
     if (!instant && !this.endBusy && nightGymDue(c, id, d.slot)) { this.playCine(nightGymCine(this)); return; }   // between chapters: he works on your finisher at night
+    // the champion: the #1 contender walks up every few days and calls you out (book the defense on the spot)
+    { const co = id === 'lobby' && !instant && !this.endBusy ? callOutDue(c, c.contender) : null;
+      if (co) { const R = reign(d); R.callOut = c.dayIndex; const CO = callOutCine(this, co, c.defenseOffer(co), R); this.playCine(CO.steps, { onEnd: CO.onEnd }); return; } }
     const R = d.revenge;
     if (id === 'lobby' && !instant && R && !R.invited && d.day >= R.day) {
       const npc = this.npcs.find(n => n.id === R.opp);
@@ -172,7 +176,7 @@ export class WorldScene {
     // a good customer's seller comes by the lobby with something for the next match
     if (id === 'lobby' && !instant) { const V = visitor(d), a = V && this.npcs.find(n => n.id === V.npc); if (a) { this.approach(a, () => this.say([{ who: V.npc, text: `단골손님! 다음 경기에 쓰라고 이거 가져왔어요. ${V.gift.text}.`, expr: 'happy' }, { act: () => { takeGift(d); c.save(); this.toast(`${V.who}의 선물: ${V.gift.text}`, '#9be36b'); } }]), { range: 420, speed: 95 }); return; } }
     // the next opponent comes over in the waiting room, once per contract
-    if (id === 'arena' && d.contract && CHARACTERS[d.contract.opp]) {
+    if (id === 'arena' && d.contract && CHARACTERS[d.contract.opp] && !d.contract.open) {   // (an open challenge: who answers is shown at the entrance)
       const key = d.contract.opp + d.contract.day, a = this.npcs.find(n => n.id === d.contract.opp);
       if (a && d.flags.roomTalk !== key) this.approach(a, () => { d.flags.roomTalk = key; this.say(roomBanter(a.id, c)); }, { range: 300, speed: 85 });
     }
@@ -363,6 +367,7 @@ export class WorldScene {
     if (offer?.kind === 'rival') Object.assign(offer, c.rivalTerms(offer));
     if (d.ow && d.ow.chain && !(kind === 'ship' && offer && offer.key === d.ow.chain.key)) chainReset(d);   // two in a row means two in a row
     const go = () => {
+      if (offer?.open && CHARACTERS[offer.opp]) offer.oppName = CHARACTERS[offer.opp].name;   // the open challenge: the answer walks out at the entrance
       if (offer?.cashIn === 'player' && (!this.canCashIn || c.champion !== ('cashInChampion' in offer ? offer.cashInChampion : offer.opp))) {
         this.toast('사용할 수 있는 머니 인 더 뱅크 계약권이 없다.', '#ff8a8a');
         return;
@@ -668,6 +673,7 @@ export class WorldScene {
     if (d.injury >= B.injuryWarn) return { text: '부상 주의: 항구의원에 들러 치료하기', loc: 'clinic', x: 400, col: '#ffb347' };
     if (questActive(d)) { const q = d.quest; return { text: questText(q) + ` · ${questDeadline(d, q)}`, loc: q.kind === 'spar' ? 'basement' : q.kind === 'teach' ? 'gym' : q.kind === 'item' && (d.items[q.item] || 0) === 0 ? 'shop' : 'lobby', x: q.kind === 'spar' ? 470 : q.kind === 'teach' ? 860 : q.kind === 'item' && (d.items[q.item] || 0) === 0 ? 200 : 900, col: '#ff8fc4' }; }
     if (worldReady(d) && d.harbor.called) return { text: '부두 끝에서 세계로 가는 배에 오르기', loc: 'street', x: HARBOR.end - 10, col: '#49d6ff' };
+    if (d.flags.champion) { const id = c.contender; return { text: champGoal(c, id && CHARACTERS[id] ? CHARACTERS[id].name : null), loc: 'office', x: 400, col: '#ffd65a' }; }
     return { text: '사장실에서 다음 경기 제안 받기', loc: 'office', x: 400 };
   }
   routeTo(loc) {

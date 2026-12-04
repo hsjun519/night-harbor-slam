@@ -26,7 +26,7 @@ export const RV = {
   habitMin: 5,      // ... and it is a habit at this much
 };
 // what one use is worth to 버릇 연구: a landed grapple move or finisher says more than one more jumping attack
-const HABIT_W = { air: 1, run: 1, dive: 1.3, move: 1.6, fin: 2.5 };
+const HABIT_W = { air: 1, run: 1, dive: 1.3, aux: 1.3, move: 1.6, fin: 2.5 };
 // the five chapters: where, under what rule, what is on it, and the 시너지 or 연계 he shows that night
 export const RV_CH = [null,
   { n: 1, key: 'pier', title: '순서는 지켜', place: '부둣가 특설 링', rule: '싱글 매치', arena: 'pier', stake: '누가 먼저 올라가는가', syn: 'whipBelly', diff: 0 },

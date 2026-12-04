@@ -6,6 +6,7 @@ import { SYNERGY, needMoves, synReady } from '../data/synergy.js';
 import { AUX, AUX_DEFAULT, AUX_SLOT3_LV, auxSlotOpen } from '../data/auxMoves.js';
 import { BR, isBR, brState, brAfterMatch, brOffer, brLobbyFix } from './blackRope.js';
 import { RV, rvState, rvMigrate, rvDue, rvTerms, rvAfter, rvFinal, habitAdd } from './rivalStory.js';
+import { champPool, contenderOf, openFoe, royaltyK, champDay, champAfter, reign } from './champion.js';
 import { RNG, clamp, deepClone, fmtMoney, josa } from '../core/util.js';
 import { Save } from '../core/SaveManager.js';
 import { CHARACTERS, ROSTER_IDS } from '../data/characters.js';
@@ -29,8 +30,8 @@ const REVENGE_RUN_IN = { chance: .06, maxAff: 60, days: 7 };
 const isSpecialOffer = o => o.special === 'cell' || o.kind === 'stip' && !!(o.special || o.falls || o.iron);
 // the office shows four: the first four (events, titles, the rival and BLACK ROPE come first), and a Hell in a Cell
 // that was drawn in place of the last ordinary match (never in place of an event, a title, the rival or BLACK ROPE)
-export function visibleOffers(out) {
-  const top = out.slice(0, 4), cell = out.find(o => o.special === 'cell'), plain = top.map(o => o.kind === 'normal' || o.kind === 'challenge').lastIndexOf(true);
+export function visibleOffers(out, n = 4) {
+  const top = out.slice(0, n), cell = out.find(o => o.special === 'cell'), plain = top.map(o => o.kind === 'normal' || o.kind === 'challenge').lastIndexOf(true);
   if (cell && !top.includes(cell) && plain >= 0) top[plain] = cell;
   return top;
 }
@@ -466,7 +467,8 @@ export class Career {
       d.fame = Math.max(0, d.fame - loss); d.record.l++; d.record.streak = 0; d.contract = null; d.flags.noShow = (d.flags.noShow || 0) + 1;
     }
     // the champion's royalties: shirts, posters, a milk advert
-    if (d.flags.champion) { const roy = Math.round((8000 + d.fame * 60) / 1000) * 1000; this.earn(roy); msgs.push(`챔피언 굿즈 로열티 +${fmtMoney(roy)}`); }
+    // (2026-12-04) as much as the belt's standing (벨트 위상) and the contract from the defenses (champion.js)
+    if (d.flags.champion) { champDay(this, msgs); const roy = Math.round((8000 + d.fame * 60) * royaltyK(d) / 1000) * 1000; this.earn(roy); msgs.push(`챔피언 굿즈 로열티 +${fmtMoney(roy)} (벨트 위상 ${Math.round(reign(d).prestige)})`); }
     msgs.push(...morningGifts(d));   // the harbour's people and the sponsor, for the pier
     const before = dayIndex(d);
     d.day++;
@@ -544,12 +546,23 @@ export class Career {
       const reward = Math.round((22000 + (15 - rk) * 5200) * (kind === 'challenge' ? 1.4 : 1) * (1 + (d.season - 1) * .3) / 1000) * 1000;
       return Object.assign({ opp: opp.id, oppName: c.name, mode: 'single', arena: 'hall', reward, fame: kind === 'challenge' ? 9 : 6, kind, day: d.day + 1 + r.int(0, 2), difficulty: lvl(rk), rank: rk, desc: '' }, extra);
     };
-    out.push(mk(pick(-1), 'normal', { desc: '바로 위 순위. 이기면 순위를 빼앗는다.' }));
-    let ch = pick(r.chance(.5) ? -3 : -2);
-    if (out.some(o => o.opp === ch.id)) ch = pick(-4);
-    out.push(mk(ch, 'challenge', { desc: '한참 위 순위. 위험하지만 보수와 명성이 크다.' }));
-    let third = pick(r.int(0, 2));
-    for (let k = 1; k < 6 && out.some(o => o.opp === third.id); k++) third = pick(k % 2 ? k : -k - 1);
+    let third;
+    if (d.flags.champion && others.length > 3) {
+      // the champion (2026-12-04): nobody is 'above' any more (the rank-relative picks all fell on one wrestler). A
+      // non-title bout (lose it and they are the #1 contender), an open challenge, a stipulation: the field, fresh faces first
+      const P = champPool(this, others), cid = contenderOf(this, others), nt = P.find(e => e.id !== cid) || P[0];
+      out.push(mk(nt, 'normal', { nonTitle: 1, desc: `논타이틀전. 지면 ${josa(CHARACTERS[nt.id].name, '이/가')} 1위 도전자가 된다.` }));
+      const of = openFoe(this, others, r, [nt.id, cid]);
+      if (of) out.push(mk(of, 'challenge', { open: 1, oppName: '???', fame: 10, desc: '오픈 챌린지. 누가 응할지는 입장할 때 안다. 이기면 명성과 벨트 위상이 오른다.' }));
+      third = P.find(e => !out.some(o => o.opp === e.id) && e.id !== cid) || P[P.length - 1];
+    } else {
+      out.push(mk(pick(-1), 'normal', { desc: '바로 위 순위. 이기면 순위를 빼앗는다.' }));
+      let ch = pick(r.chance(.5) ? -3 : -2);
+      if (out.some(o => o.opp === ch.id)) ch = pick(-4);
+      out.push(mk(ch, 'challenge', { desc: '한참 위 순위. 위험하지만 보수와 명성이 크다.' }));
+      third = pick(r.int(0, 2));
+      for (let k = 1; k < 6 && out.some(o => o.opp === third.id); k++) third = pick(k % 2 ? k : -k - 1);
+    }
     const stips = [[1, { mode: 'pin', desc: '핀폴 매치. 체력 0으로는 끝나지 않는다. 눌러야 이긴다.' }], [1, { arena: 'pier', desc: '부두 특설 링. 관중 앞 야외 경기.' }]];
     if (d.day >= 3 || d.season > 1) stips.push([1.3, { special: 'ladder', pay: 1.3, desc: '래더 매치. 링 위에 매달린 계약서 가방을 먼저 떼어 내는 쪽이 이긴다.' }]);
     if (d.day >= 4 || d.season > 1) stips.push([1.1, { falls: 2, pay: 1.4, desc: '3판 2선승제(투 아웃 오브 스리 폴). 두 번 먼저 이겨야 한다.' }]);
@@ -569,8 +582,9 @@ export class Career {
     out.unshift(...this.eventOffers());
     const caseHolder = this.mitbOpen && CHARACTERS[d.mitb?.holder] ? d.mitb.holder : null;
     if (d.flags.champion && !d.contract && (caseHolder || d.day % 3 === 0 || !d.flags.lastDefense)) {
-      const ch = others.find(e => e.id !== caseHolder) || { id: this.cashInRival(caseHolder) };
-      out.unshift(mk(ch, 'official', { title: 1, defense: 1, arena: this.titleVenue.arena, fame: 14, reward: Math.round((120000 + d.season * 40000) / 1000) * 1000, desc: '챔피언 방어전. 지면 벨트를 내준다.', day: d.day + 2, falls: 0 }));
+      // the #1 contender (champion.js): not the one who just had a shot
+      const cid = contenderOf(this, others.filter(e => e.id !== caseHolder)), ch = cid ? { id: cid } : { id: this.cashInRival(caseHolder) };
+      out.unshift(this.defenseOffer(ch.id, mk));
     }
     if (me === 1 && d.fame >= 55 && !d.flags.champion && CHARACTERS[d.champ]) out.unshift({ opp: d.champ, oppName: CHARACTERS[d.champ].name, mode: 'single', arena: this.titleVenue.arena, reward: 260000, fame: 36, kind: 'title', day: d.day + 2, difficulty: d.season >= 2 ? 'expert' : 'hard', rank: 0, desc: `챔피언 타이틀 매치 · 3판 2선승. 벨트는 지금 ${CHARACTERS[d.champ].name}의 허리에 있다.`, title: 1, falls: 2, bossPhases: 1 });
     // the harbour championship while the belt has no owner: the league's qualifier (2nd or better, fame 45) or 야항's
@@ -580,7 +594,7 @@ export class Career {
       if (d.flags.ticket && fin) out.unshift({ opp: fin, oppName: CHARACTERS[fin].name, mode: 'single', arena: this.titleVenue.arena, reward: 300000, fame: 40, kind: 'title', day: d.day + 2, difficulty: d.season >= 2 ? 'expert' : 'hard', rank: 0, desc: `항구 챔피언십 결승 · 3판 2선승. ${d.flags.ticket === 'yahang' ? '야항 대표' : '공식 리그 대표'}로 나선다. 이기면 항구 헤비급 챔피언.` + (fin === 'dohyun' && rvState(d).ch < 5 ? ' 라이벌 서도현과의 마지막 장.' : ''), rvFinal: fin === 'dohyun' && rvState(d).ch < 5 ? 1 : 0, title: 1, final: 1, falls: 2, bossPhases: 1 });
       else if (!d.flags.ticket && me <= 2 && d.fame >= 45) { const q = this.qualifierFoe(); if (q) out.unshift({ opp: q, oppName: CHARACTERS[q].name, mode: 'single', arena: 'hall', reward: 90000, fame: 12, kind: 'official', qualifier: 1, day: d.day + 1, difficulty: 'hard', rank: this.rankOf(q), desc: '항구 챔피언십 예선. 이기면 공식 리그 대표 출전권을 얻는다.' }); }
     }
-    d.offers = visibleOffers(out);
+    d.offers = visibleOffers(out, d.flags.champion ? 6 : 4);   // the champion's own three come after the defense, events and the rival (the office scrolls)
     d.offersDay = d.day;
     return d.offers;
   }
@@ -593,6 +607,13 @@ export class Career {
   // 서도현's chapter: always one on one; the place, the rule and what is on it come from the chapter (rivalStory.js)
   rivalTerms(offer = {}) { return rvTerms(this, offer); }
   // The office and the lobby point at the same challenge and consume it together.
+  get contender() { return contenderOf(this, this.rankList().filter(e => e.id !== 'player')); }   // the champion's #1 contender (champion.js)
+  get dayIndex() { return dayIndex(this.d); }
+  // the title defense against id (the office, or booked when the #1 contender calls you out in the lobby)
+  defenseOffer(id, mk) {
+    const d = this.d, rk = this.rankOf(id), c = CHARACTERS[id];
+    return { opp: id, oppName: c.name, mode: 'single', arena: this.titleVenue.arena, reward: Math.round((120000 + d.season * 40000) / 1000) * 1000, fame: 14, kind: 'official', day: d.day + 2, difficulty: (d.season >= 2 ? ['normal', 'hard', 'hard', 'expert'] : ['easy', 'normal', 'normal', 'hard'])[clamp(Math.floor((14 - rk) / 4), 0, 3)], rank: rk, title: 1, defense: 1, falls: 0, desc: `챔피언 방어전 · 1위 도전자 ${c.name}. 지면 벨트를 내준다.` };
+  }
   rivalCall() {
     const d = this.d;
     if (d.contract || d.flags.seasonEnd || this.storyMatchPending || d.flags.fogForcedAt != null || this.fogOffer() || (d.season || 1) === 1 && d.day < RV.from) return null;
@@ -729,6 +750,7 @@ export class Career {
       // 서도현's chapter (after the points above): what was on it changes hands, the story moves on (a walk-out is a loss)
       if (c.kind === 'rival') rvAfter(this, c, won && !res.result.forfeit, draw && !res.result.forfeit, out.lines);
       if (c.title && c.final && c.opp === 'dohyun') rvFinal(this, won, draw, out.lines);
+      if (!res.result.forfeit) champAfter(this, c, won, draw, out.lines, res.result.hype || 0);   // the belt's standing, defenses, 도전자 명부 (champion.js)
       if (c.event && !c.mitb) d.events[c.event] = won ? 'win' : 'done';
       // Money in the Bank: only the one who unhooks the case gets it. Walking out ends your chance like a loss (as it
       // always did); time running out with the case still hanging is no decision, to be climbed for again in the window

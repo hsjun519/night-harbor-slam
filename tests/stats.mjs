@@ -47,7 +47,7 @@ function slam(o = {}) {
   const a = slam({ crit: 0 }), b = slam({ crit: 1 });
   check(a.crits === 0 && b.crits === 1, 'a critical move is announced once');
   check(Math.abs(b.dmg / a.dmg - B.critMul) < .05, `a critical move does ${B.critMul}x the damage (${a.dmg.toFixed(1)} → ${b.dmg.toFixed(1)})`);
-  check(b.stun > a.stun * 2, `and takes far more of the stun gauge (${a.stun.toFixed(1)} → ${b.stun.toFixed(1)})`);
+  check(b.stun > a.stun * 1.6, `and takes far more of the stun gauge (${a.stun.toFixed(1)} → ${b.stun.toFixed(1)})`);
 }
 {
   // strikes: every J string hit can crit

@@ -9,7 +9,7 @@
 import { BROKERS, TOPIC, Broker, RelayLink, clientId } from './Relay.js';
 
 const PREFIX = 'nhs-slam-v1-', ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const NET_V = 6;   // 6: the I key in the input bits (2026-12-03)
+export const NET_V = 7;   // 6: the I key in the input bits (2026-12-03); 7: the two-phase stun rule, 반동 작살 and the situational openers (2026-12-04)
 export const PAGES_URL = 'hsjun519.github.io/night-harbor-slam';
 export const NET_WAIT = { p2p: 6000, server: 10000, relay: 14000, noRoom: 6000, silent: 70000 };
 export function newCode() { let s = ''; for (let i = 0; i < 5; i++) s += ALPHA[Math.floor(Math.random() * ALPHA.length)]; return s; }

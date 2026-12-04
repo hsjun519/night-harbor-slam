@@ -13,6 +13,11 @@ import { habitReady, habitMark } from './HabitRead.js';
 const routeMoves = new WeakMap();
 
 // How many moves this down may carry (see BALANCE.moveChainByDown) and its index for the other per-down tables.
+// the share of the stun gauge a move takes while the gauge holds (B.stunPhase)
+export function stunShare(move, v) {
+  const P = B.stunPhase, pct = move.pos === 'aux' ? P.aux : clamp(P.light + ((move.hp || 0) - P.hpFrom) * P.hpStep, P.light, P.heavy);
+  return v.maxStun * pct * clamp(Math.sqrt(P.statRef / Math.max(1, v.maxStun)), P.statMin, P.statMax);
+}
 export function chainAllow(v) { const i = Math.max(0, Math.min(v.downs || 1, B.moveChainByDown.length) - 1); return { i, n: Math.min(B.moveChainMax, B.moveChainByDown[i]) }; }
 
 export class WrestlingMoveSystem {
@@ -36,7 +41,7 @@ export class WrestlingMoveSystem {
     if (v.link) m.grapple.breakLink(v.link, 'move');
     if (!a.fsm.is(o.state || 'WRESTLING_MOVE') && !a.set(o.state || 'WRESTLING_MOVE', { force: a.fsm.is('GRAB', 'IDLE', 'MOVE', 'FINISHER', 'COUNTER', 'DODGE', 'GUARD') || o.airFollow && a.fsm.is('JUMP', 'FALL') })) return false;
     if (o.airFollow && !a.ground) a.y = m.arena.ground(a.x, a.y, a.side);
-    v.dropRag(); v.atk = null;
+    v.dropRag(); v.atk = null; v.auxDaze = 0;   // (a move on them: no dazed rise left over from a 보조 기술)
     v.set('GRABBED', { force: true });
     if (mv.need === 'rope' || mv.toRope) { const nr = m.arena.nearRope(a.x); a.face = nr.dir; }
     this.faceFor(a, v, mv);
@@ -50,6 +55,7 @@ export class WrestlingMoveSystem {
     L.remainingDown = remainingDown;
     L.stale = stale;
     L.fromStrong = !!v.strongDown;   // picked up out of a strong down (the stun gauge was broken)
+    L.broken = L.fromStrong || !(v.stun > 0);   // the gauge already gone: the body takes it all (B.stunPhase)
     L.started = m.time;
     L.momentum = o.momentum || 1;
     L.synergy = o.synergy;
@@ -69,10 +75,11 @@ export class WrestlingMoveSystem {
   stale(a, id, fin) {
     if (fin) return 1;
     for (const k in a.moveStale) if (k !== id) a.moveStale[k] = Math.max(0, a.moveStale[k] - .5);
+    const step = MOVES[id] && MOVES[id].pos === 'aux' ? B.auxStaleStep : B.moveStaleStep;   // 보조 기술 wear out faster
     const n = a.moveStale[id] || 0;
     a.moveStale[id] = n + 1;
     if (!a.movesDone.has(id)) { a.movesDone.add(id); this.m.addHype(5); } else this.m.addHype(Math.max(0, 3 - n));
-    return Math.max(B.moveStaleMin, 1 - n * B.moveStaleStep);
+    return Math.max(B.moveStaleMin, 1 - n * step);
   }
   // Slide the pair so the whole move stays inside the ring.
   planShift(L) {
@@ -298,7 +305,10 @@ export class WrestlingMoveSystem {
       const ring = matImpact && v.side === 'in' && m.arena.hasRing ? B.slamBonus + B.slamBonusStrong * clamp(v.maxHp / Math.max(1, a.maxHp) - .8, 0, 1) : 0;
       if (ring && !L.slamSaid) { L.slamSaid = 1; if (ring >= .2) m.emit('slamBonus', { a, v, k: ring }); }
       if (L.crit && k === 'impact' && !L.critSaid) { L.critSaid = 1; m.emit('crit', { a, v, x: v.x, y: v.y - 40, move }); }
-      const ck = L.crit ? B.critMul : 1, hp = move.hp * L.power * o.d * (1 + (a.mastery && a.mastery[key] || 0)) * (L.chairK || 1) * (1 + ring) * ck, st = move.stun * o.d * (L.stale || 1) * (L.chairK ? 1.3 : 1) * (L.crit ? B.critStun : 1) + (L.crit && k === 'impact' ? v.maxStun * B.critStunFlat * o.d : 0);
+      let ck = L.crit ? B.critMul : 1, hp = move.hp * L.power * o.d * (1 + (a.mastery && a.mastery[key] || 0)) * (L.chairK || 1) * (1 + ring) * ck, st = move.stun * o.d * (L.stale || 1) * (L.chairK ? 1.3 : 1) * (L.crit ? B.critStun : 1) + (L.crit && k === 'impact' ? v.maxStun * B.critStunFlat * o.d : 0);
+      // the gauge first, then the body: a share of the whole gauge for 60% of the damage; once it is broken, 120%
+      if (!L.broken) { if (!L.fin && move.stun > 0) st = stunShare(move, v) * o.d * (L.stale || 1) * (L.chairK ? 1.3 : 1) * (L.crit ? B.critStun : 1); hp *= L.fin ? B.stunPhase.finHp : B.stunPhase.hp; }
+      else if (!L.fin) hp *= B.stunPhase.brokenHp;
       if (L.usedTag !== tag) { L.usedTag = tag; a.moveUses[key] = (a.moveUses[key] || 0) + 1; }
       const tide = !!(v.char && v.char.ow && B.tideMoves.includes(move.id)), tks = tide ? B.tideMoveStun : 1;   // 역조's moves on 선항 레슬링
       // the weapon war: the body comes down on an unfolded table: this blow, exactly x3 health (the stun as it is), and the table is gone
@@ -378,6 +388,7 @@ export class WrestlingMoveSystem {
     const ringout = move.tags && move.tags.includes('ringout');
     if (v.hp <= 0 && m.koAllowed(v)) m.knockOut(v, a, a.face * vel[0] * k, vel[1], vel[2] * a.face);
     else {
+      if (L.fin && !L.broken && v.stun > 0) v.stun = 0;   // a finisher on a gauge that held: broken outright
       const broke = L.stunAlive && v.stun <= 0;
       v.downClock = 0;
       if (remaining > 0) {
@@ -396,6 +407,11 @@ export class WrestlingMoveSystem {
         const ca = chainAllow(v), more = !L.fin && v.moveChain < ca.n;
         v.grabImm = more ? .45 : 60;
         v.downTime = (B.moveDownTimes[ca.i] || B.moveDownTime) * (L.fin ? 1.6 : 1);
+        // a 보조 기술 opens the down: the move is not counted, they can be picked up, and left lying they get up dazed
+        if (move.pos === 'aux' && !v.auxOpened && m.time - (v.auxOpenAt != null ? v.auxOpenAt : -99) >= B.auxOpenGap) {
+          v.moveChain--; v.grabImm = .45; v.auxOpened = 1; v.auxOpenAt = m.time; v.auxDaze = 1; v.downTime = Math.max(v.downTime, B.auxDown);
+          m.emit('auxOpen', { a, v, move });
+        }
         if (L.fin) v.downs++;
       }
       v.set('DOWN', { force: true });
