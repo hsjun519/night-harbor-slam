@@ -5,6 +5,8 @@ import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { MOVES } from '../data/moves.js';
 import { SPECIALS, COUNTERS } from '../data/combos.js';
 import { GRAB_SLOTS } from './CharacterController.js';
+import { readsMove } from '../data/habits.js';
+import { habitReady } from './HabitRead.js';
 
 export const DIFFICULTY = {
   easy: { name: '쉬움', punish: .06, react: .48, err: .38, guard: .12, dodge: .05, counter: 0, rev: .03, mash: 3.2, hang: .12, plan: .9, aggr: .62, combo: .3, pick: .45, pinKick: .55, spacing: 1.25 },
@@ -173,7 +175,7 @@ export class AIController {
     // reversal: press L inside the window if we noticed it in time
     if (!L.rev.tried && !L.committed && !L.noReverse && !L.move.roll) {
       const mv = L.move, lead = mv.revAt ? mv.revAt[0] : B.reversalLead, win = mv.revAt ? mv.revAt[1] - mv.revAt[0] : B.reversalWindow;
-      if (this.revPlanned == null) this.revPlanned = (!mv.revMove || f.fin >= (mv.revCost || 0)) && this.rng.chance(this.D.rev * (L.fin ? .5 : 1) * (f.char.style === 'tech' ? 1.3 : 1) * (mv.revMove && mv.revCost ? 1.6 : 1)) ? lead + this.D.react * .4 + this.rng.next() * win * .8 : -1;
+      if (this.revPlanned == null) this.revPlanned = (!mv.revMove || f.fin >= (mv.revCost || 0)) && this.rng.chance(this.D.rev * (L.fin ? .5 : 1) * (f.char.style === 'tech' ? 1.3 : 1) * (mv.revMove && mv.revCost ? 1.6 : 1) * (f.studied && readsMove(f.studied, L) && habitReady(f.match, f) ? B.habitRev : 1)) ? lead + this.D.react * .4 + this.rng.next() * win * .8 : -1;
       if (this.revPlanned > 0 && L.t >= this.revPlanned) { this.tap('dodge'); this.revPlanned = null; }
     } else this.revPlanned = null;
   }

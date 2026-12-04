@@ -5,6 +5,7 @@ import { questActive, questMorning } from './quests.js';
 import { SYNERGY, needMoves, synReady } from '../data/synergy.js';
 import { AUX, AUX_DEFAULT, AUX_SLOT3_LV, auxSlotOpen } from '../data/auxMoves.js';
 import { BR, isBR, brState, brAfterMatch, brOffer, brLobbyFix } from './blackRope.js';
+import { RV, rvState, rvMigrate, rvDue, rvTerms, rvAfter, rvFinal, habitAdd } from './rivalStory.js';
 import { RNG, clamp, deepClone, fmtMoney, josa } from '../core/util.js';
 import { Save } from '../core/SaveManager.js';
 import { CHARACTERS, ROSTER_IDS } from '../data/characters.js';
@@ -17,7 +18,7 @@ import { OCEAN, bossMissing, oceanBegin, oceanBeltLost, oceanMigrate, oceanDue, 
 
 export const SLOT_NAMES = ['오전', '오후', '저녁'];
 export const SEASON_DAYS = 28;
-const RIVAL = { from: 3, callGap: 5, decline: 35, loss: 35, crew: ['bokja', 'taesan'] };   // from: not in the first days of a career (as the favours and the gang)
+// 서도현, the rival: his five chapters and 버릇 연구 are in rivalStory.js (RV)
 const FOG_MAX_GROWTH = 4;
 const FOG_CHALLENGE = { rank: { matches: 5, decline: 100 }, title: { matches: 10, decline: 150 } };
 const MITB_RATE = .05;
@@ -200,6 +201,7 @@ export class Career {
   // old saves: 이동 속도 + 점프력 become 민첩성 (the larger level; the smaller one comes back as points), 크리티컬 starts at 0
   migrate() {
     this.d.injury = injuryValue(this.d.injury);
+    rvMigrate(this.d);   // careers from before 서도현's chapters: the bouts fought count as chapters
     // careers from before the I slots (2026-12-03) keep the two 보조 기술 they fought with, and are told about them once
     if (!this.d.aux) { const L = AUX_DEFAULT[this.d.style] || AUX_DEFAULT.all; this.d.aux = { known: L.slice(), slots: [L[0] || null, L[1] || null, null] }; if (this.d.flags) this.d.flags.auxTip = 'due'; }
     this.d.weightGain = this.weightGain;
@@ -251,7 +253,7 @@ export class Career {
     return bossMissing(d) || ['FIRST_INVASION_PENDING', 'SECOND_INVASION_PENDING', 'FINAL_INVASION_PENDING', 'ESCAPE_SEQUENCE'].includes(d.ow?.state);
   }
   // the harbour championship: the other finalist (서도현 if he is near the top), and the one the qualifier is against
-  finalist() { const L = this.rankList().filter(e => e.id !== 'player' && CHARACTERS[e.id] && !CHARACTERS[e.id].thug); if (!L.length) return 'dohyun'; const r = L.slice(0, 3).find(e => e.id === 'dohyun'); return (r || L[0]).id; }
+  finalist() { const R = rvState(this.d); if (R.final && R.ch < 5 && this.d.champ !== 'dohyun') return 'dohyun'; const L = this.rankList().filter(e => e.id !== 'player' && CHARACTERS[e.id] && !CHARACTERS[e.id].thug); if (!L.length) return 'dohyun'; const r = L.slice(0, 3).find(e => e.id === 'dohyun'); return (r || L[0]).id; }
   qualifierFoe() { const fin = this.finalist(), L = this.rankList().filter(e => e.id !== 'player' && e.id !== fin && CHARACTERS[e.id] && !CHARACTERS[e.id].thug); return L.length ? L[0].id : null; }
   // Win streaks make the other wrestlers sharper and heavier, losses ease them off (B: dda range and steps).
   // strong foes have their own band: title matches, 선항 레슬링, bosses, the underground revenge
@@ -458,7 +460,8 @@ export class Career {
     }
     // contract deadline passed without a match
     if (d.contract && d.contract.challenge !== 'forced' && d.day >= d.contract.day) {
-      const loss = d.contract.kind === 'rival' ? RIVAL.loss + 5 * this.rivalTerms(d.contract).crew.length : 6;
+      const loss = d.contract.kind === 'rival' ? RV.loss : 6;
+      if (d.contract.kind === 'rival') rvAfter(this, this.rivalTerms(d.contract), false, false, msgs);
       msgs.push(`${d.contract.oppName}와의 계약 경기에 나가지 않았다. 명성 -${loss}, 기권패 처리.`);
       d.fame = Math.max(0, d.fame - loss); d.record.l++; d.record.streak = 0; d.contract = null; d.flags.noShow = (d.flags.noShow || 0) + 1;
     }
@@ -574,7 +577,7 @@ export class Career {
     // ticket (안개왕), then the final in the dome
     if (!d.flags.champion && !d.champ) {
       const fin = this.finalist();
-      if (d.flags.ticket && fin) out.unshift({ opp: fin, oppName: CHARACTERS[fin].name, mode: 'single', arena: this.titleVenue.arena, reward: 300000, fame: 40, kind: 'title', day: d.day + 2, difficulty: d.season >= 2 ? 'expert' : 'hard', rank: 0, desc: `항구 챔피언십 결승 · 3판 2선승. ${d.flags.ticket === 'yahang' ? '야항 대표' : '공식 리그 대표'}로 나선다. 이기면 항구 헤비급 챔피언.`, title: 1, final: 1, falls: 2, bossPhases: 1 });
+      if (d.flags.ticket && fin) out.unshift({ opp: fin, oppName: CHARACTERS[fin].name, mode: 'single', arena: this.titleVenue.arena, reward: 300000, fame: 40, kind: 'title', day: d.day + 2, difficulty: d.season >= 2 ? 'expert' : 'hard', rank: 0, desc: `항구 챔피언십 결승 · 3판 2선승. ${d.flags.ticket === 'yahang' ? '야항 대표' : '공식 리그 대표'}로 나선다. 이기면 항구 헤비급 챔피언.` + (fin === 'dohyun' && rvState(d).ch < 5 ? ' 라이벌 서도현과의 마지막 장.' : ''), rvFinal: fin === 'dohyun' && rvState(d).ch < 5 ? 1 : 0, title: 1, final: 1, falls: 2, bossPhases: 1 });
       else if (!d.flags.ticket && me <= 2 && d.fame >= 45) { const q = this.qualifierFoe(); if (q) out.unshift({ opp: q, oppName: CHARACTERS[q].name, mode: 'single', arena: 'hall', reward: 90000, fame: 12, kind: 'official', qualifier: 1, day: d.day + 1, difficulty: 'hard', rank: this.rankOf(q), desc: '항구 챔피언십 예선. 이기면 공식 리그 대표 출전권을 얻는다.' }); }
     }
     d.offers = visibleOffers(out);
@@ -587,23 +590,14 @@ export class Career {
     return this.rankList().find(e => e.id !== excluded && e.id !== 'player' && CHARACTERS[e.id] && !CHARACTERS[e.id].thug)?.id
       || (excluded === 'dohyun' ? 'taesan' : 'dohyun');
   }
-  rivalTerms(offer = {}) {
-    const d = this.d, n = Math.max(1, offer.rival || (d.flags.rivalBouts || 0) + 1);
-    const crew = RIVAL.crew.slice(0, clamp(d.flags.rivalWins || 0, 0, RIVAL.crew.length));
-    const tier = Math.min(2, crew.length + (d.season >= 2 ? 1 : 0));
-    const reward = Math.round((110 + crew.length * 45 + tier * 12) * (1 + (d.season - 1) * .3)) * 1000;
-    return { ...offer, kind: 'rival', opp: 'dohyun', oppName: CHARACTERS.dohyun.name, mode: 'single', arena: 'pier',
-      rank: this.rankOf('dohyun'), rival: n, crew, falls: 0, day: offer.day || d.day + 1, fame: 22 + crew.length * 8 + tier * 2,
-      reward, difficulty: ['normal', 'hard', 'expert'][tier],
-      desc: `라이벌전 ${n}차전 · 1대${1 + crew.length} · ${crew.length ? crew.map(id => CHARACTERS[id].name).join(', ') + ' 합류' : '서도현과의 맞대결'}` };
-  }
+  // 서도현's chapter: always one on one; the place, the rule and what is on it come from the chapter (rivalStory.js)
+  rivalTerms(offer = {}) { return rvTerms(this, offer); }
   // The office and the lobby point at the same challenge and consume it together.
   rivalCall() {
-    const d = this.d, rk = this.rankOf('dohyun'), day = dayIndex(d);
-    const last = d.flags.rivalAt ?? (d.flags.rivalDay ? day - (d.day - d.flags.rivalDay) : -RIVAL.callGap);
-    if (d.contract || d.flags.seasonEnd || this.storyMatchPending || d.flags.fogForcedAt != null || this.fogOffer() || (d.season || 1) === 1 && d.day < RIVAL.from) return null;
+    const d = this.d;
+    if (d.contract || d.flags.seasonEnd || this.storyMatchPending || d.flags.fogForcedAt != null || this.fogOffer() || (d.season || 1) === 1 && d.day < RV.from) return null;
     if (d.rivalCall?.day < d.day || (d.rivalCall?.season && d.rivalCall.season !== d.season)) d.rivalCall = null;
-    if (!d.rivalCall && (day - last < RIVAL.callGap || !rk || Math.abs(rk - this.rank) > 3)) return null;
+    if (!d.rivalCall && !rvDue(this)) return null;
     d.rivalCall = { ...this.rivalTerms(d.rivalCall || undefined), season: d.season };
     return d.rivalCall;
   }
@@ -612,11 +606,13 @@ export class Career {
     d.rivalCall = null; d.offers = []; d.offersDay = 0;
     d.flags.rivalAt = dayIndex(d);
   }
+  // turned down: he comes back in a couple of days with the same chapter
   declineRival() {
     if (!this.d.rivalCall) return 0;
     const d = this.d, before = d.fame;
     this.closeRivalCall();
-    d.fame = Math.max(0, d.fame - RIVAL.decline);
+    rvState(d).declined = dayIndex(d);
+    d.fame = Math.max(0, d.fame - RV.decline);
     this.save();
     return before - d.fame;
   }
@@ -663,6 +659,7 @@ export class Career {
     // move mastery: landed grapple moves and the finisher (sparring counts half)
     out.mastery = this.gainMastery(h && h.uses, kind === 'practice' ? MASTERY.practice : 1);
     if (kind === 'practice') { out.lines.push('연습 경기는 기록에 남지 않는다.'); d.fatigue = Math.min(100, d.fatigue + 8); this.save(); return out; }
+    if (h) habitAdd(d, h.uses, h.tries);   // 버릇 연구: what you leaned on (서도현 reads it before his next chapter)
     if (!draw && !res.result.forfeit) { const strong = Career.strongKind(kind, c), key = strong ? 'ddaBoss' : 'dda', k0 = d[key] || 0; d[key] = this.ddaStep(k0, !!won, strong); const p = Math.round(d[key] * 100); if (Math.round(k0 * 100) !== p) out.lines.push(`${strong ? '강적' : '상대'} 보정 ${p >= 0 ? '+' : ''}${p}% (${won ? '이길수록 다음 상대가 강해진다' : '조금 숨 돌릴 틈이 생겼다'})`); }
     d.fatigue = Math.min(100, d.fatigue + (official ? 24 : 16));
     if (draw) d.record.d++;
@@ -686,7 +683,7 @@ export class Career {
         if (won) d.flags.rivalWins = (d.flags.rivalWins || 0) + 1;
         else if (!draw) {
           money = 0;
-          fame = -(RIVAL.loss + 5 * (c.crew || []).length);
+          fame = -RV.loss;
           out.lines.push(`라이벌전 패배 · 명성 ${fame}`);
         }
       }
@@ -697,7 +694,7 @@ export class Career {
         const losses = d.runInLosses || (d.runInLosses = {});
         if (won) losses[source.opp] = dayIndex(d); else delete losses[source.opp];
       }
-      if (c.opp && isBR(c.opp)) { out.lines.push(...brAfterMatch(this, c.opp, won, draw)); if (c.br) { const B = brState(d); B.rematch = 0; B.lastOffer = d.day; } }
+      if (c.opp && isBR(c.opp)) { out.lines.push(...brAfterMatch(this, c.opp, won, draw)); if (c.br) { const B = brState(d); B.rematch = 0; B.lastOffer = d.day; if (B.window) B.window.done = 1; } }
       // ranking points
       if (kind === 'official' || kind === 'title') {
         d.record.official++;
@@ -729,6 +726,9 @@ export class Career {
           d.flags.retakeWins = won && !res.result.forfeit ? Math.min(MITB_RETAKE_WINS, d.flags.retakeWins + 1) : 0;
         }
       }
+      // 서도현's chapter (after the points above): what was on it changes hands, the story moves on (a walk-out is a loss)
+      if (c.kind === 'rival') rvAfter(this, c, won && !res.result.forfeit, draw && !res.result.forfeit, out.lines);
+      if (c.title && c.final && c.opp === 'dohyun') rvFinal(this, won, draw, out.lines);
       if (c.event && !c.mitb) d.events[c.event] = won ? 'win' : 'done';
       // Money in the Bank: only the one who unhooks the case gets it. Walking out ends your chance like a loss (as it
       // always did); time running out with the case still hanging is no decision, to be climbed for again in the window

@@ -1,5 +1,7 @@
 // Windows opened in the world: contracts, matches, shop, clinic, food, moves, info (Tab), map, ranking, results.
 import { BR } from './blackRope.js';
+import { RV, rvBoard, rvWhen, topHabit } from './rivalStory.js';
+import { habitName } from '../data/habits.js';
 import { price as mPrice, stock as mStock, bought as mBought, trend as mTrend, marketNote, WAVE_ITEMS, WEIGHT_FOOD_CAP, waveBooks, discountStock, discountPrice } from './market.js';
 import { SYNERGY, SYN_KIND, synMoves, needMoves, synName, comboOnly } from '../data/synergy.js';
 import { clamp, fmtMoney, fmtTime, josa, RNG } from '../core/util.js';
@@ -486,20 +488,22 @@ export function synRows(d, where) {
 export function synStatus(d, id) { const S = SYNERGY[id]; return (d.syn || []).includes(id) ? 'learned' : needMoves(S).every(m => d.known.includes(m)) ? 'ready' : 'missing'; }
 const SYN_COL = { learned: '#6be38a', ready: '#ffd65a', missing: '#7a80a0' }, SYN_TAG = { learned: '익힘', ready: '배울 수 있다', missing: '기술 부족' };
 // one row: name, the moves (missing ones marked), where, status, price
-function synRow(u, d, id, x, y, w, on, price) {
+function synRow(u, d, id, x, y, w, on, price, free) {
   const S = SYNERGY[id], st = synStatus(d, id);
   rect(u, on ? '#26315f' : '#141a36', x, y, w, 30);
   drawText(u, S.name, x + 8, y + 2, { size: 11, color: on ? '#ffffff' : SYN_COL[st], bold: st !== 'missing' });
   drawText(u, `${SYN_KIND[S.kind]} · ${S.kind === 'syn' ? '백 관장' : '파식대 학원'}`, x + w - 8, y + 2, { size: 11, align: 'r', color: UI.faint });
   let px = x + 8; const parts = synMoves(S);
   parts.forEach((m, i) => { const own = d.known.includes(m) || comboOnly(m), t = synName(m) + (own ? '' : '(미획득)') + (i < parts.length - 1 ? (S.kind === 'chain' ? ' ×2' : ' + ') : ''); if (S.kind === 'chain' && i > 0) return; drawText(u, S.kind === 'chain' ? synName(m) + ' 연속' + (own ? '' : '(미획득)') : t, px, y + 16, { size: 11, color: own ? '#c9d4ff' : '#ff8a8a' }); px += textWidth(t, 11) + 4; });
-  drawText(u, price != null ? (st === 'learned' ? SYN_TAG[st] : `${price ? fmtMoney(price) : '무료(다시 배우기)'} · ${SYN_TAG[st]}`) : SYN_TAG[st], x + w - 8, y + 16, { size: 11, align: 'r', color: SYN_COL[st] });
+  drawText(u, price != null ? (st === 'learned' ? SYN_TAG[st] : `${price ? fmtMoney(price) : free ? '무료(공개 스파링 보상)' : '무료(다시 배우기)'} · ${SYN_TAG[st]}`) : SYN_TAG[st], x + w - 8, y + 16, { size: 11, align: 'r', color: SYN_COL[st] });
 }
 // 백 관장 (lessons on the dummy) and 파식대 학원 (books): pick one, pay, learn
 export class SynergyMenu extends Menu {
   constructor(W, where) { super(W); this.where = where; }
   list() { const L = synRows(this.c.d, this.where); return this.where === 'academy' && !this.c.d.synText ? ['_text'].concat(L) : L; }
-  price(id) { const d = this.c.d; if (id === '_text') return 50000; return d.synPaid && d.synPaid[id] ? 0 : SYNERGY[id].cost; }
+  price(id) { const d = this.c.d; if (id === '_text') return 50000; return d.synPaid && d.synPaid[id] || this.free(id) ? 0 : SYNERGY[id].cost; }
+  // 라이벌전 2차 won: one of 백 관장's lessons on the house (d.flags.synFree, used by the first lesson taken)
+  free(id) { const d = this.c.d; return this.where === 'trainer' && !!d.flags.synFree && !(d.synPaid && d.synPaid[id]); }
   update(dt) {
     super.update(dt); const L = this.list(), c = this.c, d = c.d, A = this.game.audio, W = this.W;
     this.nav(L.length);
@@ -512,7 +516,7 @@ export class SynergyMenu extends Menu {
     if (st === 'missing') { A.sfx('deny'); W.toast('필요한 기술: ' + needMoves(S).filter(m => !d.known.includes(m)).map(synName).join(', '), '#ff8a8a'); return; }
     const p = this.price(id);
     if (p && !c.pay(p)) { A.sfx('deny'); W.toast('돈이 모자란다', '#ff8a8a'); return; }
-    if (this.where === 'trainer') { d.synPaid[id] = 1; c.save(); W.closeTop(); A.sfx('ok'); W.synLesson(id); return; }
+    if (this.where === 'trainer') { if (this.free(id)) { d.flags.synFree = 0; W.toast('공개 스파링 보상 — 이번 수업료는 무료', '#49d6ff'); } d.synPaid[id] = 1; c.save(); W.closeTop(); A.sfx('ok'); W.synLesson(id); return; }
     c.learnSynergy(id); c.save(); A.sfx('good'); W.toast(`${SYN_KIND[S.kind]} 습득: ${S.name} — ${S.how}`, '#6be38a');
   }
   draw(u) {
@@ -521,11 +525,11 @@ export class SynergyMenu extends Menu {
     L.slice(top, top + 7).forEach((id, j) => {
       const i = top + j, y = 50 + j * 34, on = i === this.sel;
       if (id === '_text') { rect(u, on ? '#26315f' : '#141a36', 72, y, 496, 30); drawText(u, '시너지 교재', 80, y + 2, { size: 11, color: '#ffd65a', bold: true }); drawText(u, '학원의 연계·특수 시너지를 시너지 사전에서 내 기술과 맞춰 볼 수 있다', 80, y + 16, { size: 11, color: '#c9d4ff' }); drawText(u, fmtMoney(50000), 560, y + 2, { size: 11, align: 'r', color: '#ffd65a' }); return; }
-      synRow(u, d, id, 72, y, 496, on, this.price(id));
+      synRow(u, d, id, 72, y, 496, on, this.price(id), this.free(id));
     });
     const id = L[this.sel];
     if (id && id !== '_text') wrapText('방법: ' + SYNERGY[id].how + (SYNERGY[id].power > 1 ? ` (위력 ${SYNERGY[id].power}배)` : ''), 480, 11).slice(0, 2).forEach((l, k) => drawText(u, l, 320, 290 + k * 13, { size: 11, align: 'c', color: '#9be3ff' }));
-    this.foot(u, this.where === 'trainer' ? '↑↓ 고르기 · Enter 수업료 내고 연습 링으로 · Esc 나가기' : '↑↓ 고르기 · Enter 사서 바로 익히기 · Esc 나가기', 320);
+    this.foot(u, this.where === 'trainer' ? (d.flags.synFree ? '무료 수업 1회 (공개 스파링 보상) · ' : '') + '↑↓ 고르기 · Enter 수업료 내고 연습 링으로 · Esc 나가기' : '↑↓ 고르기 · Enter 사서 바로 익히기 · Esc 나가기', 320);
   }
 }
 
@@ -570,7 +574,7 @@ export class AuxLessonMenu extends Menu {
 // finisher), the tab's list on the left, everything about the selected line in the panel on the right, and this
 // tab's keys at the bottom. Nothing is said twice and nothing runs over an edge.
 const POS_NAMES = { front: '정면 잡기', rear: '정면 잡기' }, SLOT_KEYS = SLOT_KEY;
-const INFO_TABS = [['능력치', '#6be38a'], ['커리어', '#49d6ff'], ['기술', '#ffd65a'], ['소지품', '#ff9ad5'], ['시너지', '#c98aff'], ['상황 기술', '#ff8a2b']];
+const INFO_TABS = [['능력치', '#6be38a'], ['커리어', '#49d6ff'], ['기술', '#ffd65a'], ['소지품', '#ff9ad5'], ['시너지', '#c98aff'], ['상황 기술', '#ff8a2b'], ['라이벌', '#49d6ff']];
 // 상황 기술: how each counter with energy goes (COUNTERS' keys), and the page's groups in order
 const COUNTER_HOW = { dash: '돌진 기술이나 서 있는 몸으로 날아드는 다이브에 맞기 직전 L', run: '달려오며 치는 공격에 맞기 직전 L', heavy: '서서 치는 큰 공격에 맞기 직전 L', stomp: '쓰러져 있을 때 짓밟기에 맞기 직전 L' };
 const SIT_GROUPS = [['aux', 'I 보조 기술 칸', '파식대 학원 강습으로 배운다'], ['i', 'I 그 밖의 상황', '누구나'], ['space', 'Space 에너지 기술', '정면으로 잡은 뒤'], ['corner', '코너', '앉히기 · 코너 위'], ['counter', 'L 에너지 반격', '맞기 직전']];
@@ -667,7 +671,7 @@ export class InfoMenu extends Menu {
     if (this.pickFin) { this.finUpdate(); return; }
     if (this.pickAux) { this.auxPickUpdate(); return; }
     if (this.tab === 2 && inp.rawPressed('KeyF')) { const L = c.finKnown(); if (L.length > 1) { this.pickFin = { i: Math.max(0, L.indexOf(d.finisher)), list: L.slice() }; A.sfx('ok'); } else { A.sfx('deny'); this.W.toast('아직 다른 피니셔를 모른다'); } return; }
-    if (inp.pressed('left') || inp.pressed('right')) { this.tab = (this.tab + (inp.pressed('left') ? 5 : 1)) % 6; this.sel = 0; this.top = 0; A.sfx('ui'); }
+    if (inp.pressed('left') || inp.pressed('right')) { this.tab = (this.tab + (inp.pressed('left') ? INFO_TABS.length - 1 : 1)) % INFO_TABS.length; this.sel = 0; this.top = 0; A.sfx('ui'); }
     const R = this.rows();
     this.nav(R.length);
     if (inp.pressed('info') || this.back()) { if (inp.pressed('info')) this.W.closeTop(); return; }
@@ -728,7 +732,7 @@ export class InfoMenu extends Menu {
     panel(u, 12, 10, 616, 340, { accent: col });
     this.drawTabs(u);
     this.drawHeader(u);
-    [this.drawStats, this.drawCareer, this.drawMoves, this.drawItems, this.drawSynergy, this.drawSituation][T].call(this, u, col);
+    [this.drawStats, this.drawCareer, this.drawMoves, this.drawItems, this.drawSynergy, this.drawSituation, this.drawRival][T].call(this, u, col);
     drawText(u, this.keysText(), 320, 331, { size: 11, align: 'c', color: UI.faint });
     if (this.pickFin) this.drawFinPick(u);
     if (this.pick) this.drawPick(u);
@@ -737,10 +741,10 @@ export class InfoMenu extends Menu {
   drawTabs(u) {
     const d = this.c.d, ready = d.synBook ? synRows(d).filter(id => synStatus(d, id) === 'ready').length : 0;
     INFO_TABS.forEach(([name, col], i) => {
-      const x = 20 + i * 100, on = i === this.tab, badge = i === 0 && d.points > 0 ? d.points : i === 2 ? this.c.newCount('moves') + this.c.newCount('evo') : i === 4 ? ready + this.c.newCount('syn') : i === 5 ? this.c.newCount('aux') : 0;
-      rect(u, on ? '#26315f' : '#111735', x, 16, 96, 20);
-      if (on) rect(u, col, x, 34, 96, 2);
-      const tw = textWidth(name, 14, 1, on), bw = badge ? textWidth(String(badge), 11) + 8 : 0, tx = x + 48 - (tw + (badge ? bw + 4 : 0)) / 2;
+      const step = Math.floor(600 / INFO_TABS.length), tw0 = step - 4, x = 20 + i * step, on = i === this.tab, badge = i === 0 && d.points > 0 ? d.points : i === 2 ? this.c.newCount('moves') + this.c.newCount('evo') : i === 4 ? ready + this.c.newCount('syn') : i === 5 ? this.c.newCount('aux') : i === 6 && d.rivalCall ? '!' : 0;
+      rect(u, on ? '#26315f' : '#111735', x, 16, tw0, 20);
+      if (on) rect(u, col, x, 34, tw0, 2);
+      const tw = textWidth(name, 14, 1, on), bw = badge ? textWidth(String(badge), 11) + 8 : 0, tx = x + tw0 / 2 - (tw + (badge ? bw + 4 : 0)) / 2;
       drawText(u, name, tx, 19, { color: on ? '#ffffff' : UI.dim, bold: on });
       if (badge) { rect(u, i === 0 ? '#2f8a4a' : '#8a6a1a', tx + tw + 4, 20, bw, 13); drawText(u, String(badge), tx + tw + 4 + bw / 2, 21, { size: 11, align: 'c', color: '#ffffff' }); }
     });
@@ -819,6 +823,36 @@ export class InfoMenu extends Menu {
       rect(u, r.won ? '#2f8a4a' : r.draw ? '#3a4060' : '#8a2a3a', 328, y - 1, 18, 14); drawText(u, res, 337, y, { size: 11, align: 'c', color: '#ffffff' });
       drawText(u, fitText(`${r.day}일 · ${r.opp}`, 190), 352, y, { size: 11, color: '#c9d4ff' }); drawText(u, `부상 +${r.inj}`, 610, y, { size: 11, align: 'r', color: UI.dim });
     });
+  }
+  // ---- 라이벌 (2026-12-03): 서도현's five chapters with their results, where the story stands, what comes next, and the habit
+  // he is studying (rivalStory.js)
+  drawRival(u, col) {
+    const c = this.c, d = c.d, V = rvBoard(c), R = V.R, RES = { w: ['승', '#2f8a4a', '#6be38a'], l: ['패', '#8a2a3a', '#ff8a8a'], d: ['무', '#3a4060', '#c9d4ff'] };
+    const toFinal = R.ch === 4 && R.final && c.champion !== 'player' && !d.champ && !!d.flags.ticket;   // the fifth will be the final
+    infoBox(u, 22, 78, 290, 240, col, '서도현과의 다섯 장');
+    V.rows.forEach((r, i) => {
+      const y = 99 + i * 43, rs = r.res && RES[r.res], fin = r.next && r.n === 5 && toFinal;
+      rect(u, r.next ? '#1d2a55' : '#141a36', 28, y - 3, 278, 38);
+      drawText(u, `${r.n}장 · ${fin ? '결승 · 마지막 매듭' : r.title}`, 34, y, { size: 11, bold: true, color: rs ? rs[2] : r.next ? '#ffd65a' : UI.dim });
+      drawText(u, fitText(fin ? `${c.titleVenue.name} · 항구 챔피언십 결승` : `${r.place} · ${r.rule}`, 230), 34, y + 15, { size: 11, color: r.res || r.next ? '#c9d4ff' : UI.faint });
+      if (rs) { rect(u, rs[1], 282, y, 18, 14); drawText(u, rs[0], 291, y + 1, { size: 11, align: 'c', color: '#ffffff' }); }
+      else drawText(u, r.next ? '다음' : '—', 300, y + 1, { size: 11, align: 'r', color: r.next ? '#ffd65a' : UI.faint });
+    });
+    infoBox(u, 320, 78, 298, 128, col, '지금');
+    drawText(u, `서도현과 전적 ${V.h2h.w}승 ${V.h2h.l}패`, 328, 100, { color: '#ffffff', bold: true });
+    if (R.last) { const L = R.last, rs = RES[L.res], t = L.key === 'final' ? '결승' : L.key === 'again' ? '재대결' : (V.rows[L.n - 1] || {}).title; drawText(u, fitText(`지난 장: ${L.n <= 5 ? L.n + '장 ' : ''}${t || ''} — ${rs ? rs[0] : ''}`, 282), 328, 118, { size: 11, color: rs ? rs[2] : UI.dim }); }
+    else drawText(u, '아직 붙어 본 적이 없다', 328, 118, { size: 11, color: UI.dim });
+    const N = V.next;
+    if (V.done) drawText(u, '이야기 완결 — 이제 가끔 재대결을 신청한다', 328, 136, { size: 11, color: '#6be38a' });
+    drawText(u, fitText(toFinal ? '다음: 5장 · 결승 · 마지막 매듭' : `다음: ${N.n <= 5 ? N.n + '장' : '재대결'} · ${N.title}`, 282), 328, V.done ? 151 : 136, { size: 11, bold: true, color: '#ffd65a' });
+    if (!V.done) drawText(u, fitText(toFinal ? `${c.titleVenue.name} · 항구 챔피언십 결승 · 3판 2선승` : `${N.place} · ${N.rule}`, 282), 328, 151, { size: 11, color: '#c9d4ff' });
+    if (N.stake && !toFinal) drawText(u, fitText('걸린 것: ' + N.stake, 282), 328, 166, { size: 11, color: '#ffd65a' });
+    drawText(u, fitText(rvWhen(c), 282), 328, 181, { size: 11, color: '#9be3ff' });
+    infoBox(u, 320, 212, 298, 106, '#c98aff', '버릇 연구');
+    const top = topHabit(d), H = Object.entries(d.habit || {}).filter(([k]) => habitName(k)).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    drawText(u, fitText(top ? `서도현이 노리는 버릇: ${habitName(top)}` : '아직 서도현이 노릴 만한 버릇은 없다', 282), 328, 234, { size: 11, bold: !!top, color: top ? '#ff8a8a' : '#c9d4ff' });
+    H.forEach(([k, v], i) => { const y = 252 + i * 14; drawText(u, fitText(habitName(k), 118), 328, y, { size: 11, color: k === top ? '#ff8a8a' : '#c9d4ff' }); gauge(u, 452, y + 4, 156, 5, Math.min(1, v / (RV.habitMin * 2)), 'stun', {}); });
+    drawText(u, fitText('같은 기술만 쓰면 경기 중에 읽힌다 · 경기마다 옅어진다', 282), 328, 298, { size: 11, color: UI.faint });
   }
   // ---- 기술: the slots in three groups on the left; the move, its mastery and evolution on the right
   drawMoves(u, col) {

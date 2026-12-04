@@ -237,11 +237,13 @@ for (const cancel of [false, true]) {
   assert.equal(m.result?.winner, v);
   assert.equal(m.result.how, 'ko');
   c.applyResult('official', fakeResult(true), { offer: bout });
+  // 2026-12-03: always one on one; the next chapter is the open sparring in 백 관장's gym (pins only)
   const next = c.rivalTerms();
-  assert.equal(next.crew.length, 1);
+  assert.equal(next.crew.length, 0);
+  assert.equal(next.rival, 2); assert.equal(next.arena, 'gym'); assert.equal(next.mode, 'pin');
   assert(next.reward > bout.reward && next.fame > bout.fame);
-  const second = w.matchConfig('official', next).entrants;
-  assert.deepEqual(second.map(e => e.team), [0, 1, 1]);
+  const second = w.matchConfig('official', next);
+  assert.equal(second.entrants.length, 2); assert.equal(second.refLook, 'trainer'); assert.equal(second.music, 'rival');
 }
 
 {

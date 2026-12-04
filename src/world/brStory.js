@@ -1,4 +1,5 @@
-// BLACK ROPE's scenes: the first meeting in the lobby (A NEW RIVAL), the lobby raid (LOBBY BRAWL) with what follows
+// BLACK ROPE's scenes: the first meeting in the lobby (the villains walk in: BLACK ROPE, not a rival — 서도현 is the rival,
+// rivalScenes.js), the lobby raid (LOBBY BRAWL) with what follows
 // a win or a loss, and the unlikely alliance when 선항 레슬링 comes back (accept or refuse; the story goes on either way).
 import { CHARACTERS } from '../data/characters.js';
 import { BR, brMeet, brState, brRival } from './blackRope.js';
@@ -9,7 +10,7 @@ const surprised = W => () => { for (const a of W.npcs) if (!a.cine && a !== W.pl
 export function meetCine(W) {
   const c = W.c, d = c.d, x = W.player.x;
   return [
-    { bars: 1 }, { sfx: 'door' }, { music: 'rival' },
+    { bars: 1 }, { sfx: 'door' }, { music: 'blackrope' },
     { cam: 0, dur: 1 },
     { spawn: 'brPower', x: 40, face: 1 }, { spawn: 'brSpeed', x: 20, face: 1, with: 1 }, { spawn: 'brTech', x: 0, face: 1, with: 1 }, { spawn: 'brShow', x: -20, face: 1, with: 1 }, { spawn: 'brLeader', x: -40, face: 1, with: 1 },
     { walk: 'brPower', to: 230, speed: 110 }, { caption: `${BR.role.brPower} — ${N('brPower')}`, dur: 1.6, with: 1 },
@@ -24,16 +25,16 @@ export function meetCine(W) {
       { who: 'brShow', text: '형님, 표정 봐요! 우리 이름 처음 듣는 얼굴인데요?', expr: 'happy' },
       { who: 'brLeader', text: `${BR.name}. 잘 기억해 둬. 이 도시의 챔피언은 내가 될 거니까.`, expr: 'fierce' },
     ] },
-    { title: 'NEW RIVAL', sub: `${BR.name} — 리더 ${N('brLeader')}`, dur: 2.4 },
+    { title: 'BLACK ROPE', sub: `항구에 들어온 악당 패거리 — 리더 ${N('brLeader')}`, dur: 2.4 },
     { walk: 'brLeader', to: -60, speed: 120 }, { walk: 'brPower', to: -60, speed: 120, with: 1 }, { walk: 'brSpeed', to: -60, speed: 150, with: 1 }, { walk: 'brTech', to: -60, speed: 120, with: 1 }, { walk: 'brShow', to: -60, speed: 130, with: 1 },
-    { act: () => { brMeet(c); c.save(); W.toast(`라이벌 관계 생성: ${BR.name} (Tab → 커리어에서 전적 확인)`, '#b066d8'); } },
+    { act: () => { brMeet(c); c.save(); W.toast(`${BR.name}와 악연이 생겼다 (Tab → 커리어에서 전적 확인)`, '#b066d8'); } },
     { cam: null }, { bars: 0 }, { music: 'lobby' },
   ];
 }
 export function raidCine(W, lineup, onFight) {
   const x = W.player.x, [a, b] = lineup.who;
   return [
-    { bars: 1 }, { sfx: 'door' }, { shake: .6, with: 1 }, { music: 'rival' },
+    { bars: 1 }, { sfx: 'door' }, { shake: .6, with: 1 }, { music: 'blackrope' },
     { cam: 0, dur: .8 },
     { spawn: a, x: -30, face: 1 }, { spawn: b, x: -60, face: 1, with: 1 },
     { walk: a, to: Math.max(300, x - 80), speed: 160 }, { walk: b, to: Math.max(250, x - 130), speed: 160, with: 1 }, { cam: Math.max(0, x - 360), dur: 1, with: 1 },
@@ -87,7 +88,7 @@ export function raidLostCine(W, out) {
 export function allianceCine(W, o, onFight) {
   const c = W.c, d = c.d, B = brState(d);
   return [
-    { bars: 1 }, { at: 'lobby', x: 640 }, { music: 'rival' },
+    { bars: 1 }, { at: 'lobby', x: 640 }, { music: 'blackrope' },
     { spawn: 'brLeader', x: 60, face: 1 }, { spawn: 'brPower', x: 20, face: 1, with: 1 },
     { walk: 'brLeader', to: 560, speed: 90 }, { walk: 'brPower', to: 500, speed: 90, with: 1 },
     { face: 'me', dir: 'brLeader' },

@@ -48,7 +48,7 @@ export class MatchScene {
     this.m = new MatchManager(cfg);
     OCEAN_AD.text = this.m.cfg.oceanAd || OCEAN_AD.base;   // the 선항 board among the hall's adverts follows the story
     this.ar = new ArenaRenderer(this.m.arena, this.m.arenaDef);
-    this.fr = new FighterRenderer(); this.fr.setEnv({ rim: this.m.arenaDef.rim, light: this.m.arenaDef.light });
+    this.fr = new FighterRenderer(); this.fr.setEnv({ rim: this.m.arenaDef.rim, light: this.m.arenaDef.light }); if (cfg.refLook) this.fr.setRef(cfg.refLook);
     this.fx = new Fx(); this.hud = new HUD(game.input);
     this.camX = clamp(this.m.arena.mid - VIEW_W / 2, 0, this.m.arena.width - VIEW_W);
     this.paused = false; this.sel = 0; this.debug = false; this.t = 0; this.endT = 0; this.resultShown = false; this.dark = 0; this.darkGoal = 0; this.focusPair = null; this.focusT = 0;
@@ -68,6 +68,7 @@ export class MatchScene {
     if (this.online) { this.lock = this.online.lock || new Lockstep(this.online.net, this.online.localIdx, this.online.delay || 4, this.online.id || 0); this.online.net.on('close', () => { this.netLost = true; }); this.online.net.on('data', d => { if (d && d.t === 'bye') this.netLost = true; }); }
     { const SP0 = this.m.special; this.ar.setScreen(this.titleText(), (SP0 && SP0.type ? SPECIAL[SP0.type].name : this.modeText()) + (SP0 && SP0.falls ? ' · 3판 2선승' : SP0 && SP0.iron ? ' · 아이언맨' : ''), '#ffd65a'); }
     if (cfg.ruleText) setTimeout(() => this.hud.toast('규칙: ' + cfg.ruleText, '#ffd65a'), 600);
+    if (cfg.rivalBoard) this.ar.setScreen(cfg.rivalBoard[0], cfg.rivalBoard[1], '#49d6ff', true, 'star');   // 서도현's chapter: RIVAL on the board in his blue (BLACK ROPE's is purple)
     { const hm = this.m.human, bf = this.m.fighters.find(f => f.char.br && (!hm || f.team !== hm.team)); if (bf) { this.ar.setScreen('BLACK ROPE', `${bf.name} — ${bf.char.nick}`, '#b066d8', true); this.game.screen.flash(.7, .3, 1, .3); } }   // their entrance: the crew's name on the board, purple light
   }
   // a lesson in the gym ring: what to do, at the bottom where it hides nothing (the grab menu is up top); the first
@@ -237,8 +238,11 @@ export class MatchScene {
     m.on('deckLand', e => { A.sfx('thud', { p: .9 }); S.shake(.35); fx.dust(e.x, e.y, 1.4); if (isH(e.f) && !this.deckTip) { this.deckTip = 1; hud.toast('아래층 갑판 — 링 양쪽 끝 사다리 앞에서 W: 올라간다 (S: 내려가기 · 위쪽에서 J: 머리 위 상대 다리 치기)', '#c9d4ff'); } });
     m.on('deckClimb', e => { A.sfx('step'); if (!isH(e.f) && !this.haulTip && m.fighters.some(o => isH(o) && o.side === 'in')) { this.haulTip = 1; hud.toast(`상대가 사다리를 오른다 — 사다리 끝에서 ${this.game.input.label('grab')}: 끌어올려 링 위에 메친다 (${this.game.input.label('atk')}: 떨어뜨리기)`, '#c9d4ff'); } });
     m.on('deckHaul', e => fx.word('끌어올리기!', e.x, e.y - 96, '#ffd65a', 2));
-    m.on('airCatch', e => { A.sfx('counter'); S.flash(1, .9, .7, .2); fx.word('낚아챘다!', e.a.x, e.a.y - 110, '#ff8a2b', 2.4); cheer(1.2); if (isH(e.v) && e.heavy && !this.heavyTip) { this.heavyTip = 1; hud.toast('몸무게가 1.5배 넘는 상대는 크로스바디를 받아서 메친다', '#ff8a2b'); } else if (isH(e.v) && !e.heavy && !this.catchTip) { this.catchTip = 1; hud.toast('강한 보스는 점프 공격을 낚아챈다 — 같은 공격을 되풀이할수록 더 자주 잡힌다', '#ff8a2b'); } });
+    m.on('airCatch', e => { A.sfx('counter'); S.flash(1, .9, .7, .2); fx.word('낚아챘다!', e.a.x, e.a.y - 110, '#ff8a2b', 2.4); cheer(1.2); if (isH(e.v) && e.heavy && !this.heavyTip) { this.heavyTip = 1; hud.toast('몸무게가 1.5배 넘는 상대는 크로스바디를 받아서 메친다', '#ff8a2b'); } else if (isH(e.v) && !e.heavy && !e.read && !this.catchTip) { this.catchTip = 1; hud.toast('강한 보스는 점프 공격을 낚아챈다 — 같은 공격을 되풀이할수록 더 자주 잡힌다', '#ff8a2b'); } });
     m.on('diveToRopes', e => fx.word('로프까지!', e.v.x - e.a.face * 40, e.v.y - 150, '#9fd6ff', 1.8));   // (above the blow's own word)
+    // 버릇 연구: the rival answered the move he studied (and said so before the bell: cfg.habitText)
+    m.on('habitRead', e => { fx.word('읽혔다!', e.f.x, e.f.y - 132, '#49d6ff', 2.6); S.flash(.35, .85, 1, .22); cheer(.8); if (isH(e.a) && !this.readTip) { this.readTip = 1; hud.toast(`${josa(e.f.name, '이/가')} 네 ${josa(e.name || '버릇', '을/를')} 읽었다 — 같은 기술만 되풀이하면 또 읽힌다`, '#49d6ff'); } });
+    m.on('bell', e => { if (e.start && m.cfg.habitText && !this.habitSaid) { this.habitSaid = 1; hud.toast(m.cfg.habitText, '#49d6ff'); } });
     m.on('divePin', e => fx.word('그대로 핀!', e.a.x, e.a.y - 90, '#ffd65a', 2));
     m.on('moveEnd', e => { if (e.move.id === 'deckHaul' && isH(e.a) && !this.haulDone) { this.haulDone = 1; hud.toast(`링 위로 끌어올렸다! 쓰러진 상대 옆에서 ${this.game.input.label('down')}: 핀폴`, '#ffd65a'); } });   // (when they are down: the tip before it is still up during the throw)
     m.on('deckClimbHit', e => { A.sfx('punch2'); fx.spark(e.x, e.y, 1, '#fff3b0'); fx.word('발목!', e.x, e.y - 20, '#ffd65a', 1.4); });
@@ -274,7 +278,7 @@ export class MatchScene {
     m.on('stagger', e => { fx.word('어질…', e.f.x, e.f.y - 100, '#ffd65a', 1); });
     m.on('overRope', e => { if (m.rules.ringOut === 'elim') cheer(.7); });
     m.on('eliminated', e => { A.sfx('bell'); hud.push('탈락!', { col: '#ff5b5b', sub: e.f.name, y: 110, life: 1.4 }); cheer(1); });
-    m.on('lateEntry', e => { this.talkOn('late'); hud.push('난입!', { col: e.f.char.color, sub: e.f.name + ' — ' + e.f.char.nick, y: 100, life: 2 }); A.sfx('warn'); cheer(1.2); });
+    m.on('lateEntry', e => { const h = m.human, ally = h && e.f.team === h.team; if (!ally) this.talkOn('late'); hud.push(ally ? '지원군!' : '난입!', { col: e.f.char.color, sub: e.f.name + ' — ' + e.f.char.nick, y: 100, life: 2 }); A.sfx(ally ? 'good' : 'warn'); cheer(1.2); if (ally && m.cfg.allyLine) m.cfg.allyLine.forEach((l, i) => setTimeout(() => hud.toast(`${e.f.name}: "${l.text}"`, '#49d6ff'), 400 + i * 2600)); });
     m.on('cashIn', ({ f }) => {
       S.flash(.85, .7, .28, .42); A.sfx('bell3'); cheer(1.4);
       this.focusPair = { a: f, v: f }; this.focusT = 1.5;

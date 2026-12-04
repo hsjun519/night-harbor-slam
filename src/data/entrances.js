@@ -38,14 +38,16 @@ export const ENTRANCES = {
   // 선장: the music dies, three heartbeats, the horn, the blue whale crossing the board, blue and gold fire, a slow walk
   godong: { tier: 'king', fx: 'heartbeat', fadeOut: 1, horn: 1, light: { col: '#9fd6ff', dim: .9 }, screen: { col: '#9fd6ff', icon: 'whale', en: 'KING OF THE OCEAN' }, flames: 2, flameCol: ['#4aa6ff', '#ffd65a'], escort: ['simyeon', 'baegan'], walk: 52, cam: 'low', crowd: 'hush', pre: 4, hold: 3, titles: ['THE KING OF THE OCEAN', '선장 고동 — 흰긴수염고래'] },
   owchief: { tier: 'known', light: { col: '#9aa3b2', dim: .3 }, screen: { col: '#9aa3b2', icon: 'wave', en: 'OCEAN WRESTLING' }, crowd: 'sailors', pose: 'roar' },
-  // BLACK ROPE: red-purple light, their theme, the crew's name on the board, boos and cheers at once, a taunt at you
-  brLeader: { tier: 'rival', screen: { col: '#b066d8', icon: 'rope', en: 'BLACK ROPE' }, light: { col: '#b066d8', dim: .42 }, escort: ['brPower', 'brShow'], crowd: 'mixed', pose: 'taunt' },
-  brPower: { tier: 'rival', screen: { col: '#c2333f', icon: 'rope', en: 'BLACK ROPE' }, light: { col: '#c2333f', dim: .4 }, walk: 95, pose: 'roar' },
-  brSpeed: { tier: 'rival', screen: { col: '#d98cff', icon: 'rope', en: 'BLACK ROPE' }, light: { col: '#d98cff', dim: .38 }, walk: 160 },
-  brTech: { tier: 'rival', screen: { col: '#9be3ff', icon: 'rope', en: 'BLACK ROPE' }, light: { col: '#9be3ff', dim: .38 }, pose: 'bow' },
-  brShow: { tier: 'rival', screen: { col: '#ffd65a', icon: 'star', en: 'BLACK ROPE' }, light: { col: '#ffd65a', dim: .35 }, flames: 1, crowd: 'mixed' },
+  // BLACK ROPE: red-purple light, their own theme (the rival theme is 서도현's), the crew's name on the board, boos and
+  // cheers at once, a taunt at you
+  brLeader: { tier: 'rival', theme: 'blackrope', screen: { col: '#b066d8', icon: 'rope', en: 'BLACK ROPE' }, light: { col: '#b066d8', dim: .42 }, escort: ['brPower', 'brShow'], crowd: 'mixed', pose: 'taunt' },
+  brPower: { tier: 'rival', theme: 'blackrope', screen: { col: '#c2333f', icon: 'rope', en: 'BLACK ROPE' }, light: { col: '#c2333f', dim: .4 }, walk: 95, pose: 'roar' },
+  brSpeed: { tier: 'rival', theme: 'blackrope', screen: { col: '#d98cff', icon: 'rope', en: 'BLACK ROPE' }, light: { col: '#d98cff', dim: .38 }, walk: 160 },
+  brTech: { tier: 'rival', theme: 'blackrope', screen: { col: '#9be3ff', icon: 'rope', en: 'BLACK ROPE' }, light: { col: '#9be3ff', dim: .38 }, pose: 'bow' },
+  brShow: { tier: 'rival', theme: 'blackrope', screen: { col: '#ffd65a', icon: 'star', en: 'BLACK ROPE' }, light: { col: '#ffd65a', dim: .35 }, flames: 1, crowd: 'mixed' },
   // the rest of the league: a few well-known names get their light
-  dohyun: { tier: 'rival', theme: 'match', light: { col: '#49d6ff', dim: .3 }, crowd: 'cheer', pose: 'taunt' },
+  // 서도현, the rival: his own theme and his blue on the board
+  dohyun: { tier: 'rival', theme: 'rival', light: { col: '#49d6ff', dim: .35 }, screen: { col: '#49d6ff', icon: 'star', en: 'THE KNOT' }, crowd: 'cheer', pose: 'taunt', titles: ['라이벌', '서도현 — 매듭'] },
   baekpa: { tier: 'known', light: { col: '#e6e9f2', dim: .3 }, pose: 'bow' },
   bjorn: { tier: 'known', light: { col: '#c9a25a', dim: .3 }, pose: 'roar' },
   taesan: { tier: 'known', light: { col: '#ff8a2b', dim: .25 } },

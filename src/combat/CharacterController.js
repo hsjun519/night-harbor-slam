@@ -13,6 +13,8 @@ import { keepsProp, propKind } from './Props.js';
 import { springboard } from './ComboSystem.js';
 import { getUpStun } from './StunSystem.js';
 import { diveSteer, diveLand } from './Dives.js';
+import { attackHabit, readsBlow } from '../data/habits.js';
+import { habitReady, habitMark } from './HabitRead.js';
 
 // one hold from the front: K and four directions, plus Q/E/R/F + K. A move list from before keeps its rear moves on
 // Q E R when those are empty (the career fills them itself, as they unlock).
@@ -45,6 +47,7 @@ export class Fighter {
     this.syn = o.synergies ? new Set(o.synergies) : null; this.chain = o.chain || char.chain; this.finisherId = o.finisher || char.finisher; this.equip = o.equip || null;   // syn: a career's learned 시너지 (none given: every chain is open)
     this.downs = 0; this.falls = 0; this.dmgTaken = 0; this.dmgDealt = 0; this.finishersTaken = 0; this.ringOuts = 0; this.kills = 0; this.hitsLanded = 0; this.movesDone = new Set(); this.counters = 0;
     this.moveUses = {}; this.mastery = o.mastery || null;   // career move mastery: landed uses this match, damage bonus per move
+    this.habitTries = {}; this.studied = o.studied || null; this.habitReads = 0; this.readBy = 0;   // 버릇 연구: attacks tried (data/habits.js keys); the habit this one studied (HabitRead.js)
     this.x = o.x || 450; this.y = o.y || 0; this.vx = 0; this.vy = 0; this.face = o.face || 1; this.side = o.side || 'in'; this.ground = true; this.lane = o.lane || 0;
     this.fsm = new StateMachine(this);
     this.fsm.onChange = (a, b, opt) => this.onState(a, b, opt);
@@ -165,10 +168,23 @@ export function attackMomentum(f) {
   if (Math.abs(f.vx) < B.walk * .75) return 1;
   return f.boost > 0 ? B.moveRopeHit : f.dash ? B.moveDashHit : f.running ? B.moveRunHit : 1;
 }
+// 버릇 연구: the dive he studied, and he lies below it: up in time, and the dive passes through his get-up
+function diveRead(a, def) {
+  const m = a.match;
+  for (const v of m.fighters) {
+    if (v === a || !v.isFoe(a) || !readsBlow(v.studied, def) || !habitReady(m, v)) continue;
+    if (v.st !== 'DOWN' || v.rag || v.side !== a.side || Math.abs(v.x - a.x) > 280 || !m.rng.chance(B.habitDive)) continue;
+    standUp(v, 0); v.inv = Math.max(v.inv, .9);
+    habitMark(m, v, a, 'dive');
+  }
+}
 export function startAttack(f, def, o = {}) {
   const boost = def.run ? attackMomentum(f) : def.air && !def.dive ? Math.max(attackMomentum(f), f.jumpBoost || 1) : 1;
   if (!f.set(def.air ? 'AIR_ATTACK' : 'ATTACK')) return false;
   f.atk = { def, t: 0, hit: new Set(), connected: false, chain: o.chain != null ? o.chain : -1, boost, outDive: !!o.outDive, done: false };
+  const hk = attackHabit(def);
+  if (hk && f.habitTries) f.habitTries[hk] = (f.habitTries[hk] || 0) + 1;   // 버릇 연구: what this one leans on
+  if (def.dive) diveRead(f, def);
   f.match.emit('swing', { f, def });
   return true;
 }

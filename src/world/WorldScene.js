@@ -1,5 +1,7 @@
 // Exploration: walk the facility and the harbour street, talk, use things, go through doors, start matches.
 import { meetCine, raidCine, raidWonCine, raidLostCine, allianceCine } from './brStory.js';
+import { rvState, topHabit } from './rivalStory.js';
+import { rivalCallCine, rivalPreTalk, rivalAfterSteps, habitBellText, nightGymDue, nightGymCine, raidHelpDue, raidHelpLines } from './rivalScenes.js';
 import { Career } from './CareerManager.js';
 import { yahangSteps, yahangOf, fogClearsCine } from './yahang.js';
 // the 선항 board in the halls, by the stage of the story (no quest, just the wall)
@@ -148,21 +150,8 @@ export class WorldScene {
     }
     if (id === 'lobby' && !instant && !this.endBusy && this.offerFogFight()) return;
     const rival = id === 'lobby' && !instant && !this.endBusy ? c.rivalCall() : null;
-    if (rival) {
-      const R = rival, x = this.player.x;
-      let accepted = null;
-      this.playCine([{ bars: 1 }, { music: 'rival' }, { spawn: 'dohyun', x: x - 240, face: 1 }, { walk: 'dohyun', to: x - 48, speed: 170 }, { face: 'me', dir: 'dohyun' },
-        { say: [
-          { who: 'dohyun', text: R.crew.length ? `이번엔 ${R.crew.map(id => CHARACTERS[id].name).join(', ')}도 데려왔다. 부둣가 특설 링에서 붙자.` : `어이, ${d.name}. 부둣가 특설 링에서 나랑 한 판 붙자.`, expr: 'fierce' },
-          { prompt: `라이벌전 ${R.rival}차전 · 1대${1 + R.crew.length}`, choice: [
-            { label: `도전을 받아들인다 (${fmtMoney(R.reward)} · 명성 +${R.fame})`, act: () => { accepted = c.accept(R); } },
-            { label: '도전을 거절한다 (명성 -35)', act: () => { const loss = c.declineRival(); this.toast(`라이벌 도전 거절 · 명성 -${loss}`, '#ff8a8a'); } },
-          ] },
-        ] },
-        { walk: 'dohyun', to: x - 300, speed: 150 }, { bars: 0 }],
-      { onEnd: () => { if (accepted && d.contract === accepted) this.startMatch('official', accepted); } });
-      return;
-    }
+    if (rival) { const RC = rivalCallCine(this, rival); this.playCine(RC.steps, { onEnd: RC.onEnd }); return; }   // 서도현's chapter: why tonight, where, the rule, what is on it
+    if (!instant && !this.endBusy && nightGymDue(c, id, d.slot)) { this.playCine(nightGymCine(this)); return; }   // between chapters: he works on your finisher at night
     const R = d.revenge;
     if (id === 'lobby' && !instant && R && !R.invited && d.day >= R.day) {
       const npc = this.npcs.find(n => n.id === R.opp);
@@ -192,7 +181,8 @@ export class WorldScene {
       if (brMeetDue(c)) { this.brBusy = true; d.flags.gangDay = d.day; this.playCine(meetCine(this)); return; }
       if (brRaidDue(c)) {
         this.brBusy = true; d.flags.gangDay = d.day;
-        const lu = brRaidLineup(c), o = { opp: 'brLeader', oppName: BR.name, kind: 'brRaid', lineup: lu, reward: 0, fame: 0 };
+        const lu = brRaidLineup(c), o = { opp: 'brLeader', oppName: BR.name, kind: 'brRaid', lineup: lu, reward: 0, fame: 0, help: raidHelpDue(c) ? 1 : 0 };
+        if (o.help) rvState(d).seen.raid = 1;   // 서도현 comes in on your side, once (rivalScenes.js)
         this.playCine(raidCine(this, lu, () => this.startMatch('brRaid', o)));
         return;
       }
@@ -441,7 +431,8 @@ export class WorldScene {
     if (kind === 'brRaid') {
       const lu = o.lineup, crew = lu.who.map(id => Object.assign(foe(id), { team: 1, waitTurn: 4.4, difficulty: d.season >= 2 ? 'hard' : 'normal' }));
       if (lu.late) crew.push(Object.assign(foe(lu.late), { team: 1, waitTurn: 4.4, late: 50, armed: 1, difficulty: d.season >= 2 ? 'hard' : 'normal' }));
-      return { mode: 'street', arena: 'lobby', entrants: [Object.assign({}, me, { team: 0 }), ...crew], career: 1, title: 'LOBBY BRAWL · 로비를 지켜라!', events: [{ kind: 'chairs', xs: [180, 330, 560, 720] }], introTime: 3.4, music: 'rival', preTalk: null };
+      const help = o.help ? [{ char: 'dohyun', ctrl: 'ai', team: 0, late: 16, difficulty: d.season >= 2 ? 'hard' : 'normal' }] : [];   // 서도현, once: an ally who walks in
+      return { mode: 'street', arena: 'lobby', entrants: [Object.assign({}, me, { team: 0 }), ...crew, ...help], career: 1, title: 'LOBBY BRAWL · 로비를 지켜라!', events: [{ kind: 'chairs', xs: [180, 330, 560, 720] }], introTime: 3.4, music: 'blackrope', preTalk: null, allyLine: help.length ? raidHelpLines() : null };
     }
     if (kind === 'brawl') {
       const B2 = c.gangMatch();
@@ -473,18 +464,28 @@ export class WorldScene {
     const beltHolder = d.flags.champion ? 'player' : o && o.opp && o.opp === c.champion ? o.opp : null;
     const arena = o?.title ? c.titleVenue.arena : o?.arena || 'hall';
     const quake = kind === 'official' && oceanState(d) === 'FIRST_INVASION_PENDING' && !!o && (o.arena || 'hall') === 'hall' && (o.mode || 'single') === 'single' && !o.title && !sp && !o.falls && !o.iron;
-    const cfg0 = { beltHolder, beltVacant: !!(o && o.final), entrances: c.entranceOpt(kind, o, this.game.settings), music: o && isBR(o.opp) ? 'rival' : undefined, special: sp || null, falls: o && o.falls || 0, iron: o && o.iron || 0, bossPhases: o && o.bossPhases ? { by: ['fall', 'kickout', 'hp'], max: 3 } : null, events: this.matchEvents(kind, o).concat(d.buffs && d.buffs.chair ? [{ kind: 'chairs', xs: [270] }] : [], sp === 'cell' ? [{ kind: 'chairs', xs: [80, 820] }] : []), preTalk: o && CHARACTERS[o.opp] ? this.preTalk(o.opp, o) : null, mode: o && o.mode || 'single', arena, entrants: [me, bossF || foe(o ? o.opp : 'dohyun')], career: 1, boss: o && (o.title || o.opp === 'fogking' || o.kind === 'rival'), title: o && o.title ? '챔피언 타이틀 매치' : o && o.kind === 'weekly' ? '주간 파이널' : o && o.kind === 'brmatch' ? `${BR.name} · ${o.oppName}` : o && o.kind === 'dojo' ? '도장 깨기' : o && o.kind === 'rival' ? `라이벌전 ${o.rival}차전` : null, introTime: o && (o.title || o.kind === 'rival') ? 4.2 : 3.2 };
+    const cfg0 = { beltHolder, beltVacant: !!(o && o.final), entrances: c.entranceOpt(kind, o, this.game.settings), music: o && isBR(o.opp) ? 'blackrope' : undefined, special: sp || null, falls: o && o.falls || 0, iron: o && o.iron || 0, bossPhases: o && o.bossPhases ? { by: ['fall', 'kickout', 'hp'], max: 3 } : null, events: this.matchEvents(kind, o).concat(d.buffs && d.buffs.chair ? [{ kind: 'chairs', xs: [270] }] : [], sp === 'cell' ? [{ kind: 'chairs', xs: [80, 820] }] : []), preTalk: o && CHARACTERS[o.opp] ? this.preTalk(o.opp, o) : null, mode: o && o.mode || 'single', arena, entrants: [me, bossF || foe(o ? o.opp : 'dohyun')], career: 1, boss: o && (o.title || o.opp === 'fogking' || o.kind === 'rival'), title: o && o.title ? '챔피언 타이틀 매치' : o && o.kind === 'weekly' ? '주간 파이널' : o && o.kind === 'brmatch' ? `${BR.name} · ${o.oppName}` : o && o.kind === 'dojo' ? '도장 깨기' : o && o.kind === 'rival' ? `라이벌전 ${o.rival}차전` : null, introTime: o && (o.title || o.kind === 'rival') ? 4.2 : 3.2 };
     if (quake) cfg0.events.push({ kind: 'oceanQuake', at: 20 + (d.day % 4) * 3 });
-    if (o?.kind === 'rival') {
+    if (o?.kind === 'rival') {   // 서도현's chapter (rivalStory.js): always one on one
+      const C = o.rv || {};
       cfg0.music = 'rival';
-      if (o.crew.length) {
-        cfg0.rules = { ko: true, ringOut: 'none' };
-        cfg0.entrances = null;
-        cfg0.ruleText = '서도현과 동료 전원 KO 시 승리 · 장외 카운트 없음';
-        cfg0.entrants[0].team = 0;
-        cfg0.entrants[1].team = 1;
-        cfg0.entrants.push(...o.crew.map(id => Object.assign(foe(id), { team: 1, waitTurn: 4.2 })));
-      }
+      cfg0.title = `라이벌전 ${o.rival}차 · ${C.title || '서도현'}`;
+      cfg0.ruleText = `${C.place} · ${C.rule}` + (C.stake ? ` · 걸린 것: ${C.stake}` : '');
+      cfg0.rivalBoard = ['RIVAL', `서도현 — 라이벌전 ${o.rival}차`];
+      cfg0.preTalk = rivalPreTalk(o);
+      cfg0.habitText = habitBellText(o);
+      if (o.habit) cfg0.entrants[1].studied = o.habit;   // 버릇 연구 (combat/HabitRead.js)
+      if (C.key === 'gym') { cfg0.refLook = 'trainer'; cfg0.entrances = null; cfg0.rules = { ko: false, pin: true, ringOut: 'none' }; }   // the open sparring: 백 관장 in the stripes, no walk-outs, a pin and nothing else
+      if (C.key === 'knot' && C.v === 'knot') cfg0.rules = { ko: true, pin: true, ringOut: 'none' };
+      if (C.special === 'ladder') cfg0.prize = 'contract';
+    }
+    if (o?.rvFinal && o.opp === 'dohyun') {   // the final against him while the story waits for it: the last chapter
+      const hb = topHabit(d), F = { habit: hb, rv: { key: 'knot' } };
+      cfg0.music = 'rival';
+      cfg0.rivalBoard = ['FINAL', '서도현 — 라이벌 마지막 장'];
+      cfg0.preTalk = rivalPreTalk(F);
+      cfg0.habitText = habitBellText(F);
+      if (hb) cfg0.entrants[1].studied = hb;
     }
     if (o?.cashIn === 'player') {
       const champion = 'cashInChampion' in o ? o.cashInChampion : c.champion, ticket = d.mitb;
@@ -530,7 +531,7 @@ export class WorldScene {
       else this.lesson = [{ who: offer.opp, text: '…가르칠 게 없군. 우리 기술은 이미 다 알잖아. 대신 이건 수업료 돌려주는 셈 치고.' }, { act: () => { c.earn(20000); this.toast('도장 사례금 +' + fmtMoney(20000), '#9be36b'); } }];
     }
     // BLACK ROPE: the raid's outcome, what they say after a match with you, and a challenge after a run-in
-    if (kind === 'brRaid') { const out = brRaidResult(c, !!res.won); c.save(); this.playCine(res.won ? raidWonCine(this, out) : raidLostCine(this, out)); }
+    if (kind === 'brRaid') { const out = brRaidResult(c, !!res.won); c.save(); this.playCine(res.won ? raidWonCine(this, out) : raidLostCine(this, out)); if (offer && offer.help && !res.quit) this.lesson = (this.lesson || []).concat([{ who: 'dohyun', text: '…빚진 거 아니다. 다음 라이벌전에서 제대로 갚아.', expr: 'fierce' }]); }
     else if (offer && isBR(offer.opp) && !res.quit) this.lesson = (this.lesson || []).concat([{ who: offer.opp, text: brAfterLine(c.d, offer.opp, !!res.won), expr: res.won ? 'hurt' : 'happy' }]);
     const RI = res.match && res.match.runIn;
     if (RI && !RI.special && CHARACTERS[RI.who]) { brState(c.d).rematch = 1; this.lesson = (this.lesson || []).concat([{ who: RI.who, text: RI.nc ? '심판이 경기를 끊었군. 아쉽게 됐어, 챔피언 후보님.' : RI.hit ? '내 선물은 잘 받았나? 다음엔 링 위에서 직접 주지.' : '피했다고 끝난 줄 알아? 사장실에 도전장 넣어 뒀다.', expr: 'fierce' }, { who: null, name: BR.name, text: `${CHARACTERS[RI.who].name}의 재대결 요구가 사장실 제안에 올라왔다.` }]); }
@@ -553,8 +554,8 @@ export class WorldScene {
       else if (!res.quit) { const st = Math.min(12000, c.d.money); if (st > 0) { c.pay(st); this.toast(`악동단이 지갑을 털어 갔다… -${fmtMoney(st)}`, '#ff8a8a'); } }
     }
     if (kind === 'revenge') { c.d.revenge = null; this.toast(res.won ? '지하의 리벤지를 짓밟았다! 판돈을 챙겼다.' : '지하에서 졌다… 소문이 금방 퍼질 거다.', res.won ? '#9be36b' : '#ff8a8a'); }
-    // a beaten wrestler may teach one of their moves the first time you beat them
-    if (res.won && offer && offer.kind !== 'dojo' && offer.kind !== 'weekly' && CHARACTERS[offer.opp] && !CHARACTERS[offer.opp].thug && !c.d.flags['taught_' + offer.opp] && offer.opp !== 'fogking') {
+    // a beaten wrestler may teach one of their moves the first time you beat them (서도현's chapters have their own words, below)
+    if (res.won && offer && offer.kind !== 'dojo' && offer.kind !== 'weekly' && offer.kind !== 'rival' && !offer.rvFinal && CHARACTERS[offer.opp] && !CHARACTERS[offer.opp].thug && !c.d.flags['taught_' + offer.opp] && offer.opp !== 'fogking') {
       const ch = CHARACTERS[offer.opp], pool = [...Object.values(ch.moves.front || {}), ...Object.values(ch.moves.rear || {})].filter((id, i, a) => MOVES[id] && !c.d.known.includes(id) && a.indexOf(id) === i);
       if (pool.length && Math.random() < .6) {
         const id = pool[Math.floor(Math.random() * pool.length)], mv = MOVES[id];
@@ -563,7 +564,9 @@ export class WorldScene {
       }
     }
     // a beaten wrestler may come back for revenge a few days later
-    if (res.won && (kind === 'official' || kind === 'free' || kind === 'dojo') && offer && CHARACTERS[offer.opp] && offer.opp !== 'fogking' && !c.d.revenge && Math.random() < (c.d.flags.revengeSeen ? .4 : .8)) { c.d.flags.revengeSeen = 1; c.d.revenge = { opp: offer.opp, oppName: offer.oppName || CHARACTERS[offer.opp].name, day: c.d.day + 2, until: c.d.day + 7, invited: false }; }
+    if (res.won && (kind === 'official' || kind === 'free' || kind === 'dojo') && offer && CHARACTERS[offer.opp] && offer.opp !== 'fogking' && offer.kind !== 'rival' && !c.d.revenge && Math.random() < (c.d.flags.revengeSeen ? .4 : .8)) { c.d.flags.revengeSeen = 1; c.d.revenge = { opp: offer.opp, oppName: offer.oppName || CHARACTERS[offer.opp].name, day: c.d.day + 2, until: c.d.day + 7, invited: false }; }
+    // 서도현's chapter, or the final against him: the chapter's words, the note or the question, what he read, the handshake
+    if (offer && (offer.kind === 'rival' || (offer.rvFinal && offer.opp === 'dohyun'))) this.lesson = (this.lesson || []).concat(res.quit ? [{ who: 'dohyun', text: '…기권이라. 실망이다. 다음 장에선 끝까지 서 있어라.', expr: 'smug' }] : rivalAfterSteps(this, offer, res, { final: offer.kind !== 'rival' }));
     if (kind === 'official' || kind === 'event' || kind === 'title') { const msgs = c.spendSlot(1); msgs.forEach(m => this.toast(m, '#ffb347')); }
     c.save();
     if (!info.quiet) this.open(new Menus.ResultMenu(this, sum, res, kind, offer));

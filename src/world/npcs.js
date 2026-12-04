@@ -13,6 +13,7 @@ import { CATCHPHRASE, bossStory, championshipTalk } from './prologue.js';
 import { shipPeople } from './leviathan.js';
 import { shipDocked, bossMissing, stateAtLeast, afterSinking } from './ocean.js';
 import { oceanTalk } from './waveTalk.js';
+import { rivalTownLines } from './rivalScenes.js';
 
 export const NPCS = {
   boss: { name: '구만석 사장', look: LOOKS.boss, stance: 'arms', voice: .7 },
@@ -154,8 +155,8 @@ function talk0(id, c, W) {
       else if (!d.champ && d.flags.ticket) out.push(S(`출전권을 손에 넣었군! ${d.flags.ticket === 'yahang' ? '안개왕을 꺾다니… 야항 대표라.' : '공식 리그 대표라.'} 결승은 등대 돔이야. 계약서에 있네!`, { expr: 'happy' }));
       else if (!d.champ && rank <= 2 && d.fame >= 45) out.push(S('여기까지 올라왔군. 항구 챔피언십 예선을 잡아 뒀네. 이기면 출전권이야!', { expr: 'happy' }));
       else if (rank === 1) out.push(S(d.fame >= 55 ? '1위에 명성까지. 챔피언에게 도전장을 내밀 때가 됐군. 등대 돔 예약해 두지!' : `1위라니 대단해! 그런데 명성이 아직 ${d.fame}이야. 55는 넘어야 타이틀전을 잡아 줄 수 있네. 팬 서비스 좀 하게.`));
-      if (d.contract) out.push(S(`계약 경기는 ${josa(d.contract.oppName, '과/와')} ${d.contract.day}일까지야. 준비되면 대기실로 가게. 상대도 몸 풀고 있을 걸세.`));
-      else if (d.contract && d.contract.kind === 'rival') out.push(S('서도현이 직접 와서 경기를 잡았다며? 둘이 붙으면 표가 동나지. 부둣가 특설 링, 기대하네!'));
+      if (d.contract && d.contract.kind === 'rival') out.push(S(`서도현이 직접 와서 경기를 잡았다며? 라이벌전 ${d.contract.rival}차, ${d.contract.rv ? d.contract.rv.place : '부둣가 특설 링'}이라… 둘이 붙으면 표가 동나지. 기대하네!`));
+      else if (d.contract) out.push(S(`계약 경기는 ${josa(d.contract.oppName, '과/와')} ${d.contract.day}일까지야. 준비되면 대기실로 가게. 상대도 몸 풀고 있을 걸세.`));
       // the pier and the world stage
       if (worldReady(d)) out.push(S(d.harbor.called ? '배는 부두 끝에 있네. 준비가 되면 말없이 오게. 나는 벌써 짐을 쌌다네.' : '부두도 섰고, 자네 이름도 바다를 건넜어. 곧 좋은 소식을 들고 가겠네.', { expr: 'happy' }));
       else if (harborRepaired(d)) out.push(S(`부두는 섰는데, 세계는 아직 자네 이름을 몰라. 명성 ${HARBOR.fame}이면 내가 배를 띄우지. 지금은 ${d.fame}일세.`));
@@ -251,8 +252,7 @@ function talk0(id, c, W) {
       const r = c.rel('dohyun');
       const h2h = d.h2h.dohyun || { w: 0, l: 0 };
       if (!r.met) { r.met = 1; return [S('…너도 이번에 들어온 신인이지? 서도현이다.'), S('나는 3개월 먼저 왔어. 그러니까 내가 먼저 올라간다. 순서는 지켜.'), S('랭킹에서 보자. 아, 그리고 내 매듭은 함부로 만지지 마.', { expr: 'smug' })]; }
-      if (h2h.w > h2h.l) return [S(pick(['지난번엔 내가 방심했을 뿐이야. 다음엔 매듭을 세 번 묶어 주지.', '…네 반격 타이밍, 어디서 배웠어? 아니, 대답 안 해도 돼. 진짜로.', '너 때문에 요즘 잠을 못 자. 훈련하느라. …오해하지 마.']), { expr: 'fierce' })];
-      if (h2h.l > h2h.w) return [S(pick(['이게 실력 차이야. 기본기부터 다시 해. …필요하면 내 노트 빌려 줄 수도 있고.', '실망이군. 라이벌이라고 생각했는데. …다음엔 실망시키지 마.']), { expr: 'smug' })];
+      if (h2h.w + h2h.l > 0 || (d.rv && d.rv.ch)) return rivalTownLines(c);   // where the rival story stands (rivalScenes.js)
       return [S(lastLine(c, 'dohyun', ['훈련 중이야. 방해하지 마. …보고 가는 건 괜찮아.', '백 관장님 미트는 순서를 외우는 게 아니야. 리듬을 타는 거지. 이건 공짜 조언이다.', '태그 대전이 있다던데… 파트너가 필요하면, 생각해 보지. 생각만.', `지금 ${rank}위라고? 흥. 금방 따라잡아 주지. …아니, 내가 위였나?`]))];
     }
     default: {

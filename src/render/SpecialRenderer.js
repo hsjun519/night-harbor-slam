@@ -157,13 +157,13 @@ function drawCase(g, S, m, camX) {
   if (!P) return;   // the weapon war's ladder has nothing hanging over it
   if (P.taken) {   // up in the winner's hands
     const f = P.taken, hx = (f.joints.x(J.hN) + f.joints.x(J.hF)) / 2 - camX, hy = Math.min(f.joints.y(J.hN), f.joints.y(J.hF));
-    if (P.kind === 'key') keyAt(g, Math.round(hx), Math.round(hy) - 6); else caseAt(g, Math.round(hx), Math.round(hy) - 6);
+    (P.kind === 'key' ? keyAt : P.kind === 'contract' ? contractAt : caseAt)(g, Math.round(hx), Math.round(hy) - 6);
     return;
   }
   const px = Math.round(P.x - camX + Math.sin(P.sway * 1.3) * 2), py = Math.round(P.y);
   line(g, '#5e6884', px, 0, px, py - 10, 1);
   glow(g, px, py, 22, '#ffd65a', .25 + Math.sin(P.sway * 4) * .08 + P.hits / P.need * .25);
-  if (P.kind === 'key') keyAt(g, px, py); else caseAt(g, px, py);
+  (P.kind === 'key' ? keyAt : P.kind === 'contract' ? contractAt : caseAt)(g, px, py);
   // how far it has been worked loose: the count stays with the case
   const n = P.need, w = n * 4 - 1, x0 = px - (w >> 1);
   rect(g, '#06070e', x0 - 2, py + 11, w + 4, 6);
@@ -173,6 +173,13 @@ function drawCase(g, S, m, camX) {
 function keyAt(g, px, py) {
   rect(g, '#06070e', px - 13, py - 7, 26, 12); rect(g, '#ffd65a', px - 12, py - 6, 10, 10); rect(g, '#06070e', px - 9, py - 3, 4, 4);
   rect(g, '#ffd65a', px - 2, py - 2, 14, 3); rect(g, '#ffd65a', px + 6, py + 1, 2, 4); rect(g, '#ffd65a', px + 10, py + 1, 2, 3); rect(g, '#fff3b0', px - 11, py - 5, 3, 1);
+}
+// 라이벌전 4차: a rolled contract with a red ribbon and a wax seal (what is on it: the final, a seat in it, first place, a title shot)
+function contractAt(g, px, py) {
+  rect(g, '#06070e', px - 13, py - 7, 26, 14); rect(g, '#efe6cf', px - 12, py - 6, 24, 12); rect(g, '#fffaf0', px - 12, py - 6, 24, 2); rect(g, '#c9bb98', px - 12, py + 4, 24, 2);
+  rect(g, '#06070e', px - 14, py - 8, 4, 16); rect(g, '#d9cdaa', px - 13, py - 7, 2, 14); rect(g, '#06070e', px + 10, py - 8, 4, 16); rect(g, '#d9cdaa', px + 11, py - 7, 2, 14);
+  rect(g, '#c2333f', px - 2, py - 6, 4, 12); rect(g, '#06070e', px - 4, py + 1, 8, 7); rect(g, '#a8202c', px - 3, py + 2, 6, 5); rect(g, '#ff6a6a', px - 2, py + 2, 2, 1);
+  for (let k = 0; k < 3; k++) rect(g, '#8a7a5a', px - 9, py - 3 + k * 3, 5, 1), rect(g, '#8a7a5a', px + 4, py - 3 + k * 3, 5, 1);
 }
 export function caseAt(g, px, py) {
   rect(g, '#06070e', px - 12, py - 9, 24, 17); rect(g, '#6a4422', px - 11, py - 8, 22, 15); rect(g, '#8a5a2e', px - 11, py - 8, 22, 2); rect(g, '#4a2e16', px - 11, py + 5, 22, 2);

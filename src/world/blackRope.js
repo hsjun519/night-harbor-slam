@@ -1,11 +1,13 @@
-// BLACK ROPE (a working name: change BR.name and the five characters to rename them): a rival crew of five who
+// BLACK ROPE (a working name: change BR.name and the five characters to rename them): the villains' crew of five (the
+// one rival is 서도현, rivalStory.js) who
 // meet you as an up-and-comer, remember every result against you and grow on their own record, turn the lobby into
 // a ring now and then, and run in on your official matches. Everything here works on the career data (testable).
-//   d.br.stage: NONE → MET (they walk into the lobby: A NEW RIVAL) → ACTIVE (after the first match with one of them,
+//   d.br.stage: NONE → MET (they walk into the lobby: BLACK ROPE, the villains' crew) → ACTIVE (after the first match with one of them,
 //   or a few days after meeting): raids, run-ins and their special matches.
 import { CHARACTERS } from '../data/characters.js';
 import { MOVES } from '../data/moves.js';
 import { RNG, clamp, deepClone, pick } from '../core/util.js';
+import { dayIndex } from './market.js';
 
 export const BR = {
   name: 'BLACK ROPE',
@@ -15,7 +17,7 @@ export const BR = {
   active: 3,                                   // days after meeting before raids may start
   raid: { fame: 25, hostility: 35, gap: 9, gapChamp: 6, lossK: .15, lossCap: 15000, fixDays: 3, fixCost: 20000 },
   runIn: { hostility: 45, gap: 4, chance: .3, noContest: .35 },
-  offerGap: 4,
+  offerGap: 7, offerOpen: 2,                   // the office challenge: a new one a week, on the list for two days (2026-12-03: it used to sit there every day)
   growth: .04, growthMax: 4,                   // stats +4% per step of their own growth
   // what each one adds after losing to you twice, four times: [pos, slot, move]
   learn: {
@@ -121,7 +123,7 @@ export function brLobbyFix(c) { const B = brState(c.d); B.lobby = 'ok'; B.fixAt 
 // ---- run-ins on your official matches: not too often, only when the leader is wound up
 export function brRunInDue(c, kind, o) {
   const d = c.d, B = brState(d);
-  if (B.stage !== 'ACTIVE' || !(kind === 'official' || kind === 'title') || !o || isBR(o.opp)) return null;
+  if (B.stage !== 'ACTIVE' || !(kind === 'official' || kind === 'title') || !o || isBR(o.opp) || o.kind === 'rival' || o.rvFinal) return null;   // never in 서도현's chapters
   if (d.day - B.lastRunIn < BR.runIn.gap || brRival(d, 'brLeader').hostility < BR.runIn.hostility) return null;
   const r = new RNG(d.season * 97 + d.day * 13 + B.runIns);
   if (!r.chance(BR.runIn.chance)) return null;
@@ -132,8 +134,14 @@ export function brRunInMark(c, id) { const d = c.d, B = brState(d); B.lastRunIn 
 // ---- their special match (an offer in the boss's office): after a raid or a run-in, otherwise every few days
 export function brOffer(c, mk) {
   const d = c.d, B = brState(d);
-  if (B.stage === 'NONE' || d.contract || (!B.rematch && d.day - B.lastOffer < BR.offerGap)) return null;
-  const id = B.rematch ? 'brLeader' : BR.ids[(d.day + d.season) % BR.ids.length], R = brRival(d, id), n = R.w + R.l + 1;
+  if (B.stage === 'NONE' || d.contract) return null;
+  // a challenge a week: one of them, on the list for BR.offerOpen days, gone once played (a rematch after a raid or a run-in comes at once)
+  if (!B.rematch) {
+    const t = dayIndex(d), w = B.window;
+    if (!w || t - w.at >= BR.offerGap) B.window = { at: t, id: BR.ids[(d.day + d.season) % BR.ids.length], done: 0 };
+    else if (w.done || t - w.at >= BR.offerOpen) return null;
+  }
+  const id = B.rematch ? 'brLeader' : B.window.id, R = brRival(d, id), n = R.w + R.l + 1;
   return mk({ id }, 'brmatch', { arena: B.rematch ? 'hall' : 'pier', fame: 10 + Math.min(10, n * 2), reward: Math.round((45000 + n * 9000) * (1 + (d.season - 1) * .3) / 1000) * 1000, br: 1,
     desc: B.rematch ? `${BR.name} 리더 차무진의 재대결 요구. 로비에서의 일, 링 위에서 정리하자.` : `${BR.name} ${BR.role[id]} ${CHARACTERS[id].name}의 도전장. ${n}번째 대결.` });
 }

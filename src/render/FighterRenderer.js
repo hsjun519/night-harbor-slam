@@ -57,6 +57,8 @@ export class FighterRenderer {
     this.refLook = LOOKS.referee; this.refDims = dimsFor(this.refLook.build, this.refLook.scale); this.refJ = new Joints();
   }
   setEnv(env) { this.bc.setLight(env); }
+  // somebody else in the stripes for a night (라이벌전 2차: 백 관장 referees the open sparring)
+  setRef(id) { const L = LOOKS[id]; if (!L) return; this.refLook = L; this.refDims = dimsFor(L.build, L.scale); }
   shift(j, camX) { tmp.copy(j); for (let i = 0; i < JN; i++) tmp.p[i * 2] -= camX; return tmp; }
   body(g, f, camX, layer, extra = {}) {
     const bc = this.bc, jt = this.shift(f.joints, camX);

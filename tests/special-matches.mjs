@@ -11,6 +11,7 @@ import { RNG } from '../src/core/util.js';
 import { Career } from '../src/world/CareerManager.js';
 import { WorldScene } from '../src/world/WorldScene.js';
 import { BR, brState, brRival, brMods, brRaidLineup, brOffer } from '../src/world/blackRope.js';
+import { rvState } from '../src/world/rivalStory.js';
 import { Save } from '../src/core/SaveManager.js';
 
 let fails = 0;
@@ -37,11 +38,16 @@ function career(seed) {
   for (const id of BR.ids) { const R = brRival(d, id); R.l = Math.floor(r.next() * 7); }   // grown on their losses to you
   return c;
 }
+const rvCh = (c, ch) => { rvState(c.d).ch = ch; c.d.habit = { 'air:dropkick': 9, 'run:lariat': 4 }; return world(c).matchConfig('official', c.rivalTerms({})); };
 const brMk = (e, kind, x) => ({ opp: e.id, oppName: CHARACTERS[e.id].name, kind, mode: 'single', difficulty: 'hard', ...x });
 const MATCHES = {
-  'rival 1:1': c => { c.d.flags.rivalWins = 0; return world(c).matchConfig('official', c.rivalTerms({})); },
-  'rival 1:2': c => { c.d.flags.rivalWins = 1; return world(c).matchConfig('official', c.rivalTerms({})); },
-  'rival 1:3': c => { c.d.flags.rivalWins = 2; return world(c).matchConfig('official', c.rivalTerms({})); },
+  // 서도현's five chapters (2026-12-03): one on one, each its own place and rule, with a studied habit from the second on
+  'rival 1 pier': c => rvCh(c, 0),
+  'rival 2 gym pins': c => rvCh(c, 1),
+  'rival 3 two falls': c => rvCh(c, 2),
+  'rival 4 ladder': c => rvCh(c, 3),
+  'rival 5 knot': c => rvCh(c, 4),
+  'LOBBY BRAWL with 서도현': c => world(c).matchConfig('brRaid', { opp: 'brLeader', oppName: BR.name, kind: 'brRaid', lineup: brRaidLineup(c), reward: 0, fame: 0, help: 1 }),
   'BLACK ROPE match': c => world(c).matchConfig('official', brOffer(c, brMk) || brMk({ id: 'brPower' }, 'brmatch', { br: 1, arena: 'pier' })),
   'BLACK ROPE leader': c => world(c).matchConfig('official', brMk({ id: 'brLeader' }, 'brmatch', { br: 1, arena: 'hall' })),
   'LOBBY BRAWL raid': c => world(c).matchConfig('brRaid', { opp: 'brLeader', oppName: BR.name, kind: 'brRaid', lineup: brRaidLineup(c), reward: 0, fame: 0 }),
@@ -124,8 +130,8 @@ for (const seed of [0, 3, 7, 11]) {
 {
   let longest = 0, worst = '';
   for (let seed = 1; seed <= 6; seed++) {
-    const c = career(0); c.d.flags.rivalWins = 2;
-    const m = new MatchManager({ ...world(c).matchConfig('official', c.rivalTerms({})), seed: seed * 11, skipIntro: true });
+    const c = career(0);   // (the rival's crew is gone, 2026-12-03: BLACK ROPE's raid has the turns now)
+    const m = new MatchManager({ ...world(c).matchConfig('brRaid', { opp: 'brLeader', oppName: BR.name, kind: 'brRaid', lineup: brRaidLineup(c), reward: 0, fame: 0 }), seed: seed * 11, skipIntro: true });
     const h = m.human; h.ai = new AIController(h, 'normal', m.rng);
     const run = new Map();
     for (let i = 0; i < 60 * 60 && m.phase !== 'end'; i++) {
@@ -133,7 +139,7 @@ for (const seed of [0, 3, 7, 11]) {
       for (const f of m.fighters) if (f.waitTurn) { const n = f.ai.goal && f.ai.goal.name === 'hangBack' ? (run.get(f) || 0) + 1 : 0; run.set(f, n); if (n > longest) { longest = n; worst = `${f.name} seed ${seed}`; } }
     }
   }
-  check(longest / 60 < 12, `rival 1:3: no crew member stands back longer than 12 s at a stretch (longest ${(longest / 60).toFixed(1)} s, ${worst})`);
+  check(longest / 60 < 12, `LOBBY BRAWL: no crew member stands back longer than 12 s at a stretch (longest ${(longest / 60).toFixed(1)} s, ${worst})`);
 }
 
 for (const k of ['save3', 'save3.chk']) Save.del(k);

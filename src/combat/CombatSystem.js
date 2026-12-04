@@ -4,6 +4,7 @@ import { ATTACKS, BALANCE as B } from '../data/balance.js';
 import { STATES } from './StateMachine.js';
 import { propKind } from './Props.js';
 import { diveHitMul, diveToRopes, diveFloor } from './Dives.js';
+import { readRun } from './HabitRead.js';
 
 export class CombatSystem {
   constructor(match) { this.m = match; }
@@ -66,6 +67,7 @@ export class CombatSystem {
     if (d.chair) return this.chairHit(a, v, d, dir, facing, hx, hy);
     if (d.auxGrab) return m.aux.grabHit(a, v, d, dir, facing, hx, hy) || 'pass';   // 반동 작살 · 역습 커터 · 파도 굴리기: a move, not a blow
     if (d.air && m.grapple.airCatch(a, v, d)) return 'counter';   // a boss catches the jumping attack: 공중 낚아채기
+    if (d.run && v.studied && readRun(m, a, v, d)) return 'counter';   // 버릇 연구: the running attack he studied, met as his counter
     const boost = a.atk ? a.atk.boost : 1;
     if (v.st === 'FINISHER' && v.finPhase?.stage === 'stance' && (!v.finPhase.locked || v.finPhase.target === a) && facing && !d.air && a.ground) { m.finisher.connect(v, a, v.finPhase.F, false); return 'stance'; }
     if (d.shove && v.st === 'GUARD') {

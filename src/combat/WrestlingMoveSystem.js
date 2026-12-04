@@ -7,6 +7,8 @@ import { MOVES } from '../data/moves.js';
 import { STATES } from './StateMachine.js';
 import { moveExtent, yawAt, compileMove } from '../anim/paired.js';
 import { J, PF } from '../anim/skeleton.js';
+import { readsMove } from '../data/habits.js';
+import { habitReady, habitMark } from './HabitRead.js';
 
 const routeMoves = new WeakMap();
 
@@ -199,6 +201,7 @@ export class WrestlingMoveSystem {
     m.addHype(9);
     m.hitstop(.16);
     m.emit('reversal', { f: v, a, fin: L.fin });
+    if (v.studied && readsMove(v.studied, L) && habitReady(m, v)) habitMark(m, v, a, L.fin ? 'fin' : 'move');   // 버릇 연구: the move he studied
     // 역류 (REVERSE TIDE): learned from 역조, it rides a reversal when the energy is there. It strips 선항's blessing for
     // a while and drains the stun gauge; the captain and his vice captain shrug it off sooner
     if (v.reverseTide && v.fin >= B.tideCost) {

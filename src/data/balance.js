@@ -16,6 +16,10 @@ export const BALANCE = {
   // more for each one it has met in the last airCatchMemory s, airCatchRun more off a run or the ropes, airCatchMax at most;
   // times .6 + .6 x its difficulty's pick (expert about 1.18). Then a spinebuster.
   airCatchBase: .15, airCatchPer: .12, airCatchRun: .08, airCatchMax: .55, airCatchMemory: 25,
+  // 버릇 연구 (2026-12-03, combat/HabitRead.js): the rival who studied the move you lean on answers it — the jumping attack
+  // caught habitAir of the time, the running one turned into his counter habitRun, the dive got up from in time habitDive,
+  // the grapple move or finisher reversed habitRev times as often; at most habitMax answers a match, habitGap s apart
+  habitAir: .5, habitRun: .45, habitDive: .6, habitRev: 2.2, habitMax: 3, habitGap: 6,
   // 반동 작살 (I coming off your own rope rebound) and 역습 커터 (I on somebody running at you; shares the dash move's 6 s)
   ropeSpearCost: 20, cutterCounterCost: 15, cutterCounterRange: 170,
   // a chair to the head floors you at once but only briefly, does not add to the down count, and for a moment after

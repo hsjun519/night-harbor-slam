@@ -6,6 +6,8 @@ import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { MOVES, HOLDS } from '../data/moves.js';
 import { EXTRA_SLOTS, attackMomentum, startAttack, tryBurst } from './CharacterController.js';
 import { CHAIR } from './Props.js';
+import { readsBlow } from '../data/habits.js';
+import { habitReady, habitMark } from './HabitRead.js';
 
 ATTACKS.shove = { id: 'shove', name: '밀치기', startup: .14, active: .07, recover: .32, reach: 42, low: 30, high: 80, hp: .6, stun: 7, kb: 190, hs: .34, stop: .05, lv: 2, shove: 1, unblock: 1, clip: 'shove', hand: 'open', sfx: 'grip', noCounter: 0 };
 
@@ -73,11 +75,14 @@ export class GrappleSystem {
   // Also anybody heavyCatch times heavier than the one flying at them catches a 플라잉 크로스바디 from the corner, every time.
   airCatch(a, v, d) {
     const m = this.m, heavy = !!d.heavyCatch && v.stats.weight >= a.stats.weight * d.heavyCatch;
-    if (!(v.boss && v.ai) && !heavy) return false;
+    const study = !heavy && readsBlow(v.studied, d) && habitReady(m, v);   // 버릇 연구: the jumping attack he studied
+    if (!(v.boss && v.ai) && !heavy && !study) return false;
     if (!d.air || (d.dive && !heavy) || d.auxGrab || d.overRope || a.st !== 'AIR_ATTACK' || a.link || v.link || m.phase !== 'fight') return false;
     if (!v.alive || !v.ground || v.side !== a.side || !v.fsm.is('IDLE', 'MOVE', 'GUARD', 'TAUNT') || sgn(a.x - v.x) !== v.face) return false;
-    let p = 1, seen = [];
-    if (!heavy) {
+    let p = 1, seen = [], read = false;
+    if (study && m.rng.chance(B.habitAir)) { read = true; p = B.habitAir; }
+    else if (!heavy) {
+      if (!(v.boss && v.ai)) return false;
       seen = (v.airSeen || []).filter(t => m.time - t < B.airCatchMemory); seen.push(m.time); v.airSeen = seen;
       const run = a.boost > 0 || a.running || Math.abs(a.vx) > B.run * 1.1;
       p = Math.min(B.airCatchMax, (B.airCatchBase + B.airCatchPer * (seen.length - 1) + (run ? B.airCatchRun : 0)) * (.6 + .6 * (v.ai && v.ai.D ? v.ai.D.pick : .7)));
@@ -86,7 +91,8 @@ export class GrappleSystem {
     if (!this.check(v, a, MOVES.airCatch).ok) return false;
     if (!m.wrestle.begin(v, a, ['airCatch'], { noReverse: true, counter: true, noCrit: true })) return false;   // (a punishment for the repeat, not a gamble on top)
     v.counters++;
-    m.emit('airCatch', { a: v, v: a, p, n: seen.length, heavy });
+    if (read) habitMark(m, v, a, 'air');
+    m.emit('airCatch', { a: v, v: a, p, n: seen.length, heavy, read });
     return true;
   }
   whipTarget(f, range = B.catchRange) {

@@ -50,7 +50,7 @@ export function highlights(d, id) {
   const fl = st.firstLoss;
   if (fl && fl !== fm && !(fm && fl.day === fm.day && fl.opp === fm.opp && fl.season === fm.season)) add('loss', '첫 패배', `${fl.opp || '상대'}에게 졌다. 다음 날도 체육관에 나왔다`, { s: fl.season, day: fl.day, other: fl.oppId, tone: 'loss', expr: 'hurt' });
   const r = d.h2h && d.h2h.dohyun;
-  if (r && (r.w || 0) + (r.l || 0) > 0) add('rival', '라이벌', `서도현과 ${r.w + r.l}번 맞붙었다 — ${r.w}승 ${r.l}패`, { other: 'dohyun', tone: 'rival', expr: 'fierce' });
+  if (r && (r.w || 0) + (r.l || 0) > 0) add('rival', '라이벌', `서도현과 ${r.w + r.l}번 맞붙었다 — ${r.w}승 ${r.l}패` + (d.rv && d.rv.ch >= 5 ? ' · 다섯 장의 매듭' : ''), { other: 'dohyun', tone: 'rival', expr: 'fierce' });
   const gang = (d.flags && d.flags.gangBeaten) || 0;
   if (gang) add('raid', '로비 습격', `부두 악동단을 ${gang}번 쫓아냈다`, { other: 'galchi', tone: 'win', expr: 'fierce' });
   const B = d.br;
