@@ -2,7 +2,7 @@
 import { meetCine, raidCine, raidWonCine, raidLostCine, allianceCine } from './brStory.js';
 import { rvState, topHabit } from './rivalStory.js';
 import { callOutDue, callOutCine, champGoal, reign } from './champion.js';
-import { coachDue, coachCheck, coachSteps, coachSeen, coachQuiet, spCard } from './coach.js';
+import { coachDue, coachCheck, coachSteps, coachSeen, coachQuiet, spCard, SOFA_HINT } from './coach.js';
 import { rivalCallCine, rivalPreTalk, rivalAfterSteps, habitBellText, nightGymDue, nightGymCine, raidHelpDue, raidHelpLines } from './rivalScenes.js';
 import { Career } from './CareerManager.js';
 import { yahangSteps, yahangOf, fogClearsCine } from './yahang.js';
@@ -37,7 +37,7 @@ import { updateTails } from '../anim/AnimationSystem.js';
 import { BALANCE as B } from '../data/balance.js';
 import { CHARACTERS } from '../data/characters.js';
 import { MOVES, FINISHERS } from '../data/moves.js';
-import { LOCATIONS, bakeLocation, drawWindows, streetFar, FLOOR } from './locations.js';
+import { LOCATIONS, bakeLocation, drawWindows, streetFar, FLOOR, LOBBY_LAMPS, STREET_LAMPS } from './locations.js';
 import { NPCS, peopleAt, talk, roomBanter, preFightLine, PRE } from './npcs.js';
 import { Cutscene } from './Cutscene.js';
 import { ceremonyCine, warningCine, invasionCine, specialTalk, afterSpecialCine, boardCine, haemuGate, haemuTalk, haemuDownCine, departureCine } from './wave1.js';
@@ -741,7 +741,7 @@ export class WorldScene {
     const npc = !!best;
     for (const d of L.doors) { if (d.when && !d.when(this.c.d)) continue; const dd = Math.abs(d.x - p.x); if (dd < DOOR_R && (!npc || dd < bd - 10)) { bd = dd; best = { kind: 'door', door: d, x: d.x, label: d.label, verb: d.lock && !this.unlocked(d.lock) ? '잠김' : '들어가기' }; } }
     const atDoor = best && best.kind === 'door';
-    for (const o of L.objects) { if (o.when && !o.when(this.c.d)) continue; const dd = Math.abs(o.x - p.x); if (dd < Math.max(18, o.w / 2) && (!best || (npc ? dd < bd - 10 : atDoor ? dd < bd - 14 : dd < bd + 6))) { bd = dd; best = { kind: 'obj', o, x: o.x, label: typeof o.label === 'function' ? o.label(this.c.d) : o.label, verb: '조사' }; } }
+    for (const o of L.objects) { if (o.when && !o.when(this.c.d)) continue; const dd = Math.abs(o.x - p.x); if (dd < Math.max(18, o.w / 2) && (!best || (npc ? dd < bd - 10 : atDoor ? dd < bd - 14 : dd < bd + 6))) { bd = dd; best = { kind: 'obj', o, x: o.x, label: typeof o.label === 'function' ? o.label(this.c.d) : o.label, verb: o.verb || '조사' }; } }
     return best;
   }
   use(pr) {
@@ -877,7 +877,11 @@ export class WorldScene {
   coachTick(dt) {
     const c = this.c, d = c.d;
     this.coachClock = (this.coachClock || 0) + dt;
-    if (this.coachClock > 1) { this.coachClock = 0; coachCheck(c); }
+    if (this.coachClock > 1) {
+      this.coachClock = 0; coachCheck(c);
+      // the first time they get tired: where the free sofas are (2026-12-05)
+      if (d.fatigue >= SOFA_HINT && !d.flags.sofaTip && ['lobby', 'gym', 'street'].includes(this.loc) && !this.dialog && !this.cine) { d.flags.sofaTip = 1; this.toast('피곤하면 로비나 훈련장의 소파에서 쉬자 — 돈은 들지 않고 시간만 한 칸 든다 (피로 -30)', '#9be3c0'); }
+    }
     if (this.coachWait > 0) { this.coachWait -= dt; return false; }
     const C = d.coach;
     if (!C || !C.due.length || !d.flags.metBoss || this.approachers.length || this.synTutorBusy || this.endBusy || this.oceanBusy || this.escaping || !['lobby', 'gym', 'street'].includes(this.loc)) return false;
@@ -981,7 +985,7 @@ export class WorldScene {
   }
   restMenu() {
     const c = this.c, d = c.d;
-    this.say([{ who: null, name: '소파', text: `지금은 ${SLOT_NAMES[d.slot]}. 피로 ${Math.round(d.fatigue)}. (부상은 쉬어도 낫지 않는다)` }, { choice: [
+    this.say([{ who: null, name: '소파', text: `지금은 ${SLOT_NAMES[d.slot]}. 피로 ${Math.round(d.fatigue)}. 돈은 들지 않고 시간만 든다. (부상은 쉬어도 낫지 않는다)` }, { choice: [
       { label: '잠깐 쉬기 (시간 1칸, 피로 -30)', act: () => { if (d.slot === 2) { this.sleepNow(); return; } d.fatigue = Math.max(0, d.fatigue - 30); c.spendSlot(1).forEach(m => this.toast(m, '#ffb347')); this.toast('푹 쉬었다. 피로 -30'); c.save(); } },
       { label: '자고 다음 날로 (피로 -70, 저장)', act: () => this.sleepNow() },
       { label: '그만두기', go: [] },
@@ -1267,6 +1271,12 @@ export class WorldScene {
     const all = [...this.npcs, this.player].sort((a, b) => a.y - b.y);
     for (const a of all) if (!a.hidden) this.drawActor(w, a, cam);
     if (L.liveTop) L.liveTop(w, this.c, cam, this);
+    if (d.fatigue >= SOFA_HINT && !this.cine) for (const o of L.objects) if (o.act === 'rest') {   // tired: a Zz floats over the free sofas
+      const ph = (this.t * .7) % 1, x = Math.round(o.x - cam) - 40 + Math.round(Math.sin(this.t * 2) * 2), y = 262 - Math.round(ph * 12);
+      w.globalAlpha = ph < .8 ? 1 : (1 - ph) * 5;
+      drawText(w, 'z', x, y, { size: 11, color: '#d6f5e2', outline: '#120c1e' }); drawText(w, 'z', x + 7, y - 8, { size: 11, color: '#d6f5e2', outline: '#120c1e' }); drawText(w, 'Z', x + 14, y - 17, { size: 11, bold: true, color: '#d6f5e2', outline: '#120c1e' });
+      w.globalAlpha = 1;
+    }
     if (d.gear && d.gear.eyes === 'affGlasses') for (const a of this.npcs) if (!a.hidden && NPCS[a.id] && (NPCS[a.id].wrestler || (d.aff && d.aff[a.id]))) { const v = affOf(d, a.id), x = Math.round(a.x - cam), y = Math.round(a.y - (a.dims ? a.dims.height : 90) - 26); rect(w, '#05060f', x - 15, y - 1, 30, 11); rect(w, '#3a1a2a', x - 14, y, 28, 9); rect(w, '#ff5fa2', x - 13, y + 1, Math.round(26 * v / 100), 7); drawText(w, '♥' + v, x, y - 1, { size: 11, align: 'c', color: '#ffffff', outline: '#05060f' }); }   // 호감도 안경
     // lights
     this.lights(w, cam);
@@ -1296,11 +1306,11 @@ export class WorldScene {
   }
   lights(w, cam) {
     const L = this.L, d = this.c.d;
-    if (this.loc === 'lobby') { for (const x of [200, 560, 940]) glow(w, x - cam, 66, 60, '#ffcf7a', .18); glow(w, 560 - cam, 60, 90, '#ff5fa2', .12); }
+    if (this.loc === 'lobby') { for (const [x, len] of LOBBY_LAMPS) glow(w, x - cam, 48 + len, 60, '#ffcf7a', .18); glow(w, 455 - cam, 60, 90, '#ff5fa2', .12); }
     else if (this.loc === 'gym') for (const x of [420, 700, 980]) glow(w, x - cam, 62, 70, '#ffe0b0', .16);
     else if (this.loc === 'office') glow(w, 400 - cam, 70, 90, '#ffcf7a', .2);
     else if (this.loc === 'arena') { glow(w, 724 - cam, 110, 70, '#ff5fa2', .2); glow(w, 300 - cam, 64, 60, '#ffcf7a', .16); }
-    else if (L.street) { if ((this.skyOver != null ? this.skyOver : d.slot) === 2) for (let x = 30; x < 2266; x += 260) glow(w, x - cam, FLOOR - 118, 50, '#ffe0a0', .3); glow(w, 705 - cam, 110, 90, '#ff5fa2', .15); }
+    else if (L.street) { if ((this.skyOver != null ? this.skyOver : d.slot) === 2) for (const x of STREET_LAMPS) glow(w, x + 1 - cam, FLOOR - 118, 50, '#ffe0a0', .3); glow(w, 705 - cam, 110, 90, '#ff5fa2', .15); }
   }
   hud(u) {
     const c = this.c, d = c.d, t = this.t;

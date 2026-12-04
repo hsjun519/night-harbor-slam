@@ -11,6 +11,7 @@ import { josa } from '../core/util.js';
 
 export const COACH_TAB = 7;   // Tab → 관장 노트
 export const FATIGUE_WARN = 70;   // where the town shows it in red
+export const SOFA_HINT = 40;   // tired enough for the Zz over the free sofas and the one-time tip
 const TAB_NAME = { 0: '능력치', 2: '기술', 4: '시너지', 5: '상황 기술' };
 const nm = id => (MOVES[id] ? MOVES[id].name : null);
 const pt = (w, pair) => josa(w, pair).slice(w.length);   // the particle alone (the name sits in {y}…{/})
@@ -40,7 +41,8 @@ export const LESSONS = {
       '정문 밖 {y}항구의원{/}에서 치료받아라. 상회의 붕대로도 조금 줄일 수 있다. 부상이 클 땐 경기를 잡지 말고 쉬어.'] },
   fatigue: { title: () => '피로', tab: null,
     lines: () => [`숨이 턱에 차 있군. {y}피로{/}가 ${FATIGUE_WARN}을 넘으면 훈련 효과가 반으로 줄고, 경기에서 다치기도 쉽다.`,
-      '{y}잠{/}을 자면 크게 풀린다. 이온 음료로도 조금 풀리고. 경기와 훈련을 하루에 몰아넣지 마라.'] },
+      '로비와 훈련장의 {y}소파{/}에서 쉬면 돈 한 푼 없이 30이 풀린다. 시간만 한 칸 든다.',
+      '{y}잠{/}을 자면 크게 풀린다. 경기와 훈련을 하루에 몰아넣지 마라.'] },
   street: { title: () => '정문 밖 부둣길', tab: null,
     lines: () => ['여기가 정문 밖 부둣길이다. 체육관 밖에도 볼일이 많다.',
       '{y}항구의원{/}에선 치료를, {y}돛대 상회{/}·{y}웨이브 상회{/}에선 물건을 산다. 부두의 {y}파식대 학원{/}에선 연계와 보조 기술을 배우고, 돈이 모자라면 {y}하역장 아르바이트{/}.',

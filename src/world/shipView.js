@@ -22,6 +22,21 @@ function placement(d, W) {
   return { dx: 0, dy: 0, tilt: 0, lights: 1, look: shipLook(d), damaged: oceanState(d) === 'MANAGER_RESCUED' };
 }
 // behind the street's buildings: the hull and the decks
+// the lighthouse lantern on top of 등대 돔 (lit at night), or the broken stump the first invasion left of it
+function domeTop(g, d, cam, W, wrecked) {
+  const cx = 2166 - Math.round(cam), base = 192, sl = W && W.skyOver != null ? W.skyOver : d.slot;
+  if (cx < -40 || cx > 680) return;
+  if (wrecked) {
+    poly(g, '#05060f', [[cx - 9, base - 66], [cx - 9, base - 83], [cx - 4, base - 78], [cx, base - 87], [cx + 5, base - 79], [cx + 9, base - 85], [cx + 9, base - 66]]);
+    poly(g, '#a8a49a', [[cx - 8, base - 67], [cx - 8, base - 81], [cx - 4, base - 76], [cx, base - 85], [cx + 5, base - 77], [cx + 8, base - 82], [cx + 8, base - 67]]);
+    rect(g, '#4a4440', cx - 8, base - 74, 16, 3); rect(g, '#2a2424', cx - 3, base - 82, 2, 8);
+    return;
+  }
+  rect(g, '#05060f', cx - 9, base - 96, 18, 28); rect(g, '#f2efe4', cx - 8, base - 95, 16, 26); rect(g, '#c2333f', cx - 8, base - 84, 16, 5);
+  rect(g, '#05060f', cx - 11, base - 110, 22, 16); rect(g, '#2a2236', cx - 10, base - 109, 20, 14); rect(g, '#ffe27a', cx - 7, base - 107, 14, 10); rect(g, '#fff6d0', cx - 3, base - 106, 4, 8);
+  poly(g, '#05060f', [[cx - 13, base - 109], [cx + 13, base - 109], [cx, base - 122]]); poly(g, '#c2333f', [[cx - 11, base - 110], [cx + 11, base - 110], [cx, base - 120]]);
+  if (sl === 2) glow(g, cx, base - 102, 34, '#ffe27a', .35);
+}
 export function drawShipBack(g, c, cam, W) {
   const d = c.d, fx = (W && W.cineFx) || {}, t = W ? W.t : 0;
   if (fx.silhouette || (['INVASION_WARNING', 'FIRST_INVASION_PENDING'].includes(oceanState(d)) && !fx.shipArrive)) silhouette(g, cam, t, fx.silhouette ? 1 : .55);
@@ -88,15 +103,17 @@ function silhouette(g, cam, t, k) {
 // what the first invasion left on the street: broken crates, a bent lamp, torn awnings, planks on the dock
 export function drawScars(g, c, cam, W) {
   const d = c.d, fx = (W && W.cineFx) || {};
-  // the lighthouse dome: its roof caved in, the sign hanging by one corner, the door taped off
+  domeTop(g, d, cam, W, domeWrecked(d) || !!fx.scars);
+  // the lighthouse dome: a hole torn across the dome, the lantern broken off, the sign hanging by one corner, the
+  // doors taped off, rubble at its foot (the dome is drawn in locations.js: base 2056..2276, its top at y 192)
   if (domeWrecked(d) || fx.scars) {
-    const x = 2060 - Math.round(cam);
+    const x = 2056 - Math.round(cam), cx = x + 110, base = 192;
     if (x > -260 && x < 700) {
-      poly(g, '#05060f', [[x, 80], [x + 220, 80], [x + 220, 118], [x + 150, 98], [x + 110, 132], [x + 60, 96], [x, 120]]);
-      for (const [dx, dy] of [[40, 104], [130, 112], [180, 100]]) { rect(g, '#2a2246', x + dx, dy, 14, 6); rect(g, '#3b2d5a', x + dx + 2, dy - 4, 8, 4); }
-      rect(g, '#05060f', x + 46, 90, 4, 14); line(g, '#ffd65a', x + 50, 104, x + 132, 124, 3);
-      for (let i = 0; i < 3; i++) { rect(g, '#ffd65a', x + 76, 214 + i * 26, 70, 4); for (let k = 0; k < 70; k += 10) rect(g, '#1a1a1a', x + 76 + k, 214 + i * 26, 5, 4); }
-      rect(g, '#120c1e', x + 72, 168, 78, 16); rect(g, '#c2333f', x + 73, 169, 76, 14); drawText(g, '붕괴 — 출입 금지', x + 111, 170, { size: 11, align: 'c', color: '#ffffff' });
+      poly(g, '#05060f', [[cx - 74, base - 38], [cx - 52, base - 56], [cx - 30, base - 46], [cx - 8, base - 70], [cx + 18, base - 52], [cx + 44, base - 62], [cx + 70, base - 34], [cx + 46, base - 26], [cx + 22, base - 38], [cx - 6, base - 24], [cx - 40, base - 30]]);
+      for (const [dx, dy] of [[-56, -44], [-14, -58], [30, -50], [58, -38]]) { rect(g, '#2a2246', cx + dx, base + dy, 12, 4); rect(g, '#4a3a70', cx + dx + 2, base + dy - 3, 7, 3); }
+      rect(g, '#2a2236', cx - 58, base + 4, 116, 24); line(g, '#ffd65a', cx - 52, base + 10, cx + 40, base + 30, 3); line(g, '#ffd65a', cx - 52, base + 10, cx - 46, base + 4, 2);
+      for (let i = 0; i < 3; i++) { rect(g, '#ffd65a', cx - 34, base + 46 + i * 18, 68, 4); for (let k = 0; k < 68; k += 10) rect(g, '#1a1a1a', cx - 34 + k, base + 46 + i * 18, 5, 4); }
+      rect(g, '#120c1e', cx - 44, base + 28, 88, 16); rect(g, '#c2333f', cx - 43, base + 29, 86, 14); drawText(g, '붕괴 — 출입 금지', cx, base + 30, { size: 11, align: 'c', color: '#ffffff' });
       for (const [dx, w, h] of [[-20, 22, 9], [10, 12, 6], [190, 26, 10], [226, 14, 6]]) { rect(g, '#120c1e', x + dx - 1, 300 - h - 1, w + 2, h + 1); rect(g, '#6a6a7a', x + dx, 300 - h, w, h); }
     }
   }
@@ -104,7 +121,7 @@ export function drawScars(g, c, cam, W) {
   const ox = -Math.round(cam), late = stateAtLeast(d, 'SHIP_SUNK');
   for (const [x, y, w, h, col] of [[1750, 286, 26, 14, '#6a4a2a'], [1786, 292, 18, 8, '#8a6a4a'], [1862, 288, 30, 12, '#5a3a22']]) { rect(g, '#05060f', x + ox - 1, y - 1, w + 2, h + 2); rect(g, col, x + ox, y, w, h); line(g, '#2a1a10', x + ox + 2, y + 1, x + ox + w - 3, y + h - 2); }
   for (const [x, w] of [[262, 60], [470, 44]]) { poly(g, '#a8323f', [[x + ox, 196], [x + w + ox, 196], [x + w - 8 + ox, 214], [x + w - 18 + ox, 204], [x + w - 30 + ox, 218], [x + 10 + ox, 206]]); }
-  if (!late) { const lx = 1070 + ox; line(g, '#1a1d33', lx, 300, lx + 10, 214, 3); rect(g, '#1a1d33', lx + 4, 210, 16, 3); }
+  if (!late) { const lx = 1110 + ox; line(g, '#1a1d33', lx, 300, lx + 10, 214, 3); rect(g, '#1a1d33', lx + 4, 210, 16, 3); }
   for (const [x, y] of [[2120, 296], [2200, 297], [1990, 295]]) { rect(g, '#05060f', x + ox, y, 22, 4); rect(g, '#5a4a3e', x + ox + 1, y + 1, 20, 2); }
   for (const x of [600, 1200, 1650]) { line(g, '#14141e', x + ox, 301, x + 14 + ox, 312); line(g, '#14141e', x + 14 + ox, 312, x + 8 + ox, 322); }
 }

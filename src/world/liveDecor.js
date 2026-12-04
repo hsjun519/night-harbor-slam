@@ -187,28 +187,30 @@ function banner(c) {
 export function lobbyLive(g, c, cam) {
   const d = c.d, ox = -Math.round(cam);
   if (ox > 120 || ox < -900) { /* still draw: cheap */ }
-  // poster wall right of the office door: the belt holder big, the next three of the ranking small
+  // the hall of fame (after 등화's old poster): the belt holder big, the next three of the ranking small
   const champ = c.champion, me = champ === 'player', ch = CHARACTERS[champ];
-  posterAt(g, 372 + ox, 98, 50, 66, me ? '#c9a22e' : ch ? ch.color || '#4a5078' : '#3a3a52', '챔피언', me ? d.name.slice(0, 4) : ch ? ch.name.slice(0, 4) : '공석', me ? c.look() : ch && ch.look, { expr: me ? 'happy' : 'smug' });
+  posterAt(g, 392 + ox, 98, 46, 61, me ? '#c9a22e' : ch ? ch.color || '#4a5078' : '#3a3a52', '챔피언', me ? d.name.slice(0, 4) : ch ? ch.name.slice(0, 4) : '공석', me ? c.look() : ch && ch.look, { expr: me ? 'happy' : 'smug' });
   const all = c.rankList(), top = all.filter(e => e.id !== champ).slice(0, 3);
   top.forEach((e, i) => {
     const mine = e.id === 'player', C = CHARACTERS[e.id];
-    posterAt(g, 432 + i * 42 + ox, 106, 36, 50, mine ? '#157f8c' : C ? C.color || '#4a5078' : '#3a3a52', `${all.indexOf(e) + 1}위`, mine ? d.name.slice(0, 3) : C ? C.name.slice(0, 3) : '?', mine ? c.look() : C && C.look, { topCol: mine ? '#9be3ff' : '#ffe27a', expr: mine ? 'happy' : 'neutral' });
+    posterAt(g, 444 + i * 38 + ox, 110, 34, 48, mine ? '#157f8c' : C ? C.color || '#4a5078' : '#3a3a52', `${all.indexOf(e) + 1}위`, mine ? d.name.slice(0, 3) : C ? C.name.slice(0, 3) : '?', mine ? c.look() : C && C.look, { topCol: mine ? '#9be3ff' : '#ffe27a', expr: mine ? 'happy' : 'neutral' });
   });
-  // your own shelf in the trophy case: a belt for every title, the case if you won it, cups for weekly finals
-  const sx = 144 + ox, sy = 244;
+  // your own shelf in the trophy cabinet's bottom row: a belt for every title, then the case if you won it and cups for
+  // weekly finals on the row above; your name on the cupboard below
+  const sx = 145 + ox, sy = 265;
   let x = sx;
-  for (let i = 0; i < Math.min(3, d.titles.length); i++, x += 22) { rect(g, '#120c1e', x - 1, sy - 9, 20, 9); rect(g, '#c9a22e', x, sy - 8, 18, 7); rect(g, '#ffe9a8', x + 6, sy - 7, 6, 5); }
-  if (d.flags.mitbWon) { rect(g, '#120c1e', x - 1, sy - 11, 16, 11); rect(g, '#2a8a4a', x, sy - 10, 14, 9); rect(g, '#ffd65a', x + 5, sy - 12, 4, 2); x += 18; }
-  for (let i = 0; i < Math.min(3, d.flags.weeklyWins || 0); i++, x += 10) trophy(g, x + 4, sy - 2, '#e6e9f2');
-  if (x > sx) drawText(g, d.name.slice(0, 4), sx + 30, sy + 2, { size: 11, align: 'c', color: '#ffd65a', outline: '#120c1e' });
+  for (let i = 0; i < Math.min(3, d.titles.length); i++, x += 23) { rect(g, '#120c1e', x - 1, sy - 9, 20, 9); rect(g, '#c9a22e', x, sy - 8, 18, 7); rect(g, '#ffe9a8', x + 6, sy - 7, 6, 5); }
+  let x2 = sx, any = x > sx;
+  if (d.flags.mitbWon) { rect(g, '#120c1e', x2 - 1, sy - 29, 16, 11); rect(g, '#2a8a4a', x2, sy - 28, 14, 9); rect(g, '#ffd65a', x2 + 5, sy - 30, 4, 2); x2 += 19; any = true; }
+  for (let i = 0; i < Math.min(4, d.flags.weeklyWins || 0); i++, x2 += 13) { trophy(g, x2 + 6, sy - 18, '#e6e9f2'); any = true; }
+  if (any) { rect(g, '#120c1e', sx + 4, 271, 60, 12); rect(g, '#c9a25a', sx + 5, 272, 58, 10); drawText(g, d.name.slice(0, 4), sx + 34, 271, { size: 11, align: 'c', color: '#3a2418' }); }
   // the ranking board's last line names the belt holder of the day (the board is baked with the old champion)
   rect(g, '#22304a', 795 + ox, 191, 80, 12);
   drawText(g, me ? d.name.slice(0, 6) : ch ? ch.name : '공석', 795 + ox, 191, { size: 11, color: me ? '#ffd65a' : '#d9e6dc' });
   // after a lost LOBBY BRAWL: cracked frames, a toppled plant, debris and the gym door taped off
   if (d.br && d.br.lobby === 'damaged') {
-    for (let i = 0; i < 4; i++) { const px = 372 + i * 46 + ox; rect(g, 'rgba(10,8,16,.55)', px, 100 + (i % 2) * 6, 40, 58); rect(g, '#d9e6dc', px + 6, 112 + i * 3, 26, 1); rect(g, '#d9e6dc', px + 14, 104 + i * 4, 1, 30); }
-    rect(g, '#8a4a3a', 1000 + ox, 292, 16, 8); for (const [dx, w] of [[18, 10], [30, 6]]) rect(g, '#3f9a5a', 1000 + dx + ox, 294, w, 4);
+    for (const [i, px, w] of [[0, 356, 30], [1, 392, 46], [2, 444, 34], [3, 482, 34], [4, 520, 34]]) { rect(g, 'rgba(10,8,16,.55)', px + ox, 100 + (i % 2) * 8, w, 58); rect(g, '#d9e6dc', px + 4 + ox, 112 + i * 3, w - 8, 1); rect(g, '#d9e6dc', px + 12 + ox, 104 + i * 4, 1, 30); }
+    rect(g, '#8a4a3a', 1008 + ox, 292, 16, 8); for (const [dx, w] of [[18, 10], [30, 6]]) rect(g, '#3f9a5a', 1008 + dx + ox, 294, w, 4);
     for (const [x, w, h, col] of [[300, 18, 6, '#6a4a3a'], [470, 12, 5, '#9aa4c0'], [700, 22, 7, '#5a3a2a'], [850, 14, 5, '#9aa4c0'], [930, 20, 6, '#3a6a8c']]) { rect(g, '#120c1e', x - 1 + ox, 300 - h - 1, w + 2, h + 1); rect(g, col, x + ox, 300 - h, w, h); }
     const gx = 564 + ox;
     for (let i = 0; i < 3; i++) { rect(g, '#ffd65a', gx - 6, 218 + i * 26, 48, 4); for (let k = 0; k < 48; k += 8) rect(g, '#1a1a1a', gx - 6 + k, 218 + i * 26, 4, 4); }
@@ -234,18 +236,17 @@ export function lobbyLive(g, c, cam) {
   // an event day: a big banner over the hall (Money in the Bank, the rumble, the tag tournament)
   const E = eventToday(c);
   if (E) {
-    const bx = 690 + ox, bw = 300, by = 54, t = Date.now() / 600;
+    const bx = 690 + ox, bw = 188, by = 70, t = Date.now() / 600;
     rect(g, '#120c1e', bx - 2, by - 2, bw + 4, 38); bands(g, bx, by, bw, 34, [E.c1, shade(E.c1, -.2), shade(E.c1, -.35)]); rect(g, E.c2, bx, by, bw, 3); rect(g, E.c2, bx, by + 31, bw, 3);
-    for (let i = 0; i < 12; i++) rect(g, ['#ffd65a', '#ff5fa2', '#49d6ff', '#6be38a'][(i + Math.floor(t)) % 4], bx + 10 + i * 25, by - 6, 4, 4);
+    for (let i = 0; i < 8; i++) rect(g, ['#ffd65a', '#ff5fa2', '#49d6ff', '#6be38a'][(i + Math.floor(t)) % 4], bx + 10 + i * 24, by - 6, 4, 4);
     drawText(g, E.title, bx + bw / 2, by + 4, { size: 11, align: 'c', color: '#ffffff', bold: true, outline: '#120c1e' }); drawText(g, E.sub, bx + bw / 2, by + 18, { size: 11, align: 'c', color: E.c2 });
-    for (const dx of [8, bw - 9]) rect(g, '#5a5a6a', bx + dx, by - 20, 1, 20);
+    for (const dx of [8, bw - 9]) rect(g, '#5a5a6a', bx + dx, 40, 1, by - 40);
   }
   // the banner
   const B = banner(c);
   if (B) {
-    const [text, fg, bg] = B, bx = 690 + ox, bw = 188, by = 100;
-    rect(g, '#120c1e', bx - 1, by - 1, bw + 2, 18); rect(g, bg, bx, by, bw, 16); rect(g, shade(bg, .2), bx, by, bw, 2);
-    rect(g, '#5a5a6a', bx + 8, by - 14, 1, 14); rect(g, '#5a5a6a', bx + bw - 9, by - 14, 1, 14);
-    drawText(g, text, bx + bw / 2, by + 3, { size: 11, align: 'c', color: fg });
+    const [text, fg, bg] = B, bx = 352 + ox, bw = 206, by = 82;
+    rect(g, bg, bx, by, bw, 12); rect(g, shade(bg, .2), bx, by, bw, 1); rect(g, shade(bg, -.3), bx, by + 11, bw, 1);
+    drawText(g, text, bx + bw / 2, by, { size: 11, align: 'c', color: fg });
   }
 }

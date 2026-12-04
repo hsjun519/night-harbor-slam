@@ -56,7 +56,7 @@ export function peopleAt(loc, c) {
     case 'lobby':
       add('janitor', 470, -1);
       add(roster[day % roster.length], 760, 1, { wander: 60 });
-      if (day % 3 !== 1) add(roster[(day * 3 + 4) % roster.length], 1000, -1, { stance: 'sit', y: -10 });
+      if (day % 3 !== 1) add(roster[(day * 3 + 4) % roster.length], 992, -1, { stance: 'sit', y: -10 });
       if (day % 2 === 0) add('reporter', 860, -1);
       if (d.fame >= 30 && !d.flags.sponsored) add('sponsor', 260, 1);
       { const Q = d.quest; if (questActive(d, Q) && CHARACTERS[Q.id] && !out.some(p => p.id === Q.id)) add(Q.id, 900, -1, { quest: 1 }); }
