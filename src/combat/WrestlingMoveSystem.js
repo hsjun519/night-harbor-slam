@@ -351,7 +351,7 @@ export class WrestlingMoveSystem {
   sweep(L, mv) {
     const m = this.m, { a } = L, y = yawAt(mv, L.t) * Math.PI / 180, reach = mv.sweep + 34, vx = a.x + a.face * Math.cos(y) * reach;
     for (const o of m.fighters) {
-      if (o === a || o === L.v || !a.isFoe(o) || !o.alive || o.link || o.inv > 0 || L.swept.has(o) || !STATES[o.st].hit) continue;
+      if (o === a || o === L.v || !a.isFoe(o) || !o.alive || o.link || o.inv > 0 || o.unstoppable || L.swept.has(o) || !STATES[o.st].hit) continue;
       const lo = Math.min(a.x, vx), hi = Math.max(a.x, vx);
       if (o.x > lo - 8 && o.x < hi + 8 && Math.abs(o.y - a.y) < 40) { L.swept.add(o); m.combat.knock(o, sgn(o.x - a.x) * 260, -170, 20, a, 4); m.hitstop(.08); m.emit('sweep', { a, o }); }
     }

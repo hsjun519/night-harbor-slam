@@ -93,7 +93,8 @@ export class MatchManager extends Emitter {
     this.anim.solo(f, 0);
     if (e.reverseTide) f.reverseTide = true;   // the player learned 역류 from 역조
     if (e.downed) f.downedAtStart = true;
-    if (e.unmask) f.unmaskTo = e.unmask;   // 고동 walks out masked and caped; the mask comes off in the ring
+    if (e.unmask) f.unmaskTo = e.unmask;   // (old) a mask off right after the entrance
+    if (e.stages) f.stages = e.stages;   // 고동 · 심연: the look for each boss phase (SpecialRules.showStage)
     if (e.armed) this.props.attach(this.props.spawn(f.x, 0, { side: f.side, state: 'floor' }), f);
     return f;
   }

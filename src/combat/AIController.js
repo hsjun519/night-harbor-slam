@@ -7,6 +7,7 @@ import { SPECIALS, COUNTERS } from '../data/combos.js';
 import { GRAB_SLOTS } from './CharacterController.js';
 import { readsMove } from '../data/habits.js';
 import { habitReady } from './HabitRead.js';
+import { pullMax } from './SpecialRules.js';
 
 export const DIFFICULTY = {
   easy: { name: '쉬움', punish: .06, react: .48, err: .38, guard: .12, dodge: .05, counter: 0, rev: .03, mash: 3.2, hang: .12, plan: .9, aggr: .62, combo: .3, pick: .45, pinKick: .55, spacing: 1.25 },
@@ -20,7 +21,7 @@ export class AIController {
     this.f = f; this.level = level; this.D = DIFFICULTY[level] || DIFFICULTY.normal; this.rng = rng;
     // the career form of the opponents: sharper after the player's wins, slower after the losses
     const k = f.aiBoost || 0;
-    if (k) { const D = Object.assign({}, this.D), c = (v, lo, hi) => Math.max(lo, Math.min(hi, v)); D.react = c(D.react * (1 - k * .6), .1, .7); D.err = c(D.err - k * .2, 0, .6); D.pick = c(D.pick + k * .3, .2, 1); D.counter = c(D.counter + k * .15, 0, .5); D.guard = c(D.guard + k * .2, .05, .6); D.dodge = c(D.dodge + k * .15, 0, .5); D.punish = c(D.punish + k * .3, 0, .95); D.aggr = c(D.aggr + k * .25, .4, 1.3); D.rev = c(D.rev + k * .15, 0, .5); this.D = D; }
+    if (k) { const D = Object.assign({}, this.D), c = (v, lo, hi) => Math.max(lo, Math.min(hi, v)); D.react = c(D.react * (1 - k * .6), .1, .7); D.err = c(D.err - k * .2, 0, .6); D.pick = c(D.pick + k * .3, .2, 1); D.counter = c(D.counter + k * .15, 0, .5); D.guard = c(D.guard + k * .2, .05, .6); D.dodge = c(D.dodge + k * .15, 0, .5); D.punish = c(D.punish + k * .3, 0, .95); D.aggr = c(D.aggr + k * (f.char.ai && f.char.ai.calm ? 0 : .25), .4, 1.3); D.rev = c(D.rev + k * .15, 0, .5); this.D = D; }
     this.tr = f.char.ai || {};
     this.goal = null; this.goalT = 0; this.planT = .2 + rng.next() * .3; this.mem = new Map(); this.note = '';
     this.guardT = 0; this.wait = 0; this.comboWant = 0; this.lastSeenAtk = null; this.dodgeT = 0; this.mashT = 0; this.climbPlan = 0; this.behavior = null;
@@ -269,7 +270,7 @@ export class AIController {
       add('knockOff', 14 - dist * .012 + (o.ropeRecovery ? 2 * (1 - o.stun / o.maxStun) : 0), o);
     }
     // special matches: the case over the ring, the cage wall. B.climbAiInterfere weighs stopping the other one against going up yourself
-    const SP = m.special, KI = B.climbAiInterfere;
+    const SP = m.special, KI = f.boss ? B.climbAiInterfereBoss : B.climbAiInterfere;
     if (SP && SP.ladder && SP.prize && f.side === 'in') {
       const L = SP.ladder, cl = m.fighters.find(o => f.isFoe(o) && (o.st === 'LADDER' || o.st === 'CASE_HANG'));
       if (cl && cl.st === 'CASE_HANG') add('hitHanger', 10, cl);
@@ -284,7 +285,7 @@ export class AIController {
     }
     if (SP && m.rules.cage && f.side === 'in') {
       const cl = m.fighters.find(o => f.isFoe(o) && o.st === 'CAGE_CLIMB');
-      if (cl) { if (cl.climb.p <= B.climbPullMax && !cl.climb.out) add('pullClimber', 14 * KI, cl); add('chaseClimb', (cl.climb.p > .4 ? 12 : 4) * (1.4 - KI), cl); }
+      if (cl) { if (cl.climb.p <= pullMax(f, cl) && !cl.climb.out) add('pullClimber', 14 * KI, cl); add('chaseClimb', (cl.climb.p > .4 ? 12 : 4) * (1.4 - KI), cl); }
       else { const worn = 1 - t.hp / t.maxHp; add('cageEscape', (tDown ? 2 + worn * 6 : 0) + (t.st === 'STAGGER' ? 1 + worn * 3 : 0) + (f.hp > t.hp * 1.3 && worn > .35 && this.rng.chance(.3) ? 2 : 0), null); }
     }
     const sf = f.side === 'in' && ar.hasRing ? m.fighters.find(o => f.isFoe(o) && o.st === 'SEATED' && o.seat && Math.abs(o.x - f.x) < 280) : null;
@@ -473,7 +474,7 @@ export class AIController {
         break;
       }
       case 'pullClimber': {
-        if (!t.climb || (t.st !== 'LADDER' && t.st !== 'CAGE_CLIMB') || t.climb.p > B.climbPullMax || t.climb.yank || (t.st === 'LADDER' && f.fin < B.legPullCost)) { this.planT = 0; break; }
+        if (!t.climb || (t.st !== 'LADDER' && t.st !== 'CAGE_CLIMB') || t.climb.p > pullMax(f, t) || t.climb.yank || (t.st === 'LADDER' && f.fin < B.legPullCost)) { this.planT = 0; break; }
         if (Math.abs(f.x - t.x) > 26) this.move(t.x, 20, Math.abs(f.x - t.x) > 100);
         else if (this.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) { f.face = sgn(t.x - f.x) || f.face; this.tap('grab'); this.wait = .45; }
         if (g.t > 3) this.planT = 0;

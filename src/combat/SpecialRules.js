@@ -35,6 +35,8 @@ export function caseIn(M, margin = 0) { const w = M.z[1] - M.z[0], off = ((M.n -
 const NAMES = ['첫 번째', '두 번째', '세 번째', '네 번째', '다섯 번째', '여섯 번째', '일곱 번째'];
 const CLIMB = new Set(['LADDER', 'CAGE_CLIMB']);
 
+// how high up a climber this one can still pull down: a giant reaches further up the cage wall (2026-12-06)
+export const pullMax = (f, o) => o.st === 'CAGE_CLIMB' && f.char.brace ? B.cagePullTall : B.climbPullMax;
 export class SpecialRules {
   constructor(m, cfg) {
     this.yanks = [];
@@ -86,6 +88,19 @@ export class SpecialRules {
       }
     }
     if (this.boss && this.boss.by.includes('hp') && m.phase === 'fight') for (const f of m.fighters) if (f.boss) { const k = f.hp / f.maxHp, want = 1 + (k <= .7 ? 1 : 0) + (k <= .35 ? 1 : 0); while ((f.bossPhase || 1) < Math.min(want, this.boss.max)) this.bossUp(f, 'hp'); }
+    // the stage shows once he is back on his feet: the mask, the cloak (2026-12-06)
+    if (this.boss) for (const f of m.fighters) if (f.stagePending && f.alive && f.st !== 'KO' && f.fsm.is('IDLE', 'MOVE', 'GUARD')) this.showStage(f);
+  }
+  showStage(f) {
+    const k = f.stagePending, S = f.stages && f.stages[k];
+    f.stagePending = 0;
+    if (!S) return;
+    const was = f.look;
+    if (S.look) f.look = S.look;
+    if (S.name) f.name = S.name;
+    if (S.burn != null) f.burn = S.burn;   // drawn by MatchScene: his fists, then his arms and back, on fire
+    f.inv = Math.max(f.inv || 0, B.bossStageInv);   // a beat to see it: nothing lands on him while the cloak comes off
+    this.m.emit('bossStage', { f, phase: k, S, was });
   }
   win(f, how) {
     const m = this.m, loser = m.fighters.find(o => o.isFoe(f) && !o.eliminated) || null;
@@ -169,7 +184,8 @@ export class SpecialRules {
     s.atk *= 1.12; s.kbr *= 1.08; s.rec *= 1.1; s.grp *= 1.06;
     f.maxStun *= 1.1; f.stun = Math.max(f.stun, f.maxStun * .55);
     if (f.ai) { const D = Object.assign({}, f.ai.D); D.react *= .85; D.counter = Math.min(.5, D.counter + .05); D.aggr = Math.min(1.35, D.aggr + .1); D.pick = Math.min(1, D.pick + .05); D.punish = Math.min(.95, D.punish + .08); D.rev = Math.min(.5, D.rev + .04); f.ai.D = D; }
-    this.m.emit('bossPhase', { f, phase: k, why, names: this.boss.names || null });
+    if (f.stages && f.stages[k]) f.stagePending = k;
+    this.m.emit('bossPhase', { f, phase: k, why, names: this.boss.names || null, staged: !!(f.stages && f.stages[k]) });
   }
   // ---- walls
   // the barbs: one bite at a time (the same cooldown as any wall), sparks where it caught them
@@ -453,7 +469,7 @@ export class SpecialRules {
   pullDown(f) {
     const m = this.m;
     for (const o of m.fighters) {
-      if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.out || o.climb.p > B.climbPullMax || (o.st === 'LADDER' && this.ladder ? Math.abs(this.ladder.x - f.x) > B.ladderSideReach : Math.abs(o.x - f.x) > 46)) continue;
+      if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.out || o.climb.p > pullMax(f, o) || (o.st === 'LADDER' && this.ladder ? Math.abs(this.ladder.x - f.x) > B.ladderSideReach : Math.abs(o.x - f.x) > 46)) continue;
       if (o.st === 'LADDER') return this.startYank(f, o, 'floor');   // the ladder: the leg is grabbed, then pulled (energy; L kicks free)
       f.face = sgn(o.x - f.x) || f.face; f.landT = .35;
       this.knockOff(o, f, o.st === 'CAGE_CLIMB' ? -o.climb.side : sgn(o.x - f.x) || f.face);

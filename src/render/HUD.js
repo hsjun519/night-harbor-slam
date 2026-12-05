@@ -71,7 +71,7 @@ export class HUD {
     if (f.fin >= B.finMax) drawText(g, '피니셔!', right ? fx - 6 : fx + fw + 16, y + 47, { size: 11, align: right ? 'r' : 'l', color: Math.floor(this.t * 6) % 2 ? '#3fe0d0' : '#ffffff', outline: '#05060f' });
     const st = this.chip(f, m);
     if (st) drawText(g, st[0], right ? x + 4 : x + w - 4, y + 35, { size: 11, align: right ? 'l' : 'r', color: st[1], outline: '#05060f' });
-    if (f.bossPhase > 1) drawText(g, `${f.bossPhase}페이즈`, right ? x + 4 : x + w - 4, y + 3, { size: 11, align: right ? 'l' : 'r', color: Math.floor(this.t * 3) % 2 ? '#ff5b5b' : '#ffd65a', outline: '#05060f' });
+    if (f.bossPhase > 1 && !f.stages) drawText(g, `${f.bossPhase}페이즈`, right ? x + 4 : x + w - 4, y + 3, { size: 11, align: right ? 'l' : 'r', color: Math.floor(this.t * 3) % 2 ? '#ff5b5b' : '#ffd65a', outline: '#05060f' });
   }
   chip(f, m) {
     if (f.st === 'KO') return ['K.O.', '#ff5b5b'];

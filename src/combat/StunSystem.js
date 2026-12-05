@@ -28,7 +28,7 @@ export class StunSystem {
   }
   // STUN hit zero: knock the body down.
   breakStun(v, a, vx, vy, dir) {
-    if (!v.alive || v.strongDown) return;
+    if (!v.alive || v.strongDown || v.unstoppable) return;
     v.stun = 0; v.downs++;
     v.downTime = this.downTime(v); v.downClock = 0; v.postMove = false; v.strongDown = true;
     v.set('DOWN', { force: true });

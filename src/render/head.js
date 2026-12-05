@@ -158,15 +158,21 @@ const MASK = {
   fog(p, o) { MASK.plain(p, o); p.clip(o.outline, true, () => { p.line(o.c2R[2], 1.1, [[6.8, -13], [6, 13]]); p.poly(o.c2R[1], [[-.4, -2.8], [6, -1], [5.6, .6], [0, -.6]]); p.poly(o.c2R[1], [[7.4, -1], [11, -2.6], [10.8, -.6], [7.6, .6]]); p.line(o.c1R[1], .9, [[4.4, 6], [9, 6]]); }); },
   oni(p, o) { MASK.plain(p, o); for (const pts of [[[0, -11], [-1, -19], [5, -12]], [[6, -11], [9.4, -18], [9.6, -9.4]]]) { p.poly(o.c3R[1], pts); p.poly(o.c3R[3], pts.map(q => [q[0] * .8 + 1, q[1] * .9 - 1])); } p.clip(o.outline, true, () => { p.poly(o.c2R[2], [[-1, -5.4], [5.4, -2.6], [5, -4.6], [0, -7]]); p.poly(o.c2R[2], [[7.4, -2.8], [11, -5.6], [10.6, -3.8]]); p.poly('#fff3d8', [[3.6, 7.6], [5, 7.6], [4.2, 4.4]]); p.poly('#fff3d8', [[8, 7.4], [9.4, 7.4], [8.9, 4.4]]); }); },
   anchor(p, o) { MASK.plain(p, o); p.clip(o.outline, true, () => { p.line(o.c2R[2], 1.5, [[6.6, -11], [6.4, 10]]); p.line(o.c2R[2], 1.4, [[2, -8], [10.4, -8]]); p.line(o.c2R[2], 1.6, [[-1, 5], [2, 9], [6.4, 10.4], [10, 8.6]]); }); },
-  // 고동 before the reveal: white, the blue-black back of a whale over the brow, gold trim, the pleats of its throat
+  // 고동 before the reveal (2026-12-06: it was white with the throat's pleats across the face, and read as a mummy's
+  // wrappings): a helm of black iron hammered into a blue whale's head. The ridge of the snout runs back over the crown in
+  // gold, a gold brow plate angles down over slit eyes, the throat grooves cut down the cheek, the mouth is a grille of baleen.
   whale(p, o) {
     MASK.plain(p, o);
     p.clip(o.outline, true, () => {
-      p.blob(o.c2R[2], [[-12, -14], [12, -14], [11, -4.6], [4, -6.4], [-3, -5], [-12, -2]]);
-      p.blob(o.c2R[3], [[-6, -12], [4, -12.6], [6, -9.6], [-2, -9]]);
-      p.line(o.c3R[2], 1, [[-11.4, -2.4], [-3, -5.4], [4, -6.8], [11, -5]]);
-      for (let i = 0; i < 4; i++) p.line(o.c1R[1], .6, [[0, 5 + i * 1.9], [11, 4.4 + i * 1.9]]);
+      p.blob(o.c2R[2], [[-12, -14], [12, -14], [11, -6.4], [4, -7.4], [-3, -6.4], [-12, -3]]);
+      p.blob(o.c1R[3], [[-10, -11.8], [-1, -13.4], [8, -11.2], [9.6, -8.4], [1, -10.6], [-9, -9.4]]);
+      p.line(o.c3R[2], .9, [[-10.6, -9.8], [-1, -12], [8.6, -9.6]]);
+      for (let i = 0; i < 4; i++) p.line(o.c2R[1], .8, [[-3.6 + i * 1.5, 1.4 + i * .6], [-8 + i * 1.5, 9 + i * .4]]);
+      p.blob(o.c2R[1], [[1.4, 3.6], [11.2, 2.8], [11.2, 10.4], [5, 11.4], [1, 8.2]]);
+      for (let x = 2.6; x <= 10.6; x += 1.55) p.line(o.c3R[1], .65, [[x, 4], [x + .3, 10.2]]);
     });
+    p.poly(o.c3R[2], [[-.6, -6.6], [6.8, -3.4], [6.6, -2], [-.8, -4.8]]);
+    p.poly(o.c3R[2], [[7.4, -3.4], [11.4, -5.6], [11.6, -4], [7.6, -2]]);
     p.poly(o.c3R[3], [[1.6, -10.8], [3.4, -12.8], [5.2, -10.8], [3.4, -9]]);
   },
   // 묵해: a squid's mantle sweeping back off the skull to a diamond fin; feeding tentacles hang from the chin
@@ -237,7 +243,11 @@ export function headTexture(look, expr = 'neutral') {
     const m = h.mask, o = { outline, c1R: rampHex(m.c1), c2R: rampHex(m.c2 || '#ffffff'), c3R: rampHex(m.c3 || '#ffb52e') };
     if (h.maskHair && hairFn) hairFn(p, h, H, S);
     (MASK[m.kind] || MASK.plain)(p, o);
-    if (m.kind !== 'visor' && m.kind !== 'fog') {
+    if (m.slit) {   // 고동's helm: narrow slits angled down to the nose, a cold light along each
+      const gc = expr === 'ko' || expr === 'blink' ? '#2a2f45' : m.glow || '#9fe2ff';
+      p.poly('#05060c', [[.4, -2.8], [6.4, -.9], [6, .7], [.6, -.9]]); p.poly('#05060c', [[7.2, -.7], [11, -2.5], [11, -.7], [7.6, .7]]);
+      p.line(gc, expr === 'fierce' || expr === 'shout' ? 1 : .75, [[1.2, -1.7], [5.6, -.3]]); p.line(gc, .65, [[7.8, -.1], [10.6, -1.4]]);
+    } else if (m.kind !== 'visor' && m.kind !== 'fog') {
       const rim = m.rim ? rampHex(m.rim)[2] : o.c3R[2];
       p.ell(rim, 3.5, -1.1, 3.6, 3); p.ell(rim, 8.5, -1.1, 2.7, 2.8);
       if (m.glow) {   // dark eye holes with a small light in them, no whites: the officers' masks
@@ -249,6 +259,16 @@ export function headTexture(look, expr = 'neutral') {
         paintEyes(p, h, expr, S);
       }
       if (!m.noMouth) { p.blob(rim, [[2, 4.6], [6, 3.8], [10, 4.6], [10, 9], [6.4, 10.4], [2.4, 8.8]]); p.blob(S[2], [[3, 5.2], [6, 4.6], [9.4, 5.2], [9.4, 8.4], [6.4, 9.4], [3.2, 8.2]]); paintMouth(p, h, expr, S); }
+    }
+    if (m.crack) {   // 고동's second stage: the iron split from the crown down through the eye to the jaw, fire showing in the cracks
+      const C1 = [[2, -14], [3.4, -9], [1.6, -6.4], [4.6, -3.6], [3, 1], [5.6, 5], [4.4, 9.6]], C2 = [[3.4, -9], [8, -10.6], [11, -9]], C3 = [[3, 1], [-2.4, 3.6], [-6, 2.4]], C4 = [[5.6, 5], [10.4, 6.6]], C5 = [[-2.4, 3.6], [-4, 8.6]];
+      p.clip(outline, true, () => {
+        for (const [c, w] of [[C1, 1.4], [C2, 1], [C3, 1], [C4, .9], [C5, .8]]) p.line('#05060c', w, c);
+        for (const c of [C1, C2, C3]) p.line('#ff8a2b', .45, c);
+        p.line('#ffd27a', .3, C1.slice(0, 4));
+      });
+      p.poly(S[2], [[9.4, 5.6], [11.6, 4.2], [11.4, 8.4], [9.8, 8]]);   // a chip gone from the jaw: his skin under it
+      p.poly(S[1], [[9.6, 6], [11.2, 5], [11, 7.6]]);
     }
     if (m.kind === 'fog') { const col = expr === 'fierce' || expr === 'shout' ? '#ff5fa2' : expr === 'ko' ? '#5a5f7a' : '#49d6ff'; p.poly(col, [[.8, -1.9], [5.2, -.6], [4.8, .2], [1.2, -.8]]); p.poly(col, [[8, -.6], [10.4, -1.7], [10.2, -.8], [8.2, .2]]); }
   } else {
@@ -280,6 +300,20 @@ export function headTexture(look, expr = 'neutral') {
       p.blob(R[2], [[-10, -5.6], [0, -6.4], [10.6, -5.8], [11, -.6], [9, 2.2], [7, 1], [5, 2.6], [0, 2], [-9, -1]]); p.line(R[3], .9, [[-8, -4.6], [0, -5.4], [10, -4.8]]);
       p.ell(S[2], 3.5, -1.2, 2.5, 2); p.ell(S[2], 8.5, -1.2, 1.8, 1.9); paintEyes(p, h, expr, S);
       if (h.mask.bill) { const Bl = rampHex(h.mask.bill); p.poly(Bl[2], [[9.6, -2.8], [19.4, -.8], [9.8, .4]]); p.line(Bl[4], .6, [[10, -2], [18.6, -.8]]); }   // 청창: a sailfish's spear of a bill
+    }
+    if (h.eyeGlow && expr !== 'ko' && expr !== 'blink') { p.ell(h.eyeGlow, 4.1, -1, 1, .8); p.ell(h.eyeGlow, 8.9, -1, .75, .7); }   // 고동 at the end: fire in the eyes
+    if (h.shard) {   // 고동's third stage: what is left of the iron helm, the crown, the ridge and a corner of the brow, broken off above the eyes, the break still glowing
+      const o = rampHex(h.shard.c1), o2 = rampHex(h.shard.c2), o3 = rampHex(h.shard.c3), edge = [[-13, -16], [12, -16], [11.4, -6.4], [9.6, -4.4], [8, -6], [6, -3.8], [3.6, -5.8], [1.4, -4.2], [-1.6, -6], [-4.2, -2.6], [-7, -4], [-9.8, -.8], [-13, -1.6]];
+      p.clip(outline, true, () => {
+        p.blob(o[2], edge);
+        p.blob(o2[2], [[-12, -14], [12, -14], [11, -7.6], [4, -8.6], [-3, -7.6], [-12, -4.6]]);
+        p.blob(o[3], [[-10, -11.8], [-1, -13.4], [8, -11.2], [9.6, -8.6], [1, -10.6], [-9, -9.4]]);
+        p.line(o3[2], .9, [[-10.6, -9.8], [-1, -12], [8.6, -9.6]]);
+        p.line('#05060c', 1, edge.slice(2, 12));
+        p.line('#ff8a2b', .5, edge.slice(2, 12));
+        p.line('#05060c', .8, [[6, -14], [5, -10], [7, -7]]);
+      });
+      p.poly(o3[3], [[1.6, -12.4], [3.4, -14.4], [5.2, -12.4], [3.4, -10.6]]);
     }
     if (h.tear && (expr === 'hurt' || expr === 'sad')) p.ell('#7fd8ff', 1.6, 2, 1, 1.4);
   }

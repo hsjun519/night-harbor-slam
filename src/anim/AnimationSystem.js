@@ -20,6 +20,27 @@ export function pairToWorld(j, face, x, y) {
 const CHARGE = { grab: 'sp30 hd-16 a-20/60 b-10/60 t50/70 u10/60', strike: 'sp24 hd-14 a-50/90 b50/110 t46/60 u-6/50', dive: 'sp44 hd-24 a-40/30 b-30/30 t76/104 u40/96', stance: 'sp16 hd-8 a64/40 b84/30 t36/48 u-20/34', quake: 'sp-6 hd-10 a150/30 b156/20 t40/70 u-30/30' };
 const LUNGE = { grab: 'sp36 hd-22 a88/4 b94/4 t58/40 u-46/14', strike: 'sp30 hd-16 a-30/80 b80/30 t56/44 u-46/14', quake: 'sp-18 hd-6 a-40/30 b-30/30 t50/40 u-40/10', dive: 'r30 sp20 hd10 a120/40 b130/40 t90/110 u80/110', stance: 'sp16 hd-8 a64/40 b84/30 t36/48 u-20/34' };
 
+// 염경일격 (Unyielding.yeomTick drives the phases): a deep crouch with the near fist cocked high; up into the air with the fist
+// raised over the head, swinging down as he falls; then one knee on the mat, the fist driven into it; the rise. Returns the
+// pelvis drop in px.
+function yeomPose(f, p) {
+  const Y = f.yeom, mix = (i, v, k) => { p[i] += (v - p[i]) * k; }, sm = k => k * k * (3 - 2 * k);
+  const set = (vals, k) => { for (const [i, v] of vals) mix(i, v, k); };
+  if (Y.phase === 'crouch') {
+    const k = sm(clamp01(Y.t / B.yeomCrouch));
+    set([[1, 22], [2, -10], [3, 156], [4, 100], [5, 36], [6, 86], [7, 70], [8, 108], [9, -14], [10, 100]], k);
+    return 15 * k;
+  }
+  if (Y.phase === 'air') {
+    const down = clamp01((f.vy + 60) / 420);   // 0 rising, 1 falling fast
+    set([[1, -14 + 52 * down], [2, -16 + 26 * down], [3, 178 - 96 * down], [4, 6], [5, 116 - 70 * down], [6, 40], [7, 72 - 26 * down], [8, 112 - 50 * down], [9, 26 - 40 * down], [10, 108 - 40 * down]], 1);
+    return 0;
+  }
+  const rise = clamp01((Y.slamT - .5) / Math.max(.1, B.yeomRecover - .38));
+  const k = 1 - sm(rise);
+  set([[1, 48], [2, 20], [3, 56], [4, 0], [5, -40], [6, 50], [7, 88], [8, 100], [9, -30], [10, 124]], k);
+  return 22 * k;
+}
 export class AnimationSystem {
   constructor(match) { this.m = match; this.buf = pairBuffers(); }
   // ---- transitions ----
@@ -126,6 +147,7 @@ export class AnimationSystem {
         if (!a) { this.stance(f, p); break; }
         if (a.def.clip && hasClip(a.def.clip)) { const c = clip(a.def.clip); sampleClip(c, a.t, p); }
         else attackPose(a.def, a.t, P2, p);
+        if (a.def.id === 'yeomSlam' && f.yeom) { offY = yeomPose(f, p); if (!f.ground) air = true; }   // 고동's 염경일격
         if (a.def.run && a.t < a.def.startup + a.def.active && a.def.id !== 'slideKick' && !a.def.hop) { f.gait += dt * 13; const save = [p[7], p[8], p[9], p[10]]; gaitPose(p, f.gait, 'walk', .4); if (a.t > a.def.startup) { p[7] = save[0]; p[8] = save[1]; p[9] = save[2]; p[10] = save[3]; } }
         if (a.def.spin) { const k = clamp01(a.t / (a.def.startup + a.def.active * .5)); yaw = Math.cos(k * k * Math.PI * 2); if (Math.abs(yaw) < .12) yaw = .12 * (yaw < 0 ? -1 : 1); }
         if (!f.ground) { air = true; }

@@ -83,6 +83,15 @@ export const BALANCE = {
   // legPullRevFrom and legPullRevTo s (the puller: legPullKickHp, legPullKickStun, knocked down or off); no new grab for legPullImm s;
   // the computer kicks free with chance (its reversal skill) x legPullAiRev + .05
   legPullCost: 10, legPullGrip: .12, legPullAt: .55, legPullRevFrom: .12, legPullRevTo: .45, legPullKickHp: 5, legPullKickStun: 16, legPullImm: 1.2, legPullAiRev: 1.6,
+  // 2026-12-06, the strong bosses against a run-and-J player. A boss with ai.runRead reads the running attack he has seen:
+  // the n-th of the match is met as his counter with chance runRead x (n-1)/runReadRamp (capped at runRead; +15% a phase),
+  // not twice within runReadGap s. A heavy one (char.brace: 고동, 심연) does not go down to a running attack while his stun
+  // gauge is above runBraceStun of full: he rocks back runBraceHs s and the runner bounces off him (runBraceBounce s).
+  // bossStageInv: the moment the mask or the cloak comes off (SpecialRules.showStage) nothing lands on him.
+  // The cage: a giant (char.brace) reaches a climber up to cagePullTall of the wall (others climbPullMax), and a boss weighs
+  // stopping a climber at climbAiInterfereBoss (others climbAiInterfere) (2026-12-06: escapes were most of the wins against 심연)
+  cagePullTall: .8, climbAiInterfereBoss: .95,
+  runReadRamp: 2, runReadGap: 2.5, runBraceStun: .3, runBraceHs: .2, runBraceBounce: .38, runBraceHp: .75, bossStageInv: .7,
   ladderH: 118, ladderSpread: 32, ladderPrizeY: 166, ladderClimb: 2.5, ladderSet: 1.4, ladderFoldCd: 4, ladderFoldCost: 25,
   // blows up there slip you a step down (a punch, a kick, a strike from the floor); you come off near the bottom, or after
   // ladderSlipsMax blows within ladderSlipWindow seconds
@@ -139,6 +148,11 @@ export const BALANCE = {
   unyieldAt: 90, unyieldWakeFin: 30, unyieldCost: 10, unyieldCd: 4.5, unyieldNear: 96, unyieldFar: 330, unyieldRate: .9,
   unyieldPillars: 8, unyieldFirst: 54, unyieldGap: 42, unyieldStep: .085, unyieldLead: .2, unyieldLife: .42, unyieldBite: .22, unyieldHalf: 18,
   unyieldHp: 9, unyieldStun: 22, unyieldLift: 300,
+  // 고동's 염경일격 (2026-12-06): due once he has ever been yeomBehind falls behind, and once more inside the last yeomLateAt s
+  // when he is yeomLateBehind or more behind (yeomGap s apart at least). All his energy goes into it. A crouch of yeomCrouch s,
+  // a leap at yeomLeap px/s, the fist into the mat; fire runs out across the ring at yeomWave px/s and every foe on the ring
+  // is caught (hp yeomHp, the stun gauge emptied, a strong down, thrown up yeomLift); yeomRecover s to rise from the mat
+  yeomBehind: 3, yeomLateAt: 30, yeomLateBehind: 2, yeomGap: 8, yeomCrouch: .5, yeomLeap: 520, yeomWave: 1100, yeomHp: 12, yeomLift: 330, yeomRecover: .85,
   // 고동's geyser (분출): a foe lying outside geyserDown s (standing out there geyserStand s), a geyserLead s glow, then a column
   // geyserHalf px either side, burning geyserLife s: hp, stun, thrown geyserLift px/s up and over the ropes to geyserIn px inside (across x geyserCarry for the drag)
   geyserDown: .9, geyserStand: 6, geyserLead: .75, geyserHalf: 34, geyserLife: .7, geyserHp: 5, geyserStun: 12, geyserLift: 640, geyserIn: 150, geyserCarry: 1.15, geyserCd: 4,

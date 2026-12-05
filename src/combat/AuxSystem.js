@@ -157,7 +157,7 @@ export class AuxSystem {
   // ---- 로프에 걸기 ----
   // who can be hung: lying still, staggering, being knocked back on their feet, dashing, at or coming off the ropes
   hangable(o) {
-    if (!o || !o.alive || o.link || o.inv > 0 || o.grabImm > 0 || (o.hangImm || 0) > 0 || o.autoRun || o.side !== 'in') return false;
+    if (!o || !o.alive || o.link || o.inv > 0 || o.unstoppable || o.grabImm > 0 || (o.hangImm || 0) > 0 || o.autoRun || o.side !== 'in') return false;
     switch (o.st) {
       case 'DOWN': return !o.rag || !!o.rag.ground;
       case 'STAGGER': case 'ROPE': case 'WHIPPED': return true;

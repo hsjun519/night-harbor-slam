@@ -262,7 +262,7 @@ export const CHARACTERS = {
     stats: { hp: 146, stun: 138, atk: 1.2, grp: 1.22, spd: 1.04, jump: 1, rec: 1.14, down: 1.14, fin: 1.12, weight: 118, lift: 2.3, kbr: 1.4 },
     chain: ['jab', 'cross', 'uppercut'], run: 'bigboot', air: 'dropkick', dive: 'diveElbow', ground: 'stomp',
     moves: { front: front('suplex', 'irishWhip', 'powerbomb', 'piledriver', 'bellyToBelly'), rear: front('german', 'ringOut', 'dragonSuplex', 'backdropDriver', 'anchorHold'), catch: 'spinebuster', counter: 'armDrag' },
-    finisher: 'orca', taunt: 'tauntBow', win: 'win', ai: { aggr: .6, air: .2, grab: .7, def: .75, rope: .3, taunt: .1, dirty: .05 }, voice: .75,
+    finisher: 'orca', taunt: 'tauntBow', win: 'win', ai: { aggr: .6, air: .2, grab: .7, def: .75, rope: .3, taunt: .1, dirty: .05, runRead: .35 }, voice: .75,
     lines: { intro: '제1항해사 백안. 질서대로, 1대1로 끝낸다.', win: '서열은 이렇게 정해진다.', lose: '…인정하지. 너는 위로 올라갈 자격이 있다.' },
   },
   mukhae: {
@@ -270,7 +270,7 @@ export const CHARACTERS = {
     stats: { hp: 156, stun: 148, atk: 1.24, grp: 1.3, spd: 1.08, jump: 1.04, rec: 1.18, down: 1.16, fin: 1.2, weight: 104, lift: 2.1, kbr: 1.3 },   // 2026-11-30: stronger than 백안 below him (was hp 140, atk 1.16, grp 1.24)
     chain: ['slap', 'backhand', 'spinback'], run: 'slideKick', air: 'crossbody', dive: 'diveMoon', ground: 'elbowdrop',
     moves: { front: front('giantSwing', 'irishWhip', 'headDrop', 'ddt', 'slapFest'), rear: front('anchorHold', 'ringOut', 'dragonSuplex', 'atomic', 'bulldog'), catch: 'backBody', counter: 'armDrag' },
-    finisher: 'kraken', taunt: 'tauntDance', win: 'win', ai: { aggr: .7, air: .45, grab: .66, def: .68, rope: .5, taunt: .3, dirty: .4 }, voice: .9,
+    finisher: 'kraken', taunt: 'tauntDance', win: 'win', ai: { aggr: .7, air: .45, grab: .66, def: .68, rope: .5, taunt: .3, dirty: .4, runRead: .5 }, voice: .9,
     lines: { intro: '이기기만 하는 경기는 지루하지. 오늘은 재밌게 해 줄까?', win: '박수는 나중에. 막은 아직 안 내렸어.', lose: '하하… 이거야. 이런 경기를 기다렸어.' },
   },
   simyeon: {
@@ -278,7 +278,7 @@ export const CHARACTERS = {
     stats: { hp: 160, stun: 150, atk: 1.24, grp: 1.24, spd: .92, jump: .86, rec: 1.06, down: 1.14, fin: 1.1, weight: 170, lift: 2.6, kbr: 1.65 },
     chain: ['sumoPush', 'palm', 'headbutt'], run: 'bodyBlock', air: 'buttDrop', dive: 'diveQuake', ground: 'elbowdrop',
     moves: { front: front('piledriver', 'irishWhip', 'powerbomb', 'chokeslam', 'powerSlam'), rear: front('backdropDriver', 'ringOut', 'german', 'atomic', 'anchorHold'), catch: 'spinebuster', counter: 'hipToss' },
-    finisher: 'abyss', taunt: 'tauntCall', win: 'winFlex', ai: { aggr: .55, air: .05, grab: .7, def: .8, rope: .1, taunt: .1, dirty: .1 }, voice: .5,
+    finisher: 'abyss', taunt: 'tauntCall', win: 'winFlex', brace: 1, ai: { aggr: .55, air: .05, grab: .7, def: .8, rope: .1, taunt: .04, dirty: .1, runRead: .6, calm: 1 }, voice: .5,   // 2026-12-06: taunt .1; brace, runRead, calm new (a faster, keener but not a wilder 심연: more aggression only left him open in the cage)
     lines: { intro: '선장님의 배는 내가 지킨다. 그게 내가 고른 길이다.', win: '깊은 곳은 조용하지.', lose: '…선장님. 이 녀석은 진짜입니다.' },
   },
   godong: {
@@ -286,7 +286,7 @@ export const CHARACTERS = {
     stats: { hp: 175, stun: 165, atk: 1.28, grp: 1.3, spd: .96, jump: .9, rec: 1.12, down: 1.2, fin: 1.15, weight: 175, lift: 2.8, kbr: 1.8 },
     chain: ['palm', 'overhand', 'uppercut'], run: 'lariat', air: 'flyingElbow', dive: 'diveQuake', ground: 'elbowdrop',
     moves: { front: front('chokeslam', 'irishWhip', 'powerSlam', 'powerbomb', 'airplane'), rear: front('backdropDriver', 'ringOut', 'giantSwing', 'atomic', 'german'), catch: 'spinebuster', counter: 'hipToss' },
-    finisher: 'godong', taunt: 'tauntCall', win: 'win', ai: { aggr: .6, air: .05, grab: .75, def: .7, rope: .1, taunt: .2, dirty: .1 }, voice: .45,
+    finisher: 'godong', taunt: 'tauntCall', win: 'win', brace: 1, ai: { aggr: .6, air: .05, grab: .75, def: .7, rope: .1, taunt: .2, dirty: .1, runRead: .65 }, voice: .45,
     lines: { intro: '처음부터 정의도 악도 없다. 승리가 정할 뿐이다.', win: '패배함으로써 악이, 승리함으로써 정의가 발현되는 법이지.', lose: '…좋은 파도였다.' },
   },
   owchief: {

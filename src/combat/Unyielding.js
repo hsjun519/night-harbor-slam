@@ -7,24 +7,31 @@ import { startAttack } from './CharacterController.js';
 
 ATTACKS.unyieldSlam = { id: 'unyieldSlam', name: '불굴', startup: .5, active: .08, recover: .55, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: 'sp-16 hd-8 a176/20 b170/20 t12/12 u-16/12', hit: 'sp30 hd8 a70/4 b76/4 t36/30 u-30/18', sfx: 'slam' };
 
+// 염경일격: the crouch, the leap and the fall are driven by Unyielding.yeomTick (startup is only a ceiling); the fist lands,
+// then active + recover is the time on one knee and the rise. No hitbox: the fire is the hit (yeomErupt)
+ATTACKS.yeomSlam = { id: 'yeomSlam', name: '염경일격', startup: 9, active: .12, recover: B.yeomRecover, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: 'sp14 hd-6 a150/90 b50/80 t60/90 u-10/80', hit: 'sp44 hd16 a62/0 b-30/40 t84/96 u-24/118', sfx: 'slam' };
+
 // where pillar i stands and when it erupts (s after the fists land)
 export const pillarX = (L, i) => L.x0 + L.dir * (B.unyieldFirst + i * B.unyieldGap);
 export const pillarAt = i => B.unyieldLead + i * B.unyieldStep;
 
 export class Unyielding {
-  constructor(m, iron) { this.m = m; this.iron = iron; this.lines = []; this.geysers = []; }
+  constructor(m, iron) { this.m = m; this.iron = iron; this.lines = []; this.geysers = []; this.waves = []; }
   // the clock: at 1:30 left the boss wakes; then, apart from the foe, energy and the cooldown willing, the strike
   update(dt) {
     const m = this.m;
     for (const f of m.fighters) {
       if (!f.boss || f.charId !== 'godong' || !f.alive || f.eliminated) continue;
+      if (f.yeom) this.yeomTick(f, dt); else this.yeomWatch(f);
       if (!f.unyield && m.phase === 'fight' && m.clock >= this.iron - B.unyieldAt) this.wake(f);
       if (!f.unyield) continue;
       if (f.unyieldCd > 0) f.unyieldCd -= dt;
       const a = f.atk;
       if (a && a.def.id === 'unyieldSlam' && !a.fired && a.t >= a.def.startup) { a.fired = true; this.fire(f); }
-      if (f.ai && m.phase === 'fight') this.think(f, dt);
+      if (f.ai && m.phase === 'fight' && !f.yeom && f.yeomA !== 'due' && f.yeomB !== 'due') this.think(f, dt);
     }
+    for (const W of this.waves) this.waveTick(W, dt);
+    if (this.waves.some(W => W.done)) this.waves = this.waves.filter(W => !W.done);
     this.geyserWatch(dt);
     for (const G of this.geysers) this.geyserTick(G, dt);
     if (this.geysers.some(G => G.done)) this.geysers = this.geysers.filter(G => !G.done);
@@ -35,6 +42,84 @@ export class Unyielding {
     f.unyield = true; f.unyieldCd = 1.2;
     f.fin = Math.min(B.finMax, f.fin + B.unyieldWakeFin);
     this.m.emit('unyieldAwake', { f });
+  }
+  // ---- 염경일격 (2026-12-06). Behind by yeomBehind falls once in the match: due (and it stays due if the gap closes again);
+  // inside the last yeomLateAt s behind by yeomLateBehind or more: due once more. It goes off the first moment he stands free
+  // in the ring with a foe on it.
+  yeomWatch(f) {
+    const m = this.m, S = m.special;
+    if (!S || !S.score || m.phase !== 'fight') return;
+    const foe = m.fighters.find(o => f.isFoe(o));
+    if (!foe) return;
+    const behind = (S.score[foe.team] || 0) - (S.score[f.team] || 0);
+    if (!f.yeomA && behind >= B.yeomBehind) { f.yeomA = 'due'; m.emit('yeomDue', { f, key: 'A', behind }); }
+    if (!f.yeomB && m.rules.time > 0 && m.clock >= this.iron - B.yeomLateAt && behind >= B.yeomLateBehind) { f.yeomB = 'due'; m.emit('yeomDue', { f, key: 'B', behind }); }
+    const key = f.yeomA === 'due' ? 'A' : f.yeomB === 'due' ? 'B' : null;
+    if (!key || m.time - (f.yeomAt != null ? f.yeomAt : -99) < B.yeomGap) return;
+    if (!f.alive || f.st === 'KO' || f.side !== 'in' || !f.ground || f.link || f.rag || !f.fsm.is('IDLE', 'MOVE', 'GUARD', 'TAUNT')) return;
+    if (!m.fighters.some(o => f.isFoe(o) && o.alive && o.st !== 'KO' && !o.eliminated && o.side === 'in')) return;
+    this.yeomStart(f, key);
+  }
+  yeomStart(f, key) {
+    const m = this.m, t = f.nearestFoe(4000, o => o.side === f.side && o.alive);
+    if (t) f.face = Math.sign(t.x - f.x) || f.face;
+    f.vx = 0;
+    if (!startAttack(f, ATTACKS.yeomSlam)) return false;
+    const spent = f.fin;
+    f.fin = 0; f[key === 'A' ? 'yeomA' : 'yeomB'] = 'used';
+    f.yeom = { t: 0, phase: 'crouch', key, spent, airT: 0, slamT: 0 };
+    f.unstoppable = true; f.yeomAt = m.time; f.yeomUses = (f.yeomUses || 0) + 1;
+    m.emit('yeomWind', { f, key, spent });
+    return true;
+  }
+  yeomTick(f, dt) {
+    const m = this.m, Y = f.yeom, a = f.atk;
+    if (!a || a.def.id !== 'yeomSlam' || f.st !== 'ATTACK' || !f.alive) { this.yeomEnd(f); return; }
+    Y.t += dt; f.vx = 0;
+    if (Y.phase === 'crouch') {
+      if (Y.t >= B.yeomCrouch) { Y.phase = 'air'; f.vy = -B.yeomLeap; f.ground = false; m.emit('yeomLeap', { f }); }
+    } else if (Y.phase === 'air') {
+      Y.airT += dt; a.t = Math.min(a.t, a.def.startup - .05);
+      if ((f.ground && Y.airT > .12) || Y.airT > 2) { f.ground = true; f.vy = 0; Y.phase = 'slam'; a.t = a.def.startup; this.yeomErupt(f); }
+    } else Y.slamT += dt;
+  }
+  yeomEnd(f) {
+    if (!f.yeom) return;
+    const was = f.yeom; f.yeom = null; f.unstoppable = false;
+    this.m.emit('yeomEnd', { f, landed: was.phase === 'slam' });
+  }
+  // the fist lands: fire out of the whole ring, running out from the fist; everyone of his foes on the ring is caught
+  yeomErupt(f) {
+    const m = this.m, ar = m.arena;
+    const victims = m.fighters.filter(o => f.isFoe(o) && o.alive && o.st !== 'KO' && !o.eliminated && o.side === 'in');
+    this.waves.push({ by: f, x0: f.x, t: 0, victims, hit: new Set(), cols: new Set(), done: false });
+    ar.slam(f.x, 2.4); m.hitstop(.14);
+    m.emit('yeomSlam', { f, x: f.x + f.face * 18, y: ar.matY, n: victims.length });
+  }
+  waveTick(W, dt) {
+    const m = this.m, ar = m.arena, reach = W.t * B.yeomWave;
+    W.t += dt;
+    // the columns of fire, every 26 px across the mat, as the wave reaches them
+    for (let x = ar.ropeL + 14, i = 0; x <= ar.ropeR - 14; x += 26, i++) if (!W.cols.has(i) && Math.abs(x - W.x0) <= reach) { W.cols.add(i); m.emit('yeomPillar', { W, x, y: ar.matY, i }); }
+    const far = Math.max(W.x0 - ar.ropeL, ar.ropeR - W.x0) / B.yeomWave + .05;
+    for (const v of W.victims) if (!W.hit.has(v) && (Math.abs(v.x - W.x0) <= reach + 12 || W.t > far)) this.yeomHit(W, v);
+    if (W.t > far + 1.2) W.done = true;
+  }
+  // caught: in the air, rolling, getting up, held or holding. The stun gauge is gone and it is a strong down.
+  yeomHit(W, v) {
+    const m = this.m, a = W.by, dir = Math.sign(v.x - W.x0) || a.face;
+    W.hit.add(v);
+    if (!v.alive || v.st === 'KO' || v.eliminated) return;
+    if (v.link) { if (v.link.kind !== 'move') m.grapple.breakLink(v.link, 'hit'); else m.wrestle.cancel(v.link, 'hit'); }
+    if (v.st === 'PIN' || v.st === 'PINNED') m.breakPin('hit');
+    if (v.prop) m.props.drop(v, 'hit', -dir);
+    v.inv = 0; v.protect = 0;
+    m.combat.damage(v, B.yeomHp, 0, a, { src: 'fire' });
+    if (!v.alive || v.st === 'KO') return;
+    v.stun = 0; v.strongDown = false;
+    m.stun.breakStun(v, a, dir * 70, -B.yeomLift, dir);
+    v.yeomBurn = 2.2;
+    m.emit('yeomBurn', { a, v, x: v.x, y: v.y - 50 });
   }
   // the computer's choice: off from its foe (not too near, not across the ring), on the mat, free to act
   think(f, dt) {

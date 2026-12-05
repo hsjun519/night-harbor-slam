@@ -1144,8 +1144,13 @@ export class WorldScene {
       const M = kind === 'shipEx' ? matchStep('simyeonEx', 0) : matchStep(o.key, o.step || 0), n = M.floor, key = kind === 'shipEx' ? 'simyeonEx' : o.key;
       const F = Object.assign(foe(M.opp), { boss: true, difficulty: (M.lv || [])[d.season >= 2 ? 1 : 0] || lv, aiBoost: M.aiBoost || 0 });
       if (M.foeStats) F.stats = Object.assign({}, F.stats || {}, ...Object.entries(M.foeStats).map(([k, v]) => ({ [k]: F.stats && F.stats[k] ? F.stats[k] * v / CHARACTERS[M.opp].stats[k] : v })));   // this match's boss, toned (the band's raise kept in proportion)
-      if (M.opp === 'godong') Object.assign(F, { look: LOOKS.godongMask, unmask: LOOKS.godong, name: '가면을 쓴 사내' });
-      if (key === 'simyeon' && (o.step || 0) === 1) F.aiBoost = .2;
+      // 2026-12-06: the phases on the body, not in words. 고동 stays masked until his falls break it (2: cracked, 3: its lower
+      // half gone, the navy cloak and coat flung off over the white captain's coat, his name; 4: his own face); 심연 walks out
+      // under a heavy cloak and throws it off when pushed (was: 고동 unmasked right after the entrance, '2페이즈' captions)
+      if (M.opp === 'godong') Object.assign(F, { look: LOOKS.godongMask, name: '가면을 쓴 사내', stages: { 2: { look: LOOKS.godongCrack, crack: 1, burn: 1 }, 3: { look: LOOKS.godongHalf, name: CHARACTERS.godong.name, shards: 1, burn: 2, throw: [{ col: '#0c1426', col2: '#1a2c52', w: 34, h: 46 }, { col: '#121c34', col2: '#c9a22e', w: 26, h: 34 }], line: '바다가 깨어난다.' }, 4: { look: LOOKS.godongBlaze, shards: 1, reveal: 1, burn: 3, line: '이것이 바다의 왕이다.' } } });   // burn: fire on the fists (1), the arms (2), the shoulders and the back (3)
+      if (M.opp === 'simyeon') Object.assign(F, { look: LOOKS.simyeonCloak, stages: { 2: { look: LOOKS.simyeon, throw: [{ col: '#14171f', col2: '#2c313c', w: 32, h: 44 }], line: '깊은 곳으로 데려가 주지.' } } });
+      if (key === 'simyeon') F.aiBoost = (o.step || 0) === 1 ? .25 : .15;   // 2026-12-06: was 0 in the cage, .2 on the deck (묵해 below him had .1)
+      if (key === 'godong') F.aiBoost = .1;
       // the crew that runs in (해무's two sailors): after crew.at s (crew.gap apart), the first one also once the boss is under
       // crew.hp of his health (the second keeps to the clock), at crew.k of their strength, taking crew.wait s turns (2026-12-05: 72 s, .55, .6, 3.6 made 3F the hardest floor of wave 1)
       const C = Object.assign({ at: 72, gap: 5, hp: .55, k: .6, wait: 3.6 }, M.crew || {});
@@ -1159,7 +1164,7 @@ export class WorldScene {
       if (M.blackout) { const BO = Object.assign({ first: 34, every: 48 }, typeof M.blackout === 'object' ? M.blackout : {}); for (let t = BO.first; t < 600; t += BO.every) cfg.events.push({ kind: 'lightsOut', at: t }); }
       if (M.exhibition) Object.assign(cfg, { exhibition: Object.assign({ foe: M.opp }, M.exhibition), entrances: { short: 0, only: [M.opp] }, blackIn: 2.2 });
       if (M.opp === 'godong') cfg.bossPhases = { by: ['fall'], max: 4, names: ['', '노도', '해일', '대양'] };
-      if (key === 'simyeon' && (o.step || 0) === 1) cfg.bossPhases = { by: ['hp'], max: 2, names: ['', '심해의 압력'] };
+      if (key === 'simyeon') cfg.bossPhases = { by: ['hp'], max: 2, names: ['', '심해의 압력'] };   // 2026-12-06: the cage too (the cloak comes off)
       if (M.special === 'cage' && n === 9) cfg.cageDrop = 1;
       return cfg;
     }

@@ -4,10 +4,12 @@ import { ATTACKS, BALANCE as B } from '../data/balance.js';
 import { STATES } from './StateMachine.js';
 import { propKind } from './Props.js';
 import { diveHitMul, diveToRopes, diveFloor } from './Dives.js';
-import { readRun } from './HabitRead.js';
+import { readRun, bossReadsRun } from './HabitRead.js';
 import { dropFromTopRope } from './RopeRecovery.js';
 
 const WAY_IN = ['APRON', 'ENTER_RING', 'EXIT_RING', 'HANG'];
+// 고동 · 심연 stand a running attack while their stun gauge holds (2026-12-06, B.runBrace*)
+const braces = v => !!(v.char.brace && v.boss && v.ground && !v.rag && v.stun > v.maxStun * B.runBraceStun && v.combo.n < B.comboBreak && v.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK', 'TAUNT', 'HITSTUN') && !(v.st === 'HITSTUN' && v.hsKind !== 'stand'));
 export class CombatSystem {
   constructor(match) { this.m = match; }
   addFin(f, v) { if (!f.alive) return; const before = f.fin; f.fin = clamp(f.fin + v * f.stats.fin * (1 + B.hypeBonus * (this.m.hype / 100)), 0, B.finMax); if (before < B.finMax && f.fin >= B.finMax) this.m.emit('finReady', { f }); }
@@ -61,6 +63,7 @@ export class CombatSystem {
   }
   resolve(a, v, d, hx, hy) {
     const m = this.m, dir = sgn(v.x - a.x) || a.face, facing = v.face === -dir;
+    if (v.unstoppable) { m.emit('immune', { a, v, unstoppable: 1 }); return 'inv'; }   // 고동's 염경일격: no blow, dive or catch stops it
     if (v.inv > 0 && !d.dive) { m.emit('immune', { a, v }); return 'inv'; }
     if (v.st === 'ROPE_HUNG' && d.overRope && m.aux.hungCounter(v, a)) return 'counter';   // L just before the 로프 드롭킥 landed
     if (v.st === 'DODGE' && v.invDodge) {
@@ -75,6 +78,7 @@ export class CombatSystem {
     if (d.auxGrab) return m.aux.grabHit(a, v, d, dir, facing, hx, hy) || 'pass';   // 반동 작살 · 역습 커터 · 파도 굴리기: a move, not a blow
     if (d.air && m.grapple.airCatch(a, v, d)) return 'counter';   // a boss catches the jumping attack: 공중 낚아채기
     if (d.run && v.studied && readRun(m, a, v, d)) return 'counter';   // 버릇 연구: the running attack he studied, met as his counter
+    if (d.run && bossReadsRun(m, a, v, d, facing)) return 'counter';   // a strong boss who has seen it run at him before
     const boost = a.atk ? a.atk.boost : 1;
     if (v.st === 'FINISHER' && v.finPhase?.stage === 'stance' && (!v.finPhase.locked || v.finPhase.target === a) && facing && !d.air && a.ground) { m.finisher.connect(v, a, v.finPhase.F, false); return 'stance'; }
     if (d.shove && v.st === 'GUARD') {
@@ -125,11 +129,12 @@ export class CombatSystem {
     const dm = d.dive ? diveHitMul(a, v, d) : null;   // a dive's own trait: the splash by weight, the diving kick on a foe getting up
     const hp = peer.hp * a.stats.atk * scale * k * hpBoost * (dm ? dm.hp : 1), st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * boost * (a.stats.brk || 1) * (dm ? dm.st : 1);
     a.atk.connected = true; a.atk.hitVictim = v; a.hitsLanded++; v.combo.dmg += hp;
+    a.atk.brace = !!d.run && braces(v);
     // super armour
     const armored = v.atk && v.atk.def.armor && v.atk.t < v.atk.def.startup + v.atk.def.active && d.lv <= v.atk.def.armor * 2 && !d.run && !d.air;
     const finArmor = v.st === 'FINISHER' && v.finPhase && v.finPhase.armor && d.lv < 4;
     const crit = this.rollCrit(a);
-    this.damage(v, (armored || finArmor ? hp * .8 : hp) * (crit ? B.critMul : 1), st * (armored ? .7 : 1) * (crit ? B.critStun : 1) + (crit ? v.maxStun * B.critStunFlat : 0), a, { def: d });
+    this.damage(v, (armored || finArmor ? hp * .8 : hp) * (crit ? B.critMul : 1) * (a.atk.brace ? B.runBraceHp : 1), st * (armored ? .7 : 1) * (crit ? B.critStun : 1) + (crit ? v.maxStun * B.critStunFlat : 0), a, { def: d });
     if (crit) m.emit('crit', { a, v, x: v.x, y: v.y - 64, hit: d });
     this.addFin(a, B.finHit + d.hp * .35);
     if (counterHit) this.addFin(a, 2);
@@ -206,6 +211,12 @@ export class CombatSystem {
     }
     if (v.st === 'APRON') { v.side = 'out'; this.launch(v, (v.x < v.arena.mid ? -1 : 1) * 120, -60, dir * 2, a); return; }
     if (v.rag && v.st === 'HITSTUN') { v.juggle = (v.juggle || 0) + 1; const k = .55 / v.juggle; v.rag.kick(dir * kb * k, -(d.up || 90) * k, dir * 2); return; }
+    if (d.run && a.atk && a.atk.brace) {   // 고동 · 심연: a running attack rocks him back, and the runner bounces off
+      v.hs = B.runBraceHs; v.hsKind = 'stand'; v.set('HITSTUN', { force: v.st === 'HITSTUN', clip: 'hitHeavy' }); v.vx = dir * kb * .35;
+      if (a.alive && a.st !== 'KO' && a.ground) { a.dash = false; a.running = false; a.hs = B.runBraceBounce; a.hsKind = 'stand'; a.set('HITSTUN', { force: true, clip: 'hitHeavy' }); a.vx = -dir * 150; }
+      m.emit('runBrace', { a, v, x: v.x, y: v.y - 60 });
+      return;
+    }
     if (d.lv >= 4 || !v.ground || onPerch || v.combo.n >= B.comboBreak) {
       this.launch(v, dir * kb * (onPerch ? .9 : 1), -(d.up || 90) / Math.sqrt(v.stats.kbr), dir * (d.up > 180 ? 5.5 : 3.2), a);
       if (v.combo.n >= B.comboBreak) { v.inv = .55; v.combo.n = 0; }
@@ -220,7 +231,7 @@ export class CombatSystem {
     void m;
   }
   launch(v, vx, vy, spin, a) {
-    if (v.st === 'KO' || !v.alive) return;
+    if (v.st === 'KO' || !v.alive || v.unstoppable) return;
     v.hsKind = 'launch'; v.hs = 9; v.juggle = 0;
     v.set('HITSTUN', { force: true, clip: 'limpAir' });
     // in elimination matches an exhausted body by the ropes goes over the top
@@ -237,7 +248,7 @@ export class CombatSystem {
   }
   // Used by shockwaves, bursts and thrown bodies.
   knock(v, vx, vy, stun, a, hp = 0) {
-    if (!v.alive || v.inv > 0 || v.link) return;
+    if (!v.alive || v.inv > 0 || v.link || v.unstoppable) return;
     this.damage(v, hp, stun, a, {});
     if (v.st === 'KO' || this.hitRopeRecovery(v, a)) return;
     if (v.stun <= 0) { this.m.stun.breakStun(v, a, vx, vy, sgn(vx)); return; }
@@ -256,7 +267,7 @@ export class CombatSystem {
     if (v.stun <= 0) dropFromTopRope(v, a);
     return true;
   }
-  stagger(v, t, a) { v.hs = t; v.set('STAGGER', { force: true }); v.vx *= .3; v.expr = 'dizzy'; v.exprT = t; if (a) v.lastHitBy = a; this.m.emit('stagger', { f: v }); }
+  stagger(v, t, a) { if (v.unstoppable) return; v.hs = t; v.set('STAGGER', { force: true }); v.vx *= .3; v.expr = 'dizzy'; v.exprT = t; if (a) v.lastHitBy = a; this.m.emit('stagger', { f: v }); }
   // a basic strike: no damage cut for repeats (dives, chair shots and the situational attacks still wear out)
   basic(a, d) {
     if (!d || d.dive || d.chair || d.overRope) return false;

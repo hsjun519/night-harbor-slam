@@ -102,7 +102,7 @@ export class PropSystem {
   }
   impact(p, v) {
     const m = this.m, dir = sgn(p.vx) || sgn(v.x - p.x) || 1;
-    if (v.inv > 0 || (v.st === 'DODGE' && v.invDodge)) { m.emit('dodge', { f: v, a: p.by || v }); return false; }
+    if (v.inv > 0 || v.unstoppable || (v.st === 'DODGE' && v.invDodge)) { m.emit('dodge', { f: v, a: p.by || v }); return false; }
     if (v.st === 'GUARD' && v.face === -dir) {
       v.stun -= v.maxStun * .35; v.regenDelay = B.stunRegenDelay;
       p.vx = -p.vx * .25; p.vy = -170; p.spin = -p.spin; p.by = null; p.aim = null; p.dent = Math.min(3, p.dent + 1);

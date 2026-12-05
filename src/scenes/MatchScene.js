@@ -184,7 +184,8 @@ export class MatchScene {
     m.on('count', e => { if (e.out && isH(e.f) && e.n === 3 && m.special && m.special.multi && m.rules.ringOut === 'count' && !this.outTip) { this.outTip = 1; hud.toast('링 밖 10카운트면 상대가 1점을 딴다 — 링 안으로! (카운트는 링 안에서 천천히 줄어든다)', '#ff8a2b'); } });
     m.on('suddenDeath', () => { A.sfx('bell3'); hud.push('서든 데스!', { col: '#ff5b5b', scale: 3, y: 100, life: 1.8, sub: '다음 폴을 따는 쪽이 이긴다' }); this.ar.setScreen('서든 데스', '', '#ff5b5b', true); });
     m.on('bossRise', e => { A.sfx('charge'); S.flash(.6, .75, 1, .2); hud.push(`${e.f.name} — 파도가 거세진다!`, { col: '#49d6ff', sub: `${e.n}분 경과 · 체력 회복 · 공격력 상승`, y: 100, life: 1.8, scale: 2 }); cheer(.8); });   // the iron man's boss, once a minute
-    m.on('bossPhase', e => { A.sfx('charge'); S.flash(1, .3, .3, .25); S.shake(.5); const nm = e.names && e.names[e.phase - 1]; hud.push(`${e.f.name} ${e.phase}페이즈!`, { col: '#ff5b5b', scale: 2, y: 96, life: 1.8, sub: nm || (e.phase >= 3 ? '마지막 힘을 끌어낸다' : '더 강해졌다') }); fx.ring(e.f.x, e.f.y - 40, 90, '#ff5b5b', .6); this.ar.setScreen(`${e.phase} PHASE`, e.f.name, '#ff5b5b', true); cheer(1.2); });
+    m.on('bossPhase', e => { if (e.staged) { A.sfx('charge', { pitch: .7 }); S.shake(.3); fx.ring(e.f.x, e.f.y - 40, 70, '#c9d4e6', .5); return; }   // shown on the body once he stands (bossStage)
+      A.sfx('charge'); S.flash(1, .3, .3, .25); S.shake(.5); const nm = e.names && e.names[e.phase - 1]; hud.push(`${e.f.name} ${e.phase}페이즈!`, { col: '#ff5b5b', scale: 2, y: 96, life: 1.8, sub: nm || (e.phase >= 3 ? '마지막 힘을 끌어낸다' : '더 강해졌다') }); fx.ring(e.f.x, e.f.y - 40, 90, '#ff5b5b', .6); this.ar.setScreen(`${e.phase} PHASE`, e.f.name, '#ff5b5b', true); cheer(1.2); });
     m.on('ladderClimb', e => { A.sfx('step'); if (isH(e.f) && !this.ladderTip) { this.ladderTip = 1; hud.toast('W 오르기 · J 주먹/발차기 · K 위 상대 다리 잡기 · 꼭대기: K 타이밍, A/D 내려갈 쪽', '#ffd65a'); } });
     m.on('ladderRaise', e => { A.sfx('clang', { p: .6 }); fx.word('사다리를 펼친다', e.f.x, e.f.y - 96, '#c9d4ff', 1); });
     m.on('ladderUp', () => { A.sfx('clang', { p: .7 }); cheer(.5); });
@@ -390,6 +391,16 @@ export class MatchScene {
       else if (E.tier !== 'normal' || f.ctrl === 'human') hud.push(f.name, { col: E.screen.col || f.char.color, sub: f.ctrl === 'human' && E.label ? E.label : f.char.nick, y: 92, life: Math.min(1.6, E.hold + .3), scale: 2 });
       if (E.crowd === 'mixed') fx.word('우우~! / 와아!', f.x, f.y - 120, '#d98cff', 2);
     });
+    m.on('bossStage', e => this.bossStage(e));
+    // 염경일격: the name as a finisher's card, the leap, the fist into the mat, the ring on fire, everyone on it down
+    m.on('yeomDue', e => { A.sfx('horn', { p: .6 }); this.fx.flameGlow(e.f.x, e.f.y - 60, 60, '#ff6a1a', .5); });
+    m.on('yeomWind', e => { A.sfx('charge', { pitch: .6 }); A.sfx('horn'); hud.finisherCard(e.f, { name: '염경일격', color: '#ff6a1a' }); this.ar.setScreen('염경일격', e.f.name, '#ff6a1a', true, 'whale'); S.flash(1, .45, .15, .3); S.shake(.4); cheer(1.2); this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.6; });
+    m.on('yeomLeap', e => { A.sfx('whoosh', { pitch: .5 }); fx.dust(e.f.x, e.f.y, 1.8, '#ffb347'); fx.ring(e.f.x, e.f.y, 70, '#ff8a2b', .5); });
+    m.on('yeomSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: 1 }); A.sfx('thud', { p: 2.6 }); A.sfx('crowdBoom'); S.shake(1.2); S.flash(1, .5, .15, .55); fx.ring(e.x, e.y, 260, '#ff6a1a', .7); fx.ring(e.x, e.y, 160, '#ffd65a', .5); fx.dust(e.x, e.y, 2.4, '#ffb347'); fx.word('염경일격!!', e.f.x, e.f.y - 150, '#ff6a1a', 3); cheer(2); });
+    m.on('yeomPillar', e => { fx.pillar(e.x, e.y, 118 + Math.random() * 46, .95); for (let i = 0; i < 5; i++) fx.flame(e.x + (Math.random() - .5) * 16, e.y - Math.random() * 30, 1.4, 0, -140); if (e.i % 4 === 0) A.sfx('pyro', { p: .35 }); });
+    m.on('yeomBurn', e => { fx.word('강한 기절!', e.x, e.y - 40, '#ffd65a', 2); fx.spark(e.x, e.y, 1.6, '#ff8a2b'); });
+    m.on('runBrace', e => { fx.word('버텼다!', e.x, e.y - 24, '#c9d4e6', 2); fx.dust(e.v.x, e.v.y, 1.2); A.sfx('belly', { pitch: .7 }); S.shake(.25); });
+    m.on('runRead', e => { fx.word('읽혔다!', e.f.x, e.f.y - 110, '#ff5b5b', 2); A.sfx('parry', { pitch: .8 }); S.flash(1, .4, .4, .2); cheer(.8); });
     m.on('entrancesDone', () => { for (const f of this.m.fighters) if (f.unmaskTo) this.unmask(f); this.ent = null; A.music(this.m.cfg.music || 'match'); this.ar.setScreen(this.titleText(), this.modeText(), '#49d6ff'); });
     m.on('cameoIn', e => { const rv = e.c.who === 'rival'; hud.push(e.c.who === 'boss' ? '사장 난입!' : rv ? 'BLACK ROPE 난입!' : '코치 난입!', { col: rv ? '#b066d8' : '#ffb347', sub: e.c.name, y: 150, life: 1.8, scale: 2 }); A.cheer(.7); if (rv) { A.sfx('warn'); S.flash(.7, .3, 1, .25); this.ar.setScreen('BLACK ROPE', e.c.name + ' 난입!', '#b066d8', true); } });
     m.on('noContest', () => { A.sfx('bell3'); hud.push('노 콘테스트!', { col: '#b066d8', scale: 3, y: 100, life: 2.2, sub: '심판이 난입을 보고 경기를 멈췄다' }); });
@@ -442,6 +453,39 @@ export class MatchScene {
     this.hud.push('THE KING OF THE OCEAN', { col: '#9fd6ff', sub: '선장 고동 — 흰긴수염고래', scale: 2, y: 84, life: 2.6 });
     this.ar.setScreen('고동', 'KING OF THE OCEAN', '#9fd6ff', true, 'whale');
   }
+  // fire on a body (2026-12-06): 고동's fists from the cracked mask on (burn 1 embers, 2 the fists and forearms aflame, 3 the
+  // arms, the shoulders and the back too), all of him in 염경일격, and on whoever 염경일격 caught for a moment after
+  burnFx(f, dt) {
+    if (f.gone || f.hidden || !f.joints) return;
+    if (f.yeomBurn > 0) f.yeomBurn -= dt;
+    const lv = f.yeom ? 4 : f.alive && f.st !== 'KO' ? f.burn || 0 : 0, hit = f.yeomBurn > 0 ? f.yeomBurn / 2.2 : 0;
+    if (!lv && !hit) return;
+    const fx = this.fx, jt = f.joints, R = Math.random;
+    const at = (j, rate, size, vy = -70) => { let n = rate * dt; while (n > 0) { if (n >= 1 || R() < n) fx.flame(jt.x(j) + (R() - .5) * 6 * size, jt.y(j) + (R() - .5) * 6 * size, size, f.vx * .3, vy); n -= 1; } };
+    if (lv) {
+      const hand = [0, 7, 26, 34, 44][lv], arm = [0, 0, 9, 16, 26][lv], body = [0, 0, 0, 10, 24][lv], sz = .7 + lv * .12;
+      for (const j of [J.hN, J.hF]) { at(j, hand, sz); if (lv >= 2) fx.flameGlow(jt.x(j), jt.y(j), 10 + lv * 3, '#ff8a2b', .22 + lv * .05); }
+      if (arm) for (const j of [J.eN, J.eF]) at(j, arm, sz * .85);
+      if (body) { for (const j of [J.sN, J.sF]) at(j, body, sz * .9, -90); at(J.chest, body * .7, sz, -90); }
+      if (lv >= 4) { for (const j of [J.pelvis, J.kN, J.kF, J.head]) at(j, 18, 1.1, -110); fx.flameGlow(jt.x(J.chest), jt.y(J.chest), 46, '#ff6a1a', .3); }
+    }
+    if (hit) for (const j of [J.chest, J.pelvis, J.head, J.kN]) at(j, 20 * hit, .9, -80);
+  }
+  // 고동 · 심연 change before your eyes (SpecialRules.showStage): a crack and light through it, the lower half of the mask in
+  // pieces, a cloak and a coat flung back over the ropes, the last of the mask falling. Only his line is said, by him.
+  bossStage(e) {
+    const f = e.f, S = e.S, A = this.game.audio, Sc = this.game.screen, fx = this.fx, hx = f.x + f.face * 6, hy = f.y - (f.dims ? f.dims.height || 150 : 150) * .92;
+    A.sfx('whoosh', { pitch: .55 }); Sc.shake(.45); A.cheer(1.3);
+    const jt = f.joints, mx = jt ? jt.x(J.head) : hx, my = jt ? jt.y(J.head) : hy, PC = ['#2a3550', '#3a4868', '#0d1322', '#d6aa3c'], floorY = f.y;
+    const pieces = (n, big) => { for (let i = 0; i < n; i++) fx.shard(mx + (Math.random() - .5) * 10, my + (Math.random() - .3) * 12, (Math.random() - .5) * 260 - f.face * 60, -160 - Math.random() * 220, PC[i % PC.length], big ? 3 + Math.random() * 3.5 : 2 + Math.random() * 1.6, floorY + (Math.random() - .5) * 6); };
+    if (S.crack) { A.sfx('crack', { pitch: .8 }); pieces(5, false); for (let i = 0; i < 8; i++) fx.flame(mx, my, .8); Sc.flash(1, .6, .3, .2); }
+    if (S.shards) { A.sfx('crack', { pitch: .6 }); A.sfx('slam', { pitch: .7 }); pieces(S.reveal ? 16 : 12, true); for (let i = 0; i < 14; i++) fx.flame(mx, my, 1.1); Sc.flash(1, .65, .35, .35); }
+    if (S.throw) S.throw.forEach((c, i) => fx.cloth(f.x - f.face * 8, f.y - 120 + i * 18, -f.face * (190 + i * 70), -330 + i * 60, c.w, c.h, c.col, c.col2, f.y, 9));
+    if (S.throw) fx.smoke(f.x - f.face * 20, f.y - 50, '#0c1426', 5);
+    if (S.line) { fx.word(S.line, f.x, f.y - 160, '#e8ecf4', 2, .001); const w = fx.words[fx.words.length - 1]; if (w) { w.life = 2.4; w.vy = -8; } }
+    if (S.reveal) { Sc.flash(.7, .85, 1, .5); for (let i = 0; i < 10; i++) fx.spark(f.x + (Math.random() - .5) * 40, f.y - 40 - Math.random() * 60, .8, i % 2 ? '#9fd6ff' : '#ffd65a'); this.ar.setScreen(f.name, 'KING OF THE OCEAN', '#9fd6ff', true, 'whale'); }
+    else if (S.name) this.ar.setScreen(f.name, f.char.nick, '#c9d4e6', true);
+  }
   onMatchEnd(r) {
     this.endT = 0;
     if (r.interrupted || r.exhibition) {   // no winner, no loser: not a draw either
@@ -477,7 +521,8 @@ export class MatchScene {
     // human input
     const h = this.human;
     if (h && m.phase === 'fight' && !this.online && !m.quake && !m.storyHold) inp.fillIntent(h.intent);
-    for (const f of m.fighters) if (f.bossPhase > 1 && f.alive && Math.random() < dt * (f.bossPhase === 3 ? 9 : 4)) this.fx.spark(f.x + (Math.random() - .5) * 30, f.y - 20 - Math.random() * 70, .5, f.bossPhase === 3 ? '#ff5b5b' : '#ff8a2b');
+    for (const f of m.fighters) if (f.bossPhase > 1 && f.alive && f.burn == null && Math.random() < dt * (f.bossPhase === 3 ? 9 : 4)) this.fx.spark(f.x + (Math.random() - .5) * 30, f.y - 20 - Math.random() * 70, .5, f.bossPhase === 3 ? '#ff5b5b' : '#ff8a2b');
+    for (const f of m.fighters) this.burnFx(f, dt);
     if (m.phase === 'intro' && !this.online && (inp.menuPressed('confirm') || inp.pressed('atk'))) { if (m.entrance && !m.entrance.done) m.entrance.skipAll(); else m.introT = 99; }
     if (this.ent) this.entranceFx(dt);
     if (this.online) this.onlineTick(dt); else m.update(dt);
