@@ -155,6 +155,12 @@ export class HUD {
         drawText(g, '매달림!', hx, hy - 7, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' });
         gauge(g, hx - 19, hy + 5, 38, 3, f.stun / f.maxStun, 'fin', { col: '#ffd65a', colD: '#3a2010' });
       }
+      if (f.st === 'LADDER' && f.climb && f.climb.yank && f.ctrl === 'human' && !f.climb.yank.tried) {   // the leg held: L over the climber, white while the kick can land
+        const Y = f.climb.yank, k = this.input.label('dodge'), kw = Math.max(11, textWidth(k, 11) + 6), y = hy - 34, live = Y.t >= B.legPullRevFrom && Y.t <= B.legPullRevTo;
+        if (live) rect(g, '#ffffff', hx - kw / 2 - 3, y - 3, kw + 6, 19);
+        keycap(g, k, hx - kw / 2, y, { bg: live ? '#9fd6ff' : '#5a6478' });
+        gauge(g, hx - 19, y + 17, 38, 3, 1 - Y.t / B.legPullAt, 'fin', { col: '#ff8a2b', colD: '#3a2010' });
+      }
       if (f.ropeRecovery && f.ctrl === 'human') {   // the key to press now, over the hanging body as well (it changes every 0.9 s), and how far up
         const R = f.ropeRecovery, y = hy - 34;
         if (R.paidAt !== null) drawText(g, '긴급 복귀!', hx, y + 2, { size: 11, align: 'c', color: '#3fe0d0', outline: '#05060f' });
@@ -258,17 +264,18 @@ export class HUD {
         const M = o.st === 'LADDER' && o.climb && o.climb.p >= 1 ? o.climb.meter : o.st === 'CASE_HANG' && o.hang ? o.hang.meter : null;
         if (M) this.caseMeter(g, o, M, P0, camX);
       }
-      if (f.st === 'LADDER' && c) {
+      if (f.st === 'LADDER' && c && c.yank) P.push([[inp.label('dodge')], c.yank.tried ? '다리를 잡혔다!' : '다리를 잡혔다! 지금 걷어차기!']);
+      else if (f.st === 'LADDER' && c) {
         if (c.p >= 1 && !P0) P.push([[inp.label('atk')], '다이빙 (쓰러진 상대에게)'], [[inp.label('down')], '내려가기']);
         else if (c.p >= 1) P.push([[inp.label('grab')], `타이밍! ${P0.name || '가방'} ${P0.hits}/${P0.need}`], [[inp.label('left') + '/' + inp.label('right')], '내려갈 쪽'], [[inp.label('atk')], '공격·다이빙']);
-        else P.push([[inp.label('up')], '오르기'], [[inp.label('atk')], '주먹·발차기'], [[inp.label('grab')], '위 상대 다리 잡기']);
+        else P.push([[inp.label('up')], '오르기'], [[inp.label('atk')], '주먹·발차기'], [[inp.label('grab')], f.fin >= B.legPullCost ? `위 상대 다리 잡기 (에너지 ${B.legPullCost})` : `다리 잡기: 에너지 ${B.legPullCost} 필요`]);
         if (c.meter) this.caseMeter(g, f, c.meter, P0, camX);
       } else if (f.st === 'CASE_HANG' && f.hang) { P.push([[inp.label('grab')], `매달린 채 타이밍! ${P0.hits}/${P0.need}`]); if (f.hang.meter) this.caseMeter(g, f, f.hang.meter, P0, camX); }
       else if (f.side === 'in' && !f.link && Math.abs(f.x - L.x) < 74) {
         const foeOn = m.fighters.find(o => f.isFoe(o) && o.st === 'LADDER');
         if (L.state === 'folded') P.push([[inp.label('grab')], '사다리 펼치기']);
         else if (L.state === 'open') {
-          if (foeOn && foeOn.climb && foeOn.climb.p <= B.climbPullMax && Math.abs((SP.ladder ? SP.ladder.x : foeOn.x) - f.x) < (SP.ladder ? B.ladderSideReach : 46)) P.push([[inp.label('grab')], '끌어내리기!']);
+          if (foeOn && foeOn.climb && foeOn.climb.p <= B.climbPullMax && Math.abs((SP.ladder ? SP.ladder.x : foeOn.x) - f.x) < (SP.ladder ? B.ladderSideReach : 46)) P.push([[inp.label('grab')], f.fin >= B.legPullCost ? `다리 잡아 끌어내리기! (에너지 ${B.legPullCost})` : `끌어내리기: 에너지 ${B.legPullCost} 필요`]);
           else if (L.foldCd <= 0) P.push([[inp.label('grab')], f.fin >= B.ladderFoldCost ? `${foeOn ? '사다리 접기!' : '사다리 접기'} (에너지 ${B.ladderFoldCost})` : `사다리 접기: 에너지 ${B.ladderFoldCost} 필요`]);
           P.push([[inp.label('up')], '사다리 오르기']);
         }

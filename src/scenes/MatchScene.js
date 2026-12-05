@@ -189,6 +189,11 @@ export class MatchScene {
     m.on('ladderRaise', e => { A.sfx('clang', { p: .6 }); fx.word('사다리를 펼친다', e.f.x, e.f.y - 96, '#c9d4ff', 1); });
     m.on('ladderUp', () => { A.sfx('clang', { p: .7 }); cheer(.5); });
     m.on('ladderDrop', () => { A.sfx('clang', { p: .5 }); });
+    m.on('legPullNoEnergy', e => { if (e.f.ctrl === 'human') { A.sfx('deny'); fx.word(`다리 잡기: 에너지 ${e.need} 필요`, e.f.x, e.f.y - 96, '#ff8a8a', 1); } });
+    m.on('legPullReach', e => { A.sfx('whoosh', { p: .6 }); });
+    m.on('legPullGrip', e => { A.sfx('grip'); fx.word('덥석!', e.v.x, e.v.y - 40, '#ffd65a', 1.4); });
+    m.on('legPullKick', e => { A.sfx('punch3'); S.shake(.35); fx.spark(e.a.x, e.a.y - 70, 1.3, '#ffffff'); fx.word('걷어찼다!', e.v.x, e.v.y - 100, '#9fd6ff', 2); cheer(1); });
+    m.on('legPullRevFail', e => { if (e.v.ctrl === 'human') fx.word('늦었다!', e.v.x, e.v.y - 96, '#ff8a8a', 1); });
     m.on('ladderFoldNoEnergy', e => { if (e.f.ctrl === 'human') { A.sfx('deny'); fx.word(`에너지 ${e.need} 필요`, e.f.x, e.f.y - 96, '#ff8a8a', 1); } });
     m.on('climbNoTarget', e => { if (e.f.ctrl === 'human') fx.word('닿는 상대가 없다', e.f.x, e.f.y - 110, '#c9d4ff', 1); });
     m.on('climbSlip', e => { fx.word('주르륵!', e.v.x, e.v.y - 90, '#ffd65a', 1); });

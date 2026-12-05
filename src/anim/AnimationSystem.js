@@ -179,6 +179,11 @@ export class AnimationSystem {
         if (top && c.kind === 'ladder') { p[7] = 18; p[8] = 30; p[9] = -10; p[10] = 24; if (c.meter) { p[3] = 168 + Math.sin(f.poseT * 8) * 6; p[4] = 12; p[5] = 160; p[6] = 18; p[2] = -24; } }
         if (top && c.kind === 'cage') { p[1] = 40; p[7] = 90; p[8] = 40; p[9] = 20; p[10] = 60; }
         if (f.climbAnim > 0) { if (f.climbAnim > .15) { p[3] = 92; p[4] = 4; } else { p[7] = 84; p[8] = 4; } }   // a punch, then a kick
+        // 다리 잡아채기: the one held clings with both hands high, the caught leg pulled straight down and shaking, the body
+        // dragged a little down the rungs; the one below reaches up with both hands, then hauls
+        if (c && c.tug > 0) { const k = c.tug, sh = Math.sin(f.poseT * 46) * 4 * k; p[3] = 170 + sh; p[4] = 8; p[5] = 162 - sh; p[6] = 12; p[7] = -6 + sh; p[8] = 0; p[1] = 14 + 10 * k; p[2] = 18 * k; offY = 7 * k; }
+        else if (c && c.yank) { p[3] = 160; p[5] = 150; p[7] = -2; p[8] = 2; }   // the hand on the leg, not pulling yet
+        if (c && c.yanking) { const y = f.match.special && f.match.special.yanks.find(Y => Y.a === f), k = y ? clamp01((y.t - B.legPullGrip) / (B.legPullAt - B.legPullGrip)) : 0; p[3] = 176 - 70 * k; p[4] = 6 + 60 * k; p[5] = 168 - 64 * k; p[6] = 10 + 60 * k; p[1] = 10 - 22 * k; p[2] = -26 + 10 * k; }
         break;
       }
       case 'CASE_HANG': C('hang', f.t); opt = { caseHang: 1 }; break;

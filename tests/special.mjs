@@ -84,9 +84,9 @@ run('ladder: J at the top with the foe right underneath dives onto them', { spec
 run('ladder: the computer thrown out of the ring comes back in while you climb (no count out here)', { special: 'ladder' }, (m, h, v) => { const L = m.special.ladder; L.state = 'open'; L.k = 1; h.x = L.x - 30; m.special.ladderClimb(h); h.climb.p = .4; v.ai.behavior = null; v.side = 'out'; v.x = AR.x1 - 30; v.y = AR.floorY; },
   [{ t: 9, fn: (m, h) => { if (h.climb) h.climb.p = Math.min(.95, h.climb.p); }, until: (m, h, v) => v.side === 'in' }],
   (m, h, v) => (v.side === 'in') || `v=${v.st}/${v.side} x=${v.x | 0} goal=${v.ai && v.ai.goal && v.ai.goal.name}`, { foeCtrl: 'ai', lv: 'hard' });
-run('ladder: the one below grabs the leg of the one above and pulls them off', { special: 'ladder' }, (m, h, v) => { v.ai = null; v.ctrl = 'human'; const L = m.special.ladder; L.state = 'open'; L.k = 1; h.x = L.x - 30; v.x = L.x + 30; m.special.ladderClimb(h); m.special.ladderClimb(v); h.climb.p = .45; v.climb.p = .85; },
-  [{ t: .05, press: ['grab'] }, { t: .5 }],
-  (m, h, v, ev) => ((ev.legPull || []).length === 1 && v.st === 'DOWN') || `pull=${(ev.legPull || []).length} v=${v.st}`);
+run('ladder: the one below grabs the leg of the one above and pulls them off', { special: 'ladder' }, (m, h, v) => { v.ai = null; v.ctrl = 'human'; const L = m.special.ladder; L.state = 'open'; L.k = 1; h.x = L.x - 30; v.x = L.x + 30; m.special.ladderClimb(h); m.special.ladderClimb(v); h.climb.p = .45; v.climb.p = .85; h.fin = 30; },
+  [{ t: .05, press: ['grab'] }, { t: .8 }],
+  (m, h, v, ev) => ((ev.legPull || []).length === 1 && v.st === 'DOWN' && Math.abs(h.fin - (30 - B0.legPullCost)) < 1.5) || `pull=${(ev.legPull || []).length} v=${v.st} fin=${h.fin}`);   // (2026-12-05: the grip, then the pull; energy)
 run('ladder: low on it, J kicks a foe standing underneath', { special: 'ladder' }, (m, h, v) => { const L = m.special.ladder; L.state = 'open'; L.k = 1; h.x = L.x - 30; m.special.ladderClimb(h); h.climb.p = .35; m.special.place(h); v.x = h.x - 18; v.face = 1; },
   [{ t: .05, press: ['atk'] }, { t: .4 }],
   (m, h, v, ev) => ((ev.climbKick || []).length === 1 && v.st !== 'IDLE') || `kick=${(ev.climbKick || []).length} v=${v.st}`);

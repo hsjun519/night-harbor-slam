@@ -276,7 +276,7 @@ export class AIController {
       if (L.state === 'folded') add('setLadder', 3 + (tDown || t.st === 'STAGGER' ? 6 : 0) + (Math.abs(L.x - f.x) < 90 ? 2 : 0), null);
       else if (L.state === 'open') {
         if (cl && cl.st === 'LADDER') {
-          if (cl.climb.p <= B.climbPullMax) add('pullClimber', 14 * KI, cl);
+          if (cl.climb.p <= B.climbPullMax && f.fin >= B.legPullCost && !cl.climb.yank) add('pullClimber', 14 * KI, cl);   // (the leg: energy)
           if (L.foldCd <= 0 && f.fin >= B.ladderFoldCost) add('foldLadder', (cl.climb.p >= 1 ? 12 : 4) * KI, cl);
           add('chaseClimb', (cl.climb.p >= .6 ? 10 : 4) * (1.4 - KI), cl);
         } else if (!cl) add('climbLadder', (dist < 120 && !tDown && t.st !== 'STAGGER' ? .3 : 1.2) + (tDown || t.st === 'STAGGER' || t.st === 'GET_UP' ? 9 : 0) + (dist > 170 ? 2.5 : 0) + (SP.prize.hits >= SP.prize.need * .6 ? 3 : 0), null);
@@ -473,7 +473,7 @@ export class AIController {
         break;
       }
       case 'pullClimber': {
-        if (!t.climb || (t.st !== 'LADDER' && t.st !== 'CAGE_CLIMB') || t.climb.p > B.climbPullMax) { this.planT = 0; break; }
+        if (!t.climb || (t.st !== 'LADDER' && t.st !== 'CAGE_CLIMB') || t.climb.p > B.climbPullMax || t.climb.yank || (t.st === 'LADDER' && f.fin < B.legPullCost)) { this.planT = 0; break; }
         if (Math.abs(f.x - t.x) > 26) this.move(t.x, 20, Math.abs(f.x - t.x) > 100);
         else if (this.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) { f.face = sgn(t.x - f.x) || f.face; this.tap('grab'); this.wait = .45; }
         if (g.t > 3) this.planT = 0;
@@ -685,7 +685,8 @@ export class AIController {
       const above = foes.find(o => o.climb.p > c.p + .06 && o.climb.p - c.p <= B.climbReach + .1);
       const level = foes.find(o => Math.abs(o.climb.p - c.p) <= B.climbReach * .5);
       const below = foes.find(o => o.climb.p < c.p && c.p - o.climb.p <= B.climbReach);
-      if (above && this.rng.chance(.5 + D.pick * .4)) { this.tap('grab'); this.wait = .45 + D.react; return; }
+      if (above && c.kind === 'ladder' && f.fin < B.legPullCost) { /* no energy for the leg: climb on */ }
+      else if (above && this.rng.chance(.5 + D.pick * .4)) { this.tap('grab'); this.wait = .45 + D.react; return; }
       if (level && this.rng.chance(.45 + D.aggr * .3)) { this.tap('atk'); this.wait = .4 + D.react; return; }
       if (below && this.rng.chance(.3 + D.aggr * .3)) { this.tap('atk'); this.wait = .5 + D.react; return; }
       const g = c.p < .7 ? m.fighters.find(o => f.isFoe(o) && o.alive && !o.climb && o.ground && Math.abs(o.x - f.x) < 36 && o.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK')) : null;

@@ -10,6 +10,10 @@ import { Unyielding } from './Unyielding.js';
 import { WeaponWar } from './WeaponWar.js';
 import { WaveMatch } from './WaveMatch.js';
 import { CollapseDeck } from './CollapseDeck.js';
+import { startAttack } from './CharacterController.js';
+
+// 다리 잡아채기 from the floor: the arms go up for the leg, then pull it down (no hit box: the pull itself is the yank)
+ATTACKS.legPull = { id: 'legPull', name: '다리 잡아채기', startup: .5, active: .08, recover: .4, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: 'sp6 hd-24 a166/8 b158/14 t10/10 u-8/14', hit: 'sp-24 hd10 a58/76 b48/86 t30/34 u-22/16' };
 
 export const SPECIAL = {
   ladder: { name: '래더 매치', short: '래더', desc: '링 중앙의 접이식 사다리를 펼쳐 오르고, 꼭대기에서 타이밍을 맞춰 매달린 가방을 떼어 내면 승리.', rules: { ko: false, pin: false, ringOut: 'none', time: 480, ladder: true } },
@@ -33,6 +37,7 @@ const CLIMB = new Set(['LADDER', 'CAGE_CLIMB']);
 
 export class SpecialRules {
   constructor(m, cfg) {
+    this.yanks = [];
     this.m = m; this.type = SPECIAL[cfg.special] ? cfg.special : null; this.def = SPECIAL[this.type] || null;
     this.falls = cfg.falls || 0; this.iron = cfg.iron || 0; this.score = {}; this.fallN = 0; this.sudden = false;
     this.boss = cfg.bossPhases ? Object.assign({ by: ['fall', 'kickout'], max: 3 }, typeof cfg.bossPhases === 'object' ? cfg.bossPhases : {}) : null;
@@ -65,6 +70,7 @@ export class SpecialRules {
     if (this.war) this.war.update(dt);
     if (this.wave) this.wave.update(dt);
     if (this.deck) this.deck.update(dt);
+    if (this.yanks.length) this.yankTick(dt);
     const L = this.ladder;
     if (L) {
       if (this.prize) this.prize.sway += dt;
@@ -251,6 +257,14 @@ export class SpecialRules {
       this.place(f);
       return true;
     }
+    if (c.yank) {   // a leg held from below: no climbing; L at the right moment kicks free (one try)
+      const Y = c.yank;
+      f.consume('atk'); f.consume('grab');
+      if (f.consume('dodge') && !Y.tried) { Y.tried = true; if (Y.t >= B.legPullRevFrom && Y.t <= B.legPullRevTo) this.yankKick(Y); else m.emit('legPullRevFail', { a: Y.a, v: f }); }
+      this.place(f);
+      return true;
+    }
+    if (c.yanking) { f.consume('atk'); f.consume('grab'); this.place(f); return true; }   // both hands on the leg above
     this.place(f);   // face the new way before an attack this frame
     if (f.consume('atk')) this.climbAttack(f);
     else if (f.consume('grab')) this.climbGrab(f);
@@ -294,6 +308,7 @@ export class SpecialRules {
     const above = this.climbers(f, c.kind).find(o => f.isFoe(o) && o.climb.p > c.p + .06 && o.climb.p - c.p <= B.climbReach + .1);
     const outside = c.kind === 'cage' && c.p >= B.cageGrabFrom && this.climbers(f, 'cage').find(o => f.isFoe(o) && o.climb.out && o.climb.down <= B.cageGrabDown);   // only near the top: high up inside, the hand still on the rim
     if (outside && !c.out) { f.climbAnim = .35; const o = outside.climb; o.out = false; o.down = 0; o.over = null; o.p = B.cagePullBackP; o.rock = .7; m.combat.damage(outside, 4, 14, f, { src: 'climb' }); m.hitstop(.08); m.emit('cagePullBack', { a: f, v: outside }); return; }   // dragged back over the top by the hand
+    if (above && !above.climb.out && c.kind === 'ladder') { this.startYank(f, above, 'ladder'); return; }
     if (above && !above.climb.out) { f.climbAnim = .35; this.knockOff(above, f, sgn(above.x - f.x) || c.side); c.p = Math.max(0, c.p - B.climbPullSlip); c.rock = .4; if (c.over != null) c.over = null; m.emit('legPull', { a: f, v: above }); return; }
     if (c.kind === 'ladder' && c.p >= 1 && this.prize) this.casePress(f);
   }
@@ -346,6 +361,64 @@ export class SpecialRules {
     m.emit('climbDive', { f, h });
     return true;
   }
+  // ---- 다리 잡아채기 (2026-12-05): K at a climber's leg, from the floor or from lower on the ladder, costs legPullCost
+  // energy. The hand reaches and grips (legPullGrip s), the leg is pulled straight, and at legPullAt s they come off. Between
+  // legPullRevFrom and legPullRevTo s the one held can press L (once) to kick the hand away: the one pulling takes the boot
+  // in the face (floor: knocked down; on the ladder: off it), and the climber is not taken again for legPullImm s.
+  startYank(a, v, from) {
+    const m = this.m, c = v.climb;
+    if (!c || c.yank || (c.pullImm || 0) > m.time) return false;
+    if (a.fin < B.legPullCost) { if (!(a.yankNagT > m.time)) { a.yankNagT = m.time + 1.5; m.emit('legPullNoEnergy', { f: a, need: B.legPullCost }); } return false; }
+    if (from === 'floor') { a.face = sgn(v.x - a.x) || a.face; if (!startAttack(a, ATTACKS.legPull)) return false; a.vx = 0; }
+    else a.climb.yanking = true;
+    a.fin -= B.legPullCost;
+    const Y = { a, v, from, t: 0, done: false, tried: false, aiAt: null };
+    if (v.ai && v.ctrl === 'ai') { const D = v.ai.D, r = v.ai.rng; if (r.chance(clamp(D.rev * B.legPullAiRev + .05, 0, .8))) Y.aiAt = B.legPullRevFrom + (D.react * .6 + r.next() * .12); }
+    c.yank = Y; this.yanks.push(Y);
+    m.emit('legPullReach', { a, v, from });
+    return true;
+  }
+  yankTick(dt) {
+    const m = this.m;
+    for (const Y of this.yanks) {
+      if (Y.done) continue;
+      const { a, v } = Y, c = v.climb;
+      Y.t += dt;
+      const holding = Y.from === 'floor' ? a.st === 'ATTACK' && a.atk && a.atk.def.id === 'legPull' : !!(a.climb && a.climb.yanking && CLIMB.has(a.st));
+      if (!c || c.yank !== Y || !CLIMB.has(v.st) || !v.alive || !a.alive || !holding) { this.endYank(Y); continue; }
+      if (!Y.gripped && Y.t >= B.legPullGrip) { Y.gripped = true; m.emit('legPullGrip', { a, v, from: Y.from }); }
+      c.tug = clamp((Y.t - B.legPullGrip) / (B.legPullAt - B.legPullGrip), 0, 1);
+      if (Y.aiAt != null && Y.t >= Y.aiAt && !Y.tried) { Y.tried = true; if (Y.t <= B.legPullRevTo) { this.yankKick(Y); continue; } }
+      if (Y.t >= B.legPullAt) this.yankPull(Y);
+    }
+    this.yanks = this.yanks.filter(Y => !Y.done);
+  }
+  endYank(Y) {
+    Y.done = true;
+    const c = Y.v.climb; if (c && c.yank === Y) { c.yank = null; c.tug = 0; }
+    if (Y.a.climb) Y.a.climb.yanking = false;
+  }
+  yankPull(Y) {
+    const { a, v } = Y, m = this.m;
+    this.endYank(Y);
+    if (Y.from === 'ladder' && a.climb) { a.climbAnim = .35; a.climb.p = Math.max(0, a.climb.p - B.climbPullSlip); a.climb.rock = .4; if (a.climb.over != null) a.climb.over = null; }
+    this.knockOff(v, a, sgn(v.x - a.x) || (v.climb ? v.climb.side : a.face));
+    m.hitstop(.1);
+    m.emit(Y.from === 'floor' ? 'pullDown' : 'legPull', { a, v });
+  }
+  yankKick(Y) {
+    const { a, v } = Y, m = this.m, dir = sgn(a.x - v.x) || -(v.climb ? v.climb.side : 1);
+    this.endYank(Y);
+    v.climbAnim = .14;   // the kick (the pose's second half)
+    if (v.climb) v.climb.pullImm = m.time + B.legPullImm;
+    m.combat.damage(a, B.legPullKickHp, B.legPullKickStun, v, { src: 'climb' });
+    if (a.alive && a.st !== 'KO') {
+      if (Y.from === 'ladder' && a.climb) this.knockOff(a, v, dir);
+      else { a.atk = null; m.combat.launch(a, dir * 130, -150, dir * 2, v); }
+    }
+    m.hitstop(.1);
+    m.emit('legPullKick', { a, v, from: Y.from });
+  }
   // off the ladder or the wall: hurt by the height, and down for a long while
   knockOff(v, a, dir) {
     const m = this.m, c = v.climb, h = c ? c.p : .5;
@@ -381,6 +454,7 @@ export class SpecialRules {
     const m = this.m;
     for (const o of m.fighters) {
       if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.out || o.climb.p > B.climbPullMax || (o.st === 'LADDER' && this.ladder ? Math.abs(this.ladder.x - f.x) > B.ladderSideReach : Math.abs(o.x - f.x) > 46)) continue;
+      if (o.st === 'LADDER') return this.startYank(f, o, 'floor');   // the ladder: the leg is grabbed, then pulled (energy; L kicks free)
       f.face = sgn(o.x - f.x) || f.face; f.landT = .35;
       this.knockOff(o, f, o.st === 'CAGE_CLIMB' ? -o.climb.side : sgn(o.x - f.x) || f.face);
       m.emit('pullDown', { a: f, v: o });

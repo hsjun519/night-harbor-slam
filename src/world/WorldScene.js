@@ -1154,7 +1154,9 @@ export class WorldScene {
         arenaOver: { watcher: M.watcher && !stateAtLeast(d, 'FLOOR_9_CLEARED') ? M.watcher : null, bossCage: n === 7 && bossMissing(d) ? 1 : 0 }, entrances: c.entranceOpt(kind, o, this.game.settings), talk: (SHIP_TALK[key] || (() => null))(), preTalk: (SHIP_PRE[key] || (() => null))(d, o.step || 0), events: [] };
       if (M.bossDownWins) cfg.bossDownWins = 1;
       if (key === 'haemu') cfg.events.push({ kind: 'coachChair', when: 'foeLosing', below: .45, coachName: '선항 선원' });
-      if (M.blackout) cfg.events.push({ kind: 'lightsOut', at: 34 }, { kind: 'lightsOut', at: 82 });
+      // 묵해's theatre: the lights go out first at blackout.first s, then every blackout.every s (2026-12-05: was 34 s and 82 s only,
+      // and most of his matches end near 70 s)
+      if (M.blackout) { const BO = Object.assign({ first: 34, every: 48 }, typeof M.blackout === 'object' ? M.blackout : {}); for (let t = BO.first; t < 600; t += BO.every) cfg.events.push({ kind: 'lightsOut', at: t }); }
       if (M.exhibition) Object.assign(cfg, { exhibition: Object.assign({ foe: M.opp }, M.exhibition), entrances: { short: 0, only: [M.opp] }, blackIn: 2.2 });
       if (M.opp === 'godong') cfg.bossPhases = { by: ['fall'], max: 4, names: ['', '노도', '해일', '대양'] };
       if (key === 'simyeon' && (o.step || 0) === 1) cfg.bossPhases = { by: ['hp'], max: 2, names: ['', '심해의 압력'] };

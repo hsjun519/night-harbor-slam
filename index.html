@@ -3135,6 +3135,10 @@ const BALANCE = {
   // what 역조 teaches (스몰 패키지, 혹등고래 낙하; 역류 has its own numbers above): against 선항 레슬링 it goes through 대양의 가호
   tideMoves: ['smallPackage', 'fBlackwave'], tideMoveHp: 1.6, tideMoveStun: 1.4,
   ladderSideReach: 70,   // pulling a climber down: anywhere beside the ladder, either side
+  // 다리 잡아채기 on the ladder (2026-12-05): legPullCost energy; grip at legPullGrip s, off at legPullAt s; L kicks free between
+  // legPullRevFrom and legPullRevTo s (the puller: legPullKickHp, legPullKickStun, knocked down or off); no new grab for legPullImm s;
+  // the computer kicks free with chance (its reversal skill) x legPullAiRev + .05
+  legPullCost: 10, legPullGrip: .12, legPullAt: .55, legPullRevFrom: .12, legPullRevTo: .45, legPullKickHp: 5, legPullKickStun: 16, legPullImm: 1.2, legPullAiRev: 1.6,
   ladderH: 118, ladderSpread: 32, ladderPrizeY: 166, ladderClimb: 2.5, ladderSet: 1.4, ladderFoldCd: 4, ladderFoldCost: 25,
   // blows up there slip you a step down (a punch, a kick, a strike from the floor); you come off near the bottom, or after
   // ladderSlipsMax blows within ladderSlipWindow seconds
@@ -6571,7 +6575,14 @@ return { PhysicsSystem };
 })();
 // ---- combat/CombatSystem.js
 __m["combat/CombatSystem.js"] = (function () {
-// Strikes: hit boxes, guard, dodge, counter, combo scaling, knockback. StunSystem owns the stun gauge and downs.const { clamp, sgn } = __m["core/util.js"];const { ATTACKS, BALANCE: B } = __m["data/balance.js"];const { STATES } = __m["combat/StateMachine.js"];const { propKind } = __m["combat/Props.js"];const { diveHitMul, diveToRopes, diveFloor } = __m["combat/Dives.js"];const { readRun } = __m["combat/HabitRead.js"];const { dropFromTopRope } = __m["combat/RopeRecovery.js"];
+// Strikes: hit boxes, guard, dodge, counter, combo scaling, knockback. StunSystem owns the stun gauge and downs.
+const { clamp, sgn } = __m["core/util.js"];
+const { ATTACKS, BALANCE: B } = __m["data/balance.js"];
+const { STATES } = __m["combat/StateMachine.js"];
+const { propKind } = __m["combat/Props.js"];
+const { diveHitMul, diveToRopes, diveFloor } = __m["combat/Dives.js"];
+const { readRun } = __m["combat/HabitRead.js"];
+const { dropFromTopRope } = __m["combat/RopeRecovery.js"];
 const WAY_IN = ['APRON', 'ENTER_RING', 'EXIT_RING', 'HANG'];
 class CombatSystem {
   constructor(match) { this.m = match; }
@@ -7759,7 +7770,10 @@ return { stunShare, chainAllow, WrestlingMoveSystem };
 })();
 // ---- combat/FinisherSystem.js
 __m["combat/FinisherSystem.js"] = (function () {
-// Finishers: start-up, the attempt (which can miss, be blocked or interrupted) and the hand-off to the move player.const { clamp, sgn } = __m["core/util.js"];const { BALANCE: B } = __m["data/balance.js"];const { STATES } = __m["combat/StateMachine.js"];
+// Finishers: start-up, the attempt (which can miss, be blocked or interrupted) and the hand-off to the move player.
+const { clamp, sgn } = __m["core/util.js"];
+const { BALANCE: B } = __m["data/balance.js"];
+const { STATES } = __m["combat/StateMachine.js"];
 class FinisherSystem {
   constructor(match) { this.m = match; }
   start(f) {
@@ -8071,6 +8085,11 @@ class AnimationSystem {
         if (top && c.kind === 'ladder') { p[7] = 18; p[8] = 30; p[9] = -10; p[10] = 24; if (c.meter) { p[3] = 168 + Math.sin(f.poseT * 8) * 6; p[4] = 12; p[5] = 160; p[6] = 18; p[2] = -24; } }
         if (top && c.kind === 'cage') { p[1] = 40; p[7] = 90; p[8] = 40; p[9] = 20; p[10] = 60; }
         if (f.climbAnim > 0) { if (f.climbAnim > .15) { p[3] = 92; p[4] = 4; } else { p[7] = 84; p[8] = 4; } }   // a punch, then a kick
+        // 다리 잡아채기: the one held clings with both hands high, the caught leg pulled straight down and shaking, the body
+        // dragged a little down the rungs; the one below reaches up with both hands, then hauls
+        if (c && c.tug > 0) { const k = c.tug, sh = Math.sin(f.poseT * 46) * 4 * k; p[3] = 170 + sh; p[4] = 8; p[5] = 162 - sh; p[6] = 12; p[7] = -6 + sh; p[8] = 0; p[1] = 14 + 10 * k; p[2] = 18 * k; offY = 7 * k; }
+        else if (c && c.yank) { p[3] = 160; p[5] = 150; p[7] = -2; p[8] = 2; }   // the hand on the leg, not pulling yet
+        if (c && c.yanking) { const y = f.match.special && f.match.special.yanks.find(Y => Y.a === f), k = y ? clamp01((y.t - B.legPullGrip) / (B.legPullAt - B.legPullGrip)) : 0; p[3] = 176 - 70 * k; p[4] = 6 + 60 * k; p[5] = 168 - 64 * k; p[6] = 10 + 60 * k; p[1] = 10 - 22 * k; p[2] = -26 + 10 * k; }
         break;
       }
       case 'CASE_HANG': C('hang', f.t); opt = { caseHang: 1 }; break;
@@ -8449,7 +8468,7 @@ class AIController {
       if (L.state === 'folded') add('setLadder', 3 + (tDown || t.st === 'STAGGER' ? 6 : 0) + (Math.abs(L.x - f.x) < 90 ? 2 : 0), null);
       else if (L.state === 'open') {
         if (cl && cl.st === 'LADDER') {
-          if (cl.climb.p <= B.climbPullMax) add('pullClimber', 14 * KI, cl);
+          if (cl.climb.p <= B.climbPullMax && f.fin >= B.legPullCost && !cl.climb.yank) add('pullClimber', 14 * KI, cl);   // (the leg: energy)
           if (L.foldCd <= 0 && f.fin >= B.ladderFoldCost) add('foldLadder', (cl.climb.p >= 1 ? 12 : 4) * KI, cl);
           add('chaseClimb', (cl.climb.p >= .6 ? 10 : 4) * (1.4 - KI), cl);
         } else if (!cl) add('climbLadder', (dist < 120 && !tDown && t.st !== 'STAGGER' ? .3 : 1.2) + (tDown || t.st === 'STAGGER' || t.st === 'GET_UP' ? 9 : 0) + (dist > 170 ? 2.5 : 0) + (SP.prize.hits >= SP.prize.need * .6 ? 3 : 0), null);
@@ -8646,7 +8665,7 @@ class AIController {
         break;
       }
       case 'pullClimber': {
-        if (!t.climb || (t.st !== 'LADDER' && t.st !== 'CAGE_CLIMB') || t.climb.p > B.climbPullMax) { this.planT = 0; break; }
+        if (!t.climb || (t.st !== 'LADDER' && t.st !== 'CAGE_CLIMB') || t.climb.p > B.climbPullMax || t.climb.yank || (t.st === 'LADDER' && f.fin < B.legPullCost)) { this.planT = 0; break; }
         if (Math.abs(f.x - t.x) > 26) this.move(t.x, 20, Math.abs(f.x - t.x) > 100);
         else if (this.wait <= 0 && f.fsm.is('IDLE', 'MOVE')) { f.face = sgn(t.x - f.x) || f.face; this.tap('grab'); this.wait = .45; }
         if (g.t > 3) this.planT = 0;
@@ -8858,7 +8877,8 @@ class AIController {
       const above = foes.find(o => o.climb.p > c.p + .06 && o.climb.p - c.p <= B.climbReach + .1);
       const level = foes.find(o => Math.abs(o.climb.p - c.p) <= B.climbReach * .5);
       const below = foes.find(o => o.climb.p < c.p && c.p - o.climb.p <= B.climbReach);
-      if (above && this.rng.chance(.5 + D.pick * .4)) { this.tap('grab'); this.wait = .45 + D.react; return; }
+      if (above && c.kind === 'ladder' && f.fin < B.legPullCost) { /* no energy for the leg: climb on */ }
+      else if (above && this.rng.chance(.5 + D.pick * .4)) { this.tap('grab'); this.wait = .45 + D.react; return; }
       if (level && this.rng.chance(.45 + D.aggr * .3)) { this.tap('atk'); this.wait = .4 + D.react; return; }
       if (below && this.rng.chance(.3 + D.aggr * .3)) { this.tap('atk'); this.wait = .5 + D.react; return; }
       const g = c.p < .7 ? m.fighters.find(o => f.isFoe(o) && o.alive && !o.climb && o.ground && Math.abs(o.x - f.x) < 36 && o.fsm.is('IDLE', 'MOVE', 'GUARD', 'ATTACK')) : null;
@@ -9262,7 +9282,9 @@ __m["combat/Unyielding.js"] = (function () {
 // 고동's 불굴 (UNYIELDING). With a minute and a half left in his iron man he wakes to it: standing off from his foe, he
 // spends 10 energy, brings both fists down on the deck, and pillars of fire burst up one after another toward them.
 // Each pillar glows on the mat a moment before it erupts; a jump or a roll (the dodge's invincibility) gets through it,
-// feet on the mat in its path are thrown up. Simulation only: SpecialRenderer draws the lines.const { BALANCE: B, ATTACKS } = __m["data/balance.js"];const { startAttack } = __m["combat/CharacterController.js"];
+// feet on the mat in its path are thrown up. Simulation only: SpecialRenderer draws the lines.
+const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
+const { startAttack } = __m["combat/CharacterController.js"];
 ATTACKS.unyieldSlam = { id: 'unyieldSlam', name: '불굴', startup: .5, active: .08, recover: .55, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: 'sp-16 hd-8 a176/20 b170/20 t12/12 u-16/12', hit: 'sp30 hd8 a70/4 b76/4 t36/30 u-30/18', sfx: 'slam' };
 
 // where pillar i stands and when it erupts (s after the fists land)
@@ -9752,7 +9774,11 @@ __m["combat/WaveMatch.js"] = (function () {
 //   Back in: W by either apron (the existing way in), the near one quick but easy to guard; or up onto the crates (W from
 //   the water) and along them to the other side.
 // KO wins; no count-out. Simulation only: WaveRenderer draws the water, the crates, the warnings; MatchScene leans the
-// picture by the same slope the bodies feel.const { BALANCE: B, ATTACKS } = __m["data/balance.js"];const { clamp, sgn } = __m["core/util.js"];const { MOVES } = __m["data/moves.js"];const { GRAB_SLOTS } = __m["combat/CharacterController.js"];
+// picture by the same slope the bodies feel.
+const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
+const { clamp, sgn } = __m["core/util.js"];
+const { MOVES } = __m["data/moves.js"];
+const { GRAB_SLOTS } = __m["combat/CharacterController.js"];
 const DRY = new Set(['ENTER_RING', 'EXIT_RING', 'APRON', 'HANG', 'CLIMB', 'PERCH', 'TAGWAIT', 'INTRO']);
 const ease = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 
@@ -10354,6 +10380,10 @@ const { Unyielding } = __m["combat/Unyielding.js"];
 const { WeaponWar } = __m["combat/WeaponWar.js"];
 const { WaveMatch } = __m["combat/WaveMatch.js"];
 const { CollapseDeck } = __m["combat/CollapseDeck.js"];
+const { startAttack } = __m["combat/CharacterController.js"];
+// 다리 잡아채기 from the floor: the arms go up for the leg, then pull it down (no hit box: the pull itself is the yank)
+ATTACKS.legPull = { id: 'legPull', name: '다리 잡아채기', startup: .5, active: .08, recover: .4, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: 'sp6 hd-24 a166/8 b158/14 t10/10 u-8/14', hit: 'sp-24 hd10 a58/76 b48/86 t30/34 u-22/16' };
+
 const SPECIAL = {
   ladder: { name: '래더 매치', short: '래더', desc: '링 중앙의 접이식 사다리를 펼쳐 오르고, 꼭대기에서 타이밍을 맞춰 매달린 가방을 떼어 내면 승리.', rules: { ko: false, pin: false, ringOut: 'none', time: 480, ladder: true } },
   cage: { name: '스틸 케이지', short: '케이지', desc: '철창 안의 승부. KO·핀폴, 또는 철창 벽을 올라 꼭대기를 넘으면 승리.', rules: { ko: true, pin: true, ringOut: 'none', leave: false, ringOutThrow: false, time: 480, cage: true } },
@@ -10376,6 +10406,7 @@ const CLIMB = new Set(['LADDER', 'CAGE_CLIMB']);
 
 class SpecialRules {
   constructor(m, cfg) {
+    this.yanks = [];
     this.m = m; this.type = SPECIAL[cfg.special] ? cfg.special : null; this.def = SPECIAL[this.type] || null;
     this.falls = cfg.falls || 0; this.iron = cfg.iron || 0; this.score = {}; this.fallN = 0; this.sudden = false;
     this.boss = cfg.bossPhases ? Object.assign({ by: ['fall', 'kickout'], max: 3 }, typeof cfg.bossPhases === 'object' ? cfg.bossPhases : {}) : null;
@@ -10408,6 +10439,7 @@ class SpecialRules {
     if (this.war) this.war.update(dt);
     if (this.wave) this.wave.update(dt);
     if (this.deck) this.deck.update(dt);
+    if (this.yanks.length) this.yankTick(dt);
     const L = this.ladder;
     if (L) {
       if (this.prize) this.prize.sway += dt;
@@ -10594,6 +10626,14 @@ class SpecialRules {
       this.place(f);
       return true;
     }
+    if (c.yank) {   // a leg held from below: no climbing; L at the right moment kicks free (one try)
+      const Y = c.yank;
+      f.consume('atk'); f.consume('grab');
+      if (f.consume('dodge') && !Y.tried) { Y.tried = true; if (Y.t >= B.legPullRevFrom && Y.t <= B.legPullRevTo) this.yankKick(Y); else m.emit('legPullRevFail', { a: Y.a, v: f }); }
+      this.place(f);
+      return true;
+    }
+    if (c.yanking) { f.consume('atk'); f.consume('grab'); this.place(f); return true; }   // both hands on the leg above
     this.place(f);   // face the new way before an attack this frame
     if (f.consume('atk')) this.climbAttack(f);
     else if (f.consume('grab')) this.climbGrab(f);
@@ -10637,6 +10677,7 @@ class SpecialRules {
     const above = this.climbers(f, c.kind).find(o => f.isFoe(o) && o.climb.p > c.p + .06 && o.climb.p - c.p <= B.climbReach + .1);
     const outside = c.kind === 'cage' && c.p >= B.cageGrabFrom && this.climbers(f, 'cage').find(o => f.isFoe(o) && o.climb.out && o.climb.down <= B.cageGrabDown);   // only near the top: high up inside, the hand still on the rim
     if (outside && !c.out) { f.climbAnim = .35; const o = outside.climb; o.out = false; o.down = 0; o.over = null; o.p = B.cagePullBackP; o.rock = .7; m.combat.damage(outside, 4, 14, f, { src: 'climb' }); m.hitstop(.08); m.emit('cagePullBack', { a: f, v: outside }); return; }   // dragged back over the top by the hand
+    if (above && !above.climb.out && c.kind === 'ladder') { this.startYank(f, above, 'ladder'); return; }
     if (above && !above.climb.out) { f.climbAnim = .35; this.knockOff(above, f, sgn(above.x - f.x) || c.side); c.p = Math.max(0, c.p - B.climbPullSlip); c.rock = .4; if (c.over != null) c.over = null; m.emit('legPull', { a: f, v: above }); return; }
     if (c.kind === 'ladder' && c.p >= 1 && this.prize) this.casePress(f);
   }
@@ -10689,6 +10730,64 @@ class SpecialRules {
     m.emit('climbDive', { f, h });
     return true;
   }
+  // ---- 다리 잡아채기 (2026-12-05): K at a climber's leg, from the floor or from lower on the ladder, costs legPullCost
+  // energy. The hand reaches and grips (legPullGrip s), the leg is pulled straight, and at legPullAt s they come off. Between
+  // legPullRevFrom and legPullRevTo s the one held can press L (once) to kick the hand away: the one pulling takes the boot
+  // in the face (floor: knocked down; on the ladder: off it), and the climber is not taken again for legPullImm s.
+  startYank(a, v, from) {
+    const m = this.m, c = v.climb;
+    if (!c || c.yank || (c.pullImm || 0) > m.time) return false;
+    if (a.fin < B.legPullCost) { if (!(a.yankNagT > m.time)) { a.yankNagT = m.time + 1.5; m.emit('legPullNoEnergy', { f: a, need: B.legPullCost }); } return false; }
+    if (from === 'floor') { a.face = sgn(v.x - a.x) || a.face; if (!startAttack(a, ATTACKS.legPull)) return false; a.vx = 0; }
+    else a.climb.yanking = true;
+    a.fin -= B.legPullCost;
+    const Y = { a, v, from, t: 0, done: false, tried: false, aiAt: null };
+    if (v.ai && v.ctrl === 'ai') { const D = v.ai.D, r = v.ai.rng; if (r.chance(clamp(D.rev * B.legPullAiRev + .05, 0, .8))) Y.aiAt = B.legPullRevFrom + (D.react * .6 + r.next() * .12); }
+    c.yank = Y; this.yanks.push(Y);
+    m.emit('legPullReach', { a, v, from });
+    return true;
+  }
+  yankTick(dt) {
+    const m = this.m;
+    for (const Y of this.yanks) {
+      if (Y.done) continue;
+      const { a, v } = Y, c = v.climb;
+      Y.t += dt;
+      const holding = Y.from === 'floor' ? a.st === 'ATTACK' && a.atk && a.atk.def.id === 'legPull' : !!(a.climb && a.climb.yanking && CLIMB.has(a.st));
+      if (!c || c.yank !== Y || !CLIMB.has(v.st) || !v.alive || !a.alive || !holding) { this.endYank(Y); continue; }
+      if (!Y.gripped && Y.t >= B.legPullGrip) { Y.gripped = true; m.emit('legPullGrip', { a, v, from: Y.from }); }
+      c.tug = clamp((Y.t - B.legPullGrip) / (B.legPullAt - B.legPullGrip), 0, 1);
+      if (Y.aiAt != null && Y.t >= Y.aiAt && !Y.tried) { Y.tried = true; if (Y.t <= B.legPullRevTo) { this.yankKick(Y); continue; } }
+      if (Y.t >= B.legPullAt) this.yankPull(Y);
+    }
+    this.yanks = this.yanks.filter(Y => !Y.done);
+  }
+  endYank(Y) {
+    Y.done = true;
+    const c = Y.v.climb; if (c && c.yank === Y) { c.yank = null; c.tug = 0; }
+    if (Y.a.climb) Y.a.climb.yanking = false;
+  }
+  yankPull(Y) {
+    const { a, v } = Y, m = this.m;
+    this.endYank(Y);
+    if (Y.from === 'ladder' && a.climb) { a.climbAnim = .35; a.climb.p = Math.max(0, a.climb.p - B.climbPullSlip); a.climb.rock = .4; if (a.climb.over != null) a.climb.over = null; }
+    this.knockOff(v, a, sgn(v.x - a.x) || (v.climb ? v.climb.side : a.face));
+    m.hitstop(.1);
+    m.emit(Y.from === 'floor' ? 'pullDown' : 'legPull', { a, v });
+  }
+  yankKick(Y) {
+    const { a, v } = Y, m = this.m, dir = sgn(a.x - v.x) || -(v.climb ? v.climb.side : 1);
+    this.endYank(Y);
+    v.climbAnim = .14;   // the kick (the pose's second half)
+    if (v.climb) v.climb.pullImm = m.time + B.legPullImm;
+    m.combat.damage(a, B.legPullKickHp, B.legPullKickStun, v, { src: 'climb' });
+    if (a.alive && a.st !== 'KO') {
+      if (Y.from === 'ladder' && a.climb) this.knockOff(a, v, dir);
+      else { a.atk = null; m.combat.launch(a, dir * 130, -150, dir * 2, v); }
+    }
+    m.hitstop(.1);
+    m.emit('legPullKick', { a, v, from: Y.from });
+  }
   // off the ladder or the wall: hurt by the height, and down for a long while
   knockOff(v, a, dir) {
     const m = this.m, c = v.climb, h = c ? c.p : .5;
@@ -10724,6 +10823,7 @@ class SpecialRules {
     const m = this.m;
     for (const o of m.fighters) {
       if (!f.isFoe(o) || !CLIMB.has(o.st) || !o.climb || o.climb.out || o.climb.p > B.climbPullMax || (o.st === 'LADDER' && this.ladder ? Math.abs(this.ladder.x - f.x) > B.ladderSideReach : Math.abs(o.x - f.x) > 46)) continue;
+      if (o.st === 'LADDER') return this.startYank(f, o, 'floor');   // the ladder: the leg is grabbed, then pulled (energy; L kicks free)
       f.face = sgn(o.x - f.x) || f.face; f.landT = .35;
       this.knockOff(o, f, o.st === 'CAGE_CLIMB' ? -o.climb.side : sgn(o.x - f.x) || f.face);
       m.emit('pullDown', { a: f, v: o });
@@ -11014,7 +11114,31 @@ return { MatchEvents };
 })();
 // ---- combat/MatchManager.js
 __m["combat/MatchManager.js"] = (function () {
-// One match: owns the fighters and systems, runs the rules of each mode, the referee and the win conditions.const { EntranceDirector } = __m["combat/Entrance.js"];const { pinFollowTick } = __m["combat/Dives.js"];const { catchTopRope } = __m["combat/RopeRecovery.js"];const { mash, holdStrength, holdGrip, aiMashK, pressK } = __m["combat/Mash.js"];const { Emitter, RNG, clamp, sgn } = __m["core/util.js"];const { BALANCE: B } = __m["data/balance.js"];const { CHARACTERS } = __m["data/characters.js"];const { resolveEntrance } = __m["data/entrances.js"];const { Arena, ARENAS } = __m["combat/arena.js"];const { Fighter, beginEnter, standUp } = __m["combat/CharacterController.js"];const { PhysicsSystem } = __m["combat/PhysicsSystem.js"];const { CombatSystem } = __m["combat/CombatSystem.js"];const { StunSystem } = __m["combat/StunSystem.js"];const { GrappleSystem } = __m["combat/GrappleSystem.js"];const { WrestlingMoveSystem } = __m["combat/WrestlingMoveSystem.js"];const { FinisherSystem } = __m["combat/FinisherSystem.js"];const { AnimationSystem } = __m["anim/AnimationSystem.js"];const { AIController } = __m["combat/AIController.js"];const { PropSystem } = __m["combat/Props.js"];const { ComboSystem } = __m["combat/ComboSystem.js"];const { AuxSystem } = __m["combat/AuxSystem.js"];const { SpecialRules, specialRules } = __m["combat/SpecialRules.js"];const { MatchEvents } = __m["combat/MatchEvents.js"];const { MOVES } = __m["data/moves.js"];
+// One match: owns the fighters and systems, runs the rules of each mode, the referee and the win conditions.
+const { EntranceDirector } = __m["combat/Entrance.js"];
+const { pinFollowTick } = __m["combat/Dives.js"];
+const { catchTopRope } = __m["combat/RopeRecovery.js"];
+const { mash, holdStrength, holdGrip, aiMashK, pressK } = __m["combat/Mash.js"];
+const { Emitter, RNG, clamp, sgn } = __m["core/util.js"];
+const { BALANCE: B } = __m["data/balance.js"];
+const { CHARACTERS } = __m["data/characters.js"];
+const { resolveEntrance } = __m["data/entrances.js"];
+const { Arena, ARENAS } = __m["combat/arena.js"];
+const { Fighter, beginEnter, standUp } = __m["combat/CharacterController.js"];
+const { PhysicsSystem } = __m["combat/PhysicsSystem.js"];
+const { CombatSystem } = __m["combat/CombatSystem.js"];
+const { StunSystem } = __m["combat/StunSystem.js"];
+const { GrappleSystem } = __m["combat/GrappleSystem.js"];
+const { WrestlingMoveSystem } = __m["combat/WrestlingMoveSystem.js"];
+const { FinisherSystem } = __m["combat/FinisherSystem.js"];
+const { AnimationSystem } = __m["anim/AnimationSystem.js"];
+const { AIController } = __m["combat/AIController.js"];
+const { PropSystem } = __m["combat/Props.js"];
+const { ComboSystem } = __m["combat/ComboSystem.js"];
+const { AuxSystem } = __m["combat/AuxSystem.js"];
+const { SpecialRules, specialRules } = __m["combat/SpecialRules.js"];
+const { MatchEvents } = __m["combat/MatchEvents.js"];
+const { MOVES } = __m["data/moves.js"];
 // a rumble or a battle royal is won by throwing people over the top rope: everybody in one must have a throw that does it
 // in a grab slot (the base K or any of the others). The computer's wrestlers get one; a career's player equips their own.
 const isThrow = id => !!(MOVES[id] && (MOVES[id].tags || []).includes('ringout'));
@@ -12881,7 +13005,7 @@ function spKey(cfg) {
 const SP_CARDS = {
   ladder: { name: '래더 매치', goal: () => '매달린 가방을 떼어 내면 승리. KO·핀폴은 없다.',
     how: k => `링 가운데 사다리 앞에서 ${k('grab')}로 펼치고 ${k('up')}로 오른다. 꼭대기에서 바늘이 초록 칸에 들 때 ${k('grab')}.`,
-    note: k => `오르는 상대는 ${k('grab')}로 끌어내리거나 사다리를 접어라 (에너지). 가방을 다 떼기 전에 맞으면 떨어진다.` },
+    note: k => `오르는 상대는 ${k('grab')}로 다리를 잡아 끌어내리거나(에너지 10) 사다리를 접어라. 다리를 잡히면 바로 ${k('dodge')}로 걷어차라. 가방을 다 떼기 전에 맞으면 떨어진다.` },
   cage: { name: '스틸 케이지', goal: () => 'KO·핀폴, 또는 철창 벽을 올라 넘어가면 승리.',
     how: k => `로프 끝에서 ${k('up')}로 철창을 오른다. 꼭대기를 넘어 바깥 바닥에 닿으면 탈출이다.`,
     note: k => `링 밖으로 던질 수 없고 장외 카운트도 없다. 오르는 상대는 ${k('grab')}로 끌어내려라.` },
@@ -15126,6 +15250,12 @@ class HUD {
         drawText(g, '매달림!', hx, hy - 7, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' });
         gauge(g, hx - 19, hy + 5, 38, 3, f.stun / f.maxStun, 'fin', { col: '#ffd65a', colD: '#3a2010' });
       }
+      if (f.st === 'LADDER' && f.climb && f.climb.yank && f.ctrl === 'human' && !f.climb.yank.tried) {   // the leg held: L over the climber, white while the kick can land
+        const Y = f.climb.yank, k = this.input.label('dodge'), kw = Math.max(11, textWidth(k, 11) + 6), y = hy - 34, live = Y.t >= B.legPullRevFrom && Y.t <= B.legPullRevTo;
+        if (live) rect(g, '#ffffff', hx - kw / 2 - 3, y - 3, kw + 6, 19);
+        keycap(g, k, hx - kw / 2, y, { bg: live ? '#9fd6ff' : '#5a6478' });
+        gauge(g, hx - 19, y + 17, 38, 3, 1 - Y.t / B.legPullAt, 'fin', { col: '#ff8a2b', colD: '#3a2010' });
+      }
       if (f.ropeRecovery && f.ctrl === 'human') {   // the key to press now, over the hanging body as well (it changes every 0.9 s), and how far up
         const R = f.ropeRecovery, y = hy - 34;
         if (R.paidAt !== null) drawText(g, '긴급 복귀!', hx, y + 2, { size: 11, align: 'c', color: '#3fe0d0', outline: '#05060f' });
@@ -15229,17 +15359,18 @@ class HUD {
         const M = o.st === 'LADDER' && o.climb && o.climb.p >= 1 ? o.climb.meter : o.st === 'CASE_HANG' && o.hang ? o.hang.meter : null;
         if (M) this.caseMeter(g, o, M, P0, camX);
       }
-      if (f.st === 'LADDER' && c) {
+      if (f.st === 'LADDER' && c && c.yank) P.push([[inp.label('dodge')], c.yank.tried ? '다리를 잡혔다!' : '다리를 잡혔다! 지금 걷어차기!']);
+      else if (f.st === 'LADDER' && c) {
         if (c.p >= 1 && !P0) P.push([[inp.label('atk')], '다이빙 (쓰러진 상대에게)'], [[inp.label('down')], '내려가기']);
         else if (c.p >= 1) P.push([[inp.label('grab')], `타이밍! ${P0.name || '가방'} ${P0.hits}/${P0.need}`], [[inp.label('left') + '/' + inp.label('right')], '내려갈 쪽'], [[inp.label('atk')], '공격·다이빙']);
-        else P.push([[inp.label('up')], '오르기'], [[inp.label('atk')], '주먹·발차기'], [[inp.label('grab')], '위 상대 다리 잡기']);
+        else P.push([[inp.label('up')], '오르기'], [[inp.label('atk')], '주먹·발차기'], [[inp.label('grab')], f.fin >= B.legPullCost ? `위 상대 다리 잡기 (에너지 ${B.legPullCost})` : `다리 잡기: 에너지 ${B.legPullCost} 필요`]);
         if (c.meter) this.caseMeter(g, f, c.meter, P0, camX);
       } else if (f.st === 'CASE_HANG' && f.hang) { P.push([[inp.label('grab')], `매달린 채 타이밍! ${P0.hits}/${P0.need}`]); if (f.hang.meter) this.caseMeter(g, f, f.hang.meter, P0, camX); }
       else if (f.side === 'in' && !f.link && Math.abs(f.x - L.x) < 74) {
         const foeOn = m.fighters.find(o => f.isFoe(o) && o.st === 'LADDER');
         if (L.state === 'folded') P.push([[inp.label('grab')], '사다리 펼치기']);
         else if (L.state === 'open') {
-          if (foeOn && foeOn.climb && foeOn.climb.p <= B.climbPullMax && Math.abs((SP.ladder ? SP.ladder.x : foeOn.x) - f.x) < (SP.ladder ? B.ladderSideReach : 46)) P.push([[inp.label('grab')], '끌어내리기!']);
+          if (foeOn && foeOn.climb && foeOn.climb.p <= B.climbPullMax && Math.abs((SP.ladder ? SP.ladder.x : foeOn.x) - f.x) < (SP.ladder ? B.ladderSideReach : 46)) P.push([[inp.label('grab')], f.fin >= B.legPullCost ? `다리 잡아 끌어내리기! (에너지 ${B.legPullCost})` : `끌어내리기: 에너지 ${B.legPullCost} 필요`]);
           else if (L.foldCd <= 0) P.push([[inp.label('grab')], f.fin >= B.ladderFoldCost ? `${foeOn ? '사다리 접기!' : '사다리 접기'} (에너지 ${B.ladderFoldCost})` : `사다리 접기: 에너지 ${B.ladderFoldCost} 필요`]);
           P.push([[inp.label('up')], '사다리 오르기']);
         }
@@ -15698,7 +15829,14 @@ return { drawDeckBack };
 // ---- render/SpecialRenderer.js
 __m["render/SpecialRenderer.js"] = (function () {
 // Special-match structures: the steel cage round the ring, the cell round the whole floor, the ladder and the case
-// hanging over the ring. Mesh walls are baked once per arena; the ladder and the case are drawn every frame.const { rect, line, glow } = __m["render/painter.js"];const { drawText } = __m["render/pixelfont.js"];const { BALANCE: B } = __m["data/balance.js"];const { J } = __m["anim/skeleton.js"];const { pillarX, pillarAt } = __m["combat/Unyielding.js"];const { drawWaveBack, drawWaveFront } = __m["render/WaveRenderer.js"];const { drawDeckBack } = __m["render/DeckRenderer.js"];
+// hanging over the ring. Mesh walls are baked once per arena; the ladder and the case are drawn every frame.
+const { rect, line, glow } = __m["render/painter.js"];
+const { drawText } = __m["render/pixelfont.js"];
+const { BALANCE: B } = __m["data/balance.js"];
+const { J } = __m["anim/skeleton.js"];
+const { pillarX, pillarAt } = __m["combat/Unyielding.js"];
+const { drawWaveBack, drawWaveFront } = __m["render/WaveRenderer.js"];
+const { drawDeckBack } = __m["render/DeckRenderer.js"];
 const mk = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 const cache = new WeakMap();
 // chain link: two diagonal dot lattices
@@ -17234,7 +17372,7 @@ const SHIP_MATCH = {
     { special: 'ladder', prize: 'key', title: '백안 1경기 — 래더 매치', rule: '사다리를 펼쳐 올라 케이지 열쇠를 먼저 떼어 내면 승리' },
     { mode: 'pin', falls: 2, rules: { ko: false, pin: true, ringOut: 'count' }, title: '백안 2경기 — 2핀폴 매치', rule: '먼저 두 번 폴을 따내면 승리 (KO 없음 · 링 밖 10카운트는 상대에게 1점)' },   // 2026-11-30: two pins (was two downs)
   ] },
-  mukhae: { floor: 8, opp: 'mukhae', title: '제2항해사 묵해 — 심해 극장', mode: 'single', rules: { ringOut: 'none' }, reward: 260000, fame: 20, lv: ['expert', 'expert'], aiBoost: .1, blackout: 1, rule: 'KO 승리 · 링 밖 카운트 없음 · 극장의 불이 꺼질 때가 있다' },
+  mukhae: { floor: 8, opp: 'mukhae', title: '제2항해사 묵해 — 심해 극장', mode: 'single', rules: { ringOut: 'none' }, reward: 260000, fame: 20, lv: ['expert', 'expert'], aiBoost: .1, blackout: { first: 16, every: 18 }, rule: 'KO 승리 · 링 밖 카운트 없음 · 극장의 불이 꺼질 때가 있다' },
   simyeonEx: { floor: 8, opp: 'simyeon', title: '부선장 심연 — 시범 경기', mode: 'single', rules: { ringOut: 'none' }, exhibition: { stopAt: .58, max: 95 }, reward: 0, fame: 0, lv: ['expert', 'expert'], rule: '짧은 시범 경기 · 결과는 기록에 남지 않는다' },
   simyeon: { floor: 9, opp: 'simyeon', title: '부선장 심연', reward: 350000, fame: 30, lv: ['expert', 'expert'], watcher: 'box', steps: [
     { special: 'cage', title: '심연 1경기 — 철창 매치', rule: '내려온 철창 안 · KO, 핀폴, 또는 철창을 넘어 탈출하면 승리' },
@@ -18587,7 +18725,40 @@ return { Tutorial, TutorialOffer, CHAPTERS, TUTORIAL };
 })();
 // ---- scenes/MatchScene.js
 __m["scenes/MatchScene.js"] = (function () {
-// A match on screen: simulation + camera + effects + sound + HUD + pause + results.const { VIEW_W, VIEW_H, clamp, damp, fmtTime, sgn, josa } = __m["core/util.js"];const { SIGNATURES, SPECIALS } = __m["data/combos.js"];const { AUX_HIT } = __m["data/auxMoves.js"];const { MatchManager, MODES } = __m["combat/MatchManager.js"];const { OCEAN_AD, ArenaRenderer } = __m["render/ArenaRenderer.js"];const { FighterRenderer } = __m["render/FighterRenderer.js"];const { Fx } = __m["render/Fx.js"];const { HUD } = __m["render/HUD.js"];const { UI } = __m["render/palette.js"];const { drawText, textWidth, wrapText } = __m["render/pixelfont.js"];const { drawProps, drawChairAt } = __m["render/PropRenderer.js"];const { propKind } = __m["combat/Props.js"];const { WEAPON_NAMES } = __m["combat/WeaponWar.js"];const { caseAt, drawSpecialBack, drawSpecialFront } = __m["render/SpecialRenderer.js"];const { drawWaveHud } = __m["render/WaveRenderer.js"];const { SPECIAL } = __m["combat/SpecialRules.js"];const { Lockstep } = __m["net/Lockstep.js"];const { newIntent } = __m["combat/CharacterController.js"];const { BodyCanvas } = __m["render/raster.js"];const { drawBody } = __m["render/body.js"];const { Actor } = __m["world/Actor.js"];const { FLOOR } = __m["world/locations.js"];const { Dialogue } = __m["world/Dialogue.js"];const { Tutorial } = __m["scenes/Tutorial.js"];const { rect } = __m["render/painter.js"];const { panel, menuList, fade, prompt } = __m["render/ui.js"];const { BALANCE: B } = __m["data/balance.js"];const { DIFFICULTY } = __m["combat/AIController.js"];const { J, JN, Joints } = __m["anim/skeleton.js"];const { drawPortrait } = __m["render/head.js"];const { LOOKS } = __m["data/looks.js"];const { Save } = __m["core/SaveManager.js"];const { MOVES } = __m["data/moves.js"];const { SYNERGY } = __m["data/synergy.js"];
+// A match on screen: simulation + camera + effects + sound + HUD + pause + results.
+const { VIEW_W, VIEW_H, clamp, damp, fmtTime, sgn, josa } = __m["core/util.js"];
+const { SIGNATURES, SPECIALS } = __m["data/combos.js"];
+const { AUX_HIT } = __m["data/auxMoves.js"];
+const { MatchManager, MODES } = __m["combat/MatchManager.js"];
+const { OCEAN_AD, ArenaRenderer } = __m["render/ArenaRenderer.js"];
+const { FighterRenderer } = __m["render/FighterRenderer.js"];
+const { Fx } = __m["render/Fx.js"];
+const { HUD } = __m["render/HUD.js"];
+const { UI } = __m["render/palette.js"];
+const { drawText, textWidth, wrapText } = __m["render/pixelfont.js"];
+const { drawProps, drawChairAt } = __m["render/PropRenderer.js"];
+const { propKind } = __m["combat/Props.js"];
+const { WEAPON_NAMES } = __m["combat/WeaponWar.js"];
+const { caseAt, drawSpecialBack, drawSpecialFront } = __m["render/SpecialRenderer.js"];
+const { drawWaveHud } = __m["render/WaveRenderer.js"];
+const { SPECIAL } = __m["combat/SpecialRules.js"];
+const { Lockstep } = __m["net/Lockstep.js"];
+const { newIntent } = __m["combat/CharacterController.js"];
+const { BodyCanvas } = __m["render/raster.js"];
+const { drawBody } = __m["render/body.js"];
+const { Actor } = __m["world/Actor.js"];
+const { FLOOR } = __m["world/locations.js"];
+const { Dialogue } = __m["world/Dialogue.js"];
+const { Tutorial } = __m["scenes/Tutorial.js"];
+const { rect } = __m["render/painter.js"];
+const { panel, menuList, fade, prompt } = __m["render/ui.js"];
+const { BALANCE: B } = __m["data/balance.js"];
+const { DIFFICULTY } = __m["combat/AIController.js"];
+const { J, JN, Joints } = __m["anim/skeleton.js"];
+const { drawPortrait } = __m["render/head.js"];
+const { LOOKS } = __m["data/looks.js"];
+const { Save } = __m["core/SaveManager.js"];const { MOVES } = __m["data/moves.js"];
+const { SYNERGY } = __m["data/synergy.js"];
 // told once per browser (Save 'tips'); when() runs every frame of a fight
 const tipSeen = (id, set) => { const T = Save.get('tips', {}) || {}; if (set) { T[id] = 1; Save.set('tips', T); } return !!T[id]; };
 const TIPS = [
@@ -18743,6 +18914,11 @@ class MatchScene {
     m.on('ladderRaise', e => { A.sfx('clang', { p: .6 }); fx.word('사다리를 펼친다', e.f.x, e.f.y - 96, '#c9d4ff', 1); });
     m.on('ladderUp', () => { A.sfx('clang', { p: .7 }); cheer(.5); });
     m.on('ladderDrop', () => { A.sfx('clang', { p: .5 }); });
+    m.on('legPullNoEnergy', e => { if (e.f.ctrl === 'human') { A.sfx('deny'); fx.word(`다리 잡기: 에너지 ${e.need} 필요`, e.f.x, e.f.y - 96, '#ff8a8a', 1); } });
+    m.on('legPullReach', e => { A.sfx('whoosh', { p: .6 }); });
+    m.on('legPullGrip', e => { A.sfx('grip'); fx.word('덥석!', e.v.x, e.v.y - 40, '#ffd65a', 1.4); });
+    m.on('legPullKick', e => { A.sfx('punch3'); S.shake(.35); fx.spark(e.a.x, e.a.y - 70, 1.3, '#ffffff'); fx.word('걷어찼다!', e.v.x, e.v.y - 100, '#9fd6ff', 2); cheer(1); });
+    m.on('legPullRevFail', e => { if (e.v.ctrl === 'human') fx.word('늦었다!', e.v.x, e.v.y - 96, '#ff8a8a', 1); });
     m.on('ladderFoldNoEnergy', e => { if (e.f.ctrl === 'human') { A.sfx('deny'); fx.word(`에너지 ${e.need} 필요`, e.f.x, e.f.y - 96, '#ff8a8a', 1); } });
     m.on('climbNoTarget', e => { if (e.f.ctrl === 'human') fx.word('닿는 상대가 없다', e.f.x, e.f.y - 110, '#c9d4ff', 1); });
     m.on('climbSlip', e => { fx.word('주르륵!', e.v.x, e.v.y - 90, '#ffd65a', 1); });
@@ -22798,7 +22974,14 @@ return { newWaveCine, worldCallCine, departureCine, stayCine, mentorCine, retire
 })();
 // ---- world/WorldScene.js
 __m["world/WorldScene.js"] = (function () {
-// Exploration: walk the facility and the harbour street, talk, use things, go through doors, start matches.const { meetCine, raidCine, raidWonCine, raidLostCine, allianceCine } = __m["world/brStory.js"];const { rvState, topHabit } = __m["world/rivalStory.js"];const { callOutDue, callOutCine, champGoal, reign } = __m["world/champion.js"];const { coachDue, coachCheck, coachSteps, coachSeen, coachQuiet, spCard, SOFA_HINT } = __m["world/coach.js"];const { rivalCallCine, rivalPreTalk, rivalAfterSteps, habitBellText, nightGymDue, nightGymCine, raidHelpDue, raidHelpLines } = __m["world/rivalScenes.js"];const { Career } = __m["world/CareerManager.js"];const { yahangSteps, yahangOf, fogClearsCine } = __m["world/yahang.js"];
+// Exploration: walk the facility and the harbour street, talk, use things, go through doors, start matches.
+const { meetCine, raidCine, raidWonCine, raidLostCine, allianceCine } = __m["world/brStory.js"];
+const { rvState, topHabit } = __m["world/rivalStory.js"];
+const { callOutDue, callOutCine, champGoal, reign } = __m["world/champion.js"];
+const { coachDue, coachCheck, coachSteps, coachSeen, coachQuiet, spCard, SOFA_HINT } = __m["world/coach.js"];
+const { rivalCallCine, rivalPreTalk, rivalAfterSteps, habitBellText, nightGymDue, nightGymCine, raidHelpDue, raidHelpLines } = __m["world/rivalScenes.js"];
+const { Career } = __m["world/CareerManager.js"];
+const { yahangSteps, yahangOf, fogClearsCine } = __m["world/yahang.js"];
 // the 선항 board in the halls, by the stage of the story (no quest, just the wall)
 function oceanAd(d) {
   const st = oceanState(d), w = waveOf(d);
@@ -22810,7 +22993,50 @@ function oceanAd(d) {
   if (d.flags && d.flags.champion) return 'A NEW CHAMPION HAS RISEN';
   if ((d.fame || 0) >= 20) return "DISCOVER THE WORLD'S STRONGEST";
   return 'OCEAN WRESTLING — WORLD TOUR';
-}const { prologueCine, bossStory, championshipTalk, CATCHPHRASE } = __m["world/prologue.js"];const { QUEST, QUEST_ITEMS, affOf, addAff, questDue, makeQuest, questActive, questDeadline, questAsk, questText, questReward } = __m["world/quests.js"];const { GEAR, gearNow, gearNext, tierOf, feeK, buyGear, gymOf, MECH_NAME, mechOf } = __m["world/gymGear.js"];const { waveOpen, visitor, discountVisitor, takeGift, MARKET } = __m["world/market.js"];const { SYNERGY, SYN_KIND, synName, needMoves } = __m["data/synergy.js"];const { BR, isBR, brState, brRival, brMeetDue, brRaidDue, brRaidLineup, brRaidResult, brLobbyFix, brRunInDue, brRunInMark, brMods, brAfterLine } = __m["world/blackRope.js"];const { VIEW_W, VIEW_H, clamp, damp, sgn, fmtMoney, josa, RNG, pick } = __m["core/util.js"];const { drawText, textWidth } = __m["render/pixelfont.js"];const { UI, mixHex } = __m["render/palette.js"];const { rect, glow } = __m["render/painter.js"];const { panel, gauge, icon, keycap, prompt, fade } = __m["render/ui.js"];const { BodyCanvas } = __m["render/raster.js"];const { drawBody, beltLook } = __m["render/body.js"];const { Joints, dimsFor, solveFK, toWorld, JN, J } = __m["anim/skeleton.js"];const { STANCES, stancePose, gaitPose, clip, hasClip, sampleClip } = __m["anim/clips.js"];const { updateTails } = __m["anim/AnimationSystem.js"];const { BALANCE: B } = __m["data/balance.js"];const { CHARACTERS } = __m["data/characters.js"];const { MOVES, FINISHERS } = __m["data/moves.js"];const { LOCATIONS, bakeLocation, drawWindows, streetFar, FLOOR, LOBBY_LAMPS, STREET_LAMPS } = __m["world/locations.js"];const { NPCS, peopleAt, talk, roomBanter, preFightLine, PRE } = __m["world/npcs.js"];const { Cutscene } = __m["world/Cutscene.js"];const { ceremonyCine, warningCine, invasionCine, specialTalk, afterSpecialCine, boardCine, haemuGate, haemuTalk, haemuDownCine, departureCine } = __m["world/wave1.js"];const { proposalCine, secondWaveCine, letterSteps, cageCine, GATE_LINES, SWAEPA_TALK, BAEGAN_TALK, AFTER_LINES, vipTalkCine, heugikStory, BAEGAN_BREAK, rescueCine, retreatTwoCine, welcomeCine } = __m["world/wave2.js"];const { cabinCine, pastCine, finalWaveCine, MUKHAE_GATE, MUKHAE_TALK, SIMYEON_EX_TALK, simyeonLeaves, SIMYEON_TALK, SIMYEON_GATE, simyeonDownCine, godongTalk, GODONG_TALK, godongDownCine, escapeCine, sinkingCine, fatesCine } = __m["world/wave3.js"];const { domeWrecked, yeokjoKnown } = __m["world/ocean.js"];const { OCEAN, FLOOR_PLAN, oceanState, waveOf, stateAtLeast, oceanDue, oceanStep, oceanSpecial, oceanWin, oceanOf, floorOpen, floorDone, maxFloor, nextNeed, hasTicket, canBoard, ticketPrice, giveTicket, chainOf, chainWin, chainReset, cleared, bossMissing } = __m["world/ocean.js"];const { FLOORS, SHIP_MATCH, matchStep, shipLoc, floorOfLoc, ESCAPE_X, SHIP_FREE, SHIP_DINER, SHIP_VIP, SHIP_PROPS, PROP_NAMES, tauntDue, tauntMark, shipFloorName } = __m["world/leviathan.js"];const { SHIP_GANGWAY } = __m["world/shipView.js"];const { LOOKS } = __m["data/looks.js"];const { Casino } = __m["world/casino.js"];const { isThrow } = __m["combat/MatchManager.js"];const { beggarState, beggarTalk, thanksSteps, lessonReady } = __m["world/beggar.js"];const { Dialogue } = __m["world/Dialogue.js"];const { SLOT_NAMES, saleOn, merchantOn, BUFF_NAMES, GANG, LEARNABLE, learnedText, OW, SLOT_KEY, slotOpen } = __m["world/CareerManager.js"];const Menus = __m["world/menus.js"];const { AUX, AUX_LESSON, AUX_SLOT3_LV, auxKeys } = __m["data/auxMoves.js"];const { Training } = __m["world/Training.js"];const { Actor } = __m["world/Actor.js"];const { HARBOR, harborRepaired, harborFull, harborLeft, harborRatio, worldReady, donate, signReport } = __m["world/harbor.js"];const { ENDINGS, canFinish, finishOptions, stayOk } = __m["world/endings.js"];const { newWaveCine, worldCallCine, stayCine, ENDING_CINES } = __m["world/endingStory.js"];const { EndingScene } = __m["scenes/EndingScene.js"];
+}
+const { prologueCine, bossStory, championshipTalk, CATCHPHRASE } = __m["world/prologue.js"];
+const { QUEST, QUEST_ITEMS, affOf, addAff, questDue, makeQuest, questActive, questDeadline, questAsk, questText, questReward } = __m["world/quests.js"];
+const { GEAR, gearNow, gearNext, tierOf, feeK, buyGear, gymOf, MECH_NAME, mechOf } = __m["world/gymGear.js"];
+const { waveOpen, visitor, discountVisitor, takeGift, MARKET } = __m["world/market.js"];
+const { SYNERGY, SYN_KIND, synName, needMoves } = __m["data/synergy.js"];
+const { BR, isBR, brState, brRival, brMeetDue, brRaidDue, brRaidLineup, brRaidResult, brLobbyFix, brRunInDue, brRunInMark, brMods, brAfterLine } = __m["world/blackRope.js"];
+const { VIEW_W, VIEW_H, clamp, damp, sgn, fmtMoney, josa, RNG, pick } = __m["core/util.js"];
+const { drawText, textWidth } = __m["render/pixelfont.js"];
+const { UI, mixHex } = __m["render/palette.js"];
+const { rect, glow } = __m["render/painter.js"];
+const { panel, gauge, icon, keycap, prompt, fade } = __m["render/ui.js"];
+const { BodyCanvas } = __m["render/raster.js"];
+const { drawBody, beltLook } = __m["render/body.js"];
+const { Joints, dimsFor, solveFK, toWorld, JN, J } = __m["anim/skeleton.js"];
+const { STANCES, stancePose, gaitPose, clip, hasClip, sampleClip } = __m["anim/clips.js"];
+const { updateTails } = __m["anim/AnimationSystem.js"];
+const { BALANCE: B } = __m["data/balance.js"];
+const { CHARACTERS } = __m["data/characters.js"];
+const { MOVES, FINISHERS } = __m["data/moves.js"];
+const { LOCATIONS, bakeLocation, drawWindows, streetFar, FLOOR, LOBBY_LAMPS, STREET_LAMPS } = __m["world/locations.js"];
+const { NPCS, peopleAt, talk, roomBanter, preFightLine, PRE } = __m["world/npcs.js"];
+const { Cutscene } = __m["world/Cutscene.js"];
+const { ceremonyCine, warningCine, invasionCine, specialTalk, afterSpecialCine, boardCine, haemuGate, haemuTalk, haemuDownCine, departureCine } = __m["world/wave1.js"];
+const { proposalCine, secondWaveCine, letterSteps, cageCine, GATE_LINES, SWAEPA_TALK, BAEGAN_TALK, AFTER_LINES, vipTalkCine, heugikStory, BAEGAN_BREAK, rescueCine, retreatTwoCine, welcomeCine } = __m["world/wave2.js"];
+const { cabinCine, pastCine, finalWaveCine, MUKHAE_GATE, MUKHAE_TALK, SIMYEON_EX_TALK, simyeonLeaves, SIMYEON_TALK, SIMYEON_GATE, simyeonDownCine, godongTalk, GODONG_TALK, godongDownCine, escapeCine, sinkingCine, fatesCine } = __m["world/wave3.js"];
+const { domeWrecked, yeokjoKnown } = __m["world/ocean.js"];
+const { OCEAN, FLOOR_PLAN, oceanState, waveOf, stateAtLeast, oceanDue, oceanStep, oceanSpecial, oceanWin, oceanOf, floorOpen, floorDone, maxFloor, nextNeed, hasTicket, canBoard, ticketPrice, giveTicket, chainOf, chainWin, chainReset, cleared, bossMissing } = __m["world/ocean.js"];
+const { FLOORS, SHIP_MATCH, matchStep, shipLoc, floorOfLoc, ESCAPE_X, SHIP_FREE, SHIP_DINER, SHIP_VIP, SHIP_PROPS, PROP_NAMES, tauntDue, tauntMark, shipFloorName } = __m["world/leviathan.js"];
+const { SHIP_GANGWAY } = __m["world/shipView.js"];
+const { LOOKS } = __m["data/looks.js"];
+const { Casino } = __m["world/casino.js"];
+const { isThrow } = __m["combat/MatchManager.js"];
+const { beggarState, beggarTalk, thanksSteps, lessonReady } = __m["world/beggar.js"];
+const { Dialogue } = __m["world/Dialogue.js"];
+const { SLOT_NAMES, saleOn, merchantOn, BUFF_NAMES, GANG, LEARNABLE, learnedText, OW, SLOT_KEY, slotOpen } = __m["world/CareerManager.js"];
+const Menus = __m["world/menus.js"];
+const { AUX, AUX_LESSON, AUX_SLOT3_LV, auxKeys } = __m["data/auxMoves.js"];
+const { Training } = __m["world/Training.js"];
+const { Actor } = __m["world/Actor.js"];
+const { HARBOR, harborRepaired, harborFull, harborLeft, harborRatio, worldReady, donate, signReport } = __m["world/harbor.js"];
+const { ENDINGS, canFinish, finishOptions, stayOk } = __m["world/endings.js"];
+const { newWaveCine, worldCallCine, stayCine, ENDING_CINES } = __m["world/endingStory.js"];
+const { EndingScene } = __m["scenes/EndingScene.js"];
 const P = new Float32Array(16);
 class WorldScene {
   constructor(game, career, o = {}) {
@@ -23903,7 +24129,9 @@ class WorldScene {
         arenaOver: { watcher: M.watcher && !stateAtLeast(d, 'FLOOR_9_CLEARED') ? M.watcher : null, bossCage: n === 7 && bossMissing(d) ? 1 : 0 }, entrances: c.entranceOpt(kind, o, this.game.settings), talk: (SHIP_TALK[key] || (() => null))(), preTalk: (SHIP_PRE[key] || (() => null))(d, o.step || 0), events: [] };
       if (M.bossDownWins) cfg.bossDownWins = 1;
       if (key === 'haemu') cfg.events.push({ kind: 'coachChair', when: 'foeLosing', below: .45, coachName: '선항 선원' });
-      if (M.blackout) cfg.events.push({ kind: 'lightsOut', at: 34 }, { kind: 'lightsOut', at: 82 });
+      // 묵해's theatre: the lights go out first at blackout.first s, then every blackout.every s (2026-12-05: was 34 s and 82 s only,
+      // and most of his matches end near 70 s)
+      if (M.blackout) { const BO = Object.assign({ first: 34, every: 48 }, typeof M.blackout === 'object' ? M.blackout : {}); for (let t = BO.first; t < 600; t += BO.every) cfg.events.push({ kind: 'lightsOut', at: t }); }
       if (M.exhibition) Object.assign(cfg, { exhibition: Object.assign({ foe: M.opp }, M.exhibition), entrances: { short: 0, only: [M.opp] }, blackIn: 2.2 });
       if (M.opp === 'godong') cfg.bossPhases = { by: ['fall'], max: 4, names: ['', '노도', '해일', '대양'] };
       if (key === 'simyeon' && (o.step || 0) === 1) cfg.bossPhases = { by: ['hp'], max: 2, names: ['', '심해의 압력'] };
