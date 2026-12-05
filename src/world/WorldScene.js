@@ -1036,7 +1036,7 @@ export class WorldScene {
     const c = this.c, d = c.d, F = d.moves.front || {}, known = d.known.filter(isThrow), id = known[0];
     const open = ['q', 'e', 'r', 'fk'].find(s => slotOpen(d, s) && !F[s]);
     const go = s => { c.equipMove('front', s, id); c.save(); this.toast(`${MOVES[id].name} → ${SLOT_KEY[s]} 칸에 장착`, '#6be38a'); this.startMatch(kind, offer); };
-    const L = [{ who: 'staff', text: '잠깐만요! 로열럼블은 상대를 톱로프 너머로 던져야 끝나는 경기예요.' }, { who: 'staff', text: '상대를 던지는 기술(링아웃 던지기)을 잡기 칸(K)이나 추가 칸에 넣어야 참가할 수 있어요.' }];
+    const L = [{ who: 'staff', text: '로열럼블에서는 로프 가까이에서 바깥쪽을 보고 던져야 상대가 톱로프를 넘어가요.' }, { who: 'staff', text: '들어 던지기를 잡기 칸(K)이나 추가 칸에 넣어야 참가할 수 있어요.' }];
     if (!id) return L.concat([{ who: 'staff', text: '던지는 기술을 아직 모르시네요. 백 관장님께 먼저 배워 오세요.' }]);
     const opts = [];
     if (open) opts.push({ label: `빈 칸(${SLOT_KEY[open]})에 '${MOVES[id].name}' 넣고 참가`, act: () => go(open) });

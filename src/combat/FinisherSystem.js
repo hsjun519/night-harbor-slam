@@ -10,7 +10,7 @@ export class FinisherSystem {
     if (!F || f.fin < B.finMax) return false;
     // a helpless foe in reach: no need for the attempt phase
     const target = m.grapple.grabTarget(f), g = target && target.inv <= 0 ? target : null;
-    const waiting = !g && f.nearestFoe(Math.max(125, F.reach + 28), v => v.side === f.side && v.fsm.is('DOWN', 'GET_UP', 'PINNED') && Math.abs(v.y - f.y) < 40);
+    const waiting = F.type !== 'dive' && !g && f.nearestFoe(Math.max(125, F.reach + 28), v => v.side === f.side && v.fsm.is('DOWN', 'GET_UP', 'PINNED') && Math.abs(v.y - f.y) < 40);
     f.faceFoe(220);
     if (!f.set('FINISHER')) return false;
     f.vx = 0;
@@ -47,7 +47,13 @@ export class FinisherSystem {
     else if (why === 'blocked') { f.hsKind = 'stand'; f.hs = .75; f.set('HITSTUN', { force: true, clip: 'hitHeavy' }); f.vx = -f.face * 140; }
     else this.m.combat.stagger(f, .8, null);
   }
-  catchable(v, strike) { return v.alive && !v.link && v.inv <= 0 && !(v.st === 'DODGE' && v.invDodge) && (STATES[v.st].hit || v.st === 'STAGGER' || (v.st === 'DOWN' && !v.rag && v.grabImm <= 0)) && (!v.rag || strike) && v.st !== 'PERCH'; }
+  catchable(v, type) {
+    const dive = type === 'dive';
+    if (!v.alive || v.link || v.ropeRecovery || (!dive && v.inv > 0) || (v.st === 'DODGE' && v.invDodge) || v.st === 'PERCH') return false;
+    if (dive && v.fsm.is('GET_UP', 'DOWN', 'PINNED')) return !v.rag || v.rag.ground;
+    if (v.rag && type !== 'strike' && !dive) return false;
+    return STATES[v.st].hit || v.st === 'STAGGER' || (v.st === 'DOWN' && !v.rag && v.grabImm <= 0);
+  }
   control(f, I, dt) {
     const P = f.finPhase, m = this.m;
     if (!P) { f.set('IDLE', { force: true }); return; }
@@ -61,7 +67,7 @@ export class FinisherSystem {
       }
       f.face = sgn(v.x - f.x) || f.face;
       const swing = v.protect > 0 && v.alive && !v.link && v.fsm.is('ATTACK', 'GRAB');   // still protected from getting up, but swinging or reaching: the readied finisher reads it
-      if (!v.fsm.is('DOWN', 'GET_UP', 'PINNED') && (swing || this.catchable(v, F.type === 'strike'))) {
+      if (!v.fsm.is('DOWN', 'GET_UP', 'PINNED') && (swing || this.catchable(v, F.type))) {
         // readied: the moment they can be caught, a foe still in reach is caught at once (2026-11-30: it used to charge first and was
         // hit out of it); one who stepped away is run down with a short charge
         const reach = F.type === 'dive' ? F.reach : Math.max(F.reach, B.grabRange) + B.finWaitReach;
@@ -76,7 +82,11 @@ export class FinisherSystem {
       const T = P.direct ? .34 : P.quick ? .16 : F.type === 'quake' ? .55 : F.type === 'stance' ? .2 : .42;
       if (P.t < T * .8) { const n = P.locked ? P.target : f.nearestFoe(400); if (n) f.face = sgn(n.x - f.x) || f.face; }
       if (P.t >= T) {
-        if (P.direct) { const v = P.target; if (v && v.alive && v.inv <= 0 && !v.link && m.grapple.canReach(f, v) && (v.grabbable || this.catchable(v))) { this.connect(f, v, F, false); return; } this.miss(f, 'gone'); return; }
+        if (P.direct) {
+          const v = P.target;
+          if (v && m.grapple.canReach(f, v) && (this.catchable(v, F.type) || (v.alive && !v.link && v.inv <= 0 && v.grabbable))) { this.connect(f, v, F, false); return; }
+          this.miss(f, 'gone'); return;
+        }
         P.stage = F.type === 'stance' ? 'stance' : F.type === 'dive' ? 'leap' : F.type === 'quake' ? 'lunge' : 'lunge'; P.t = 0;
         const n = P.locked ? P.target : f.nearestFoe(420);
         P.tx = n ? n.x : f.x + f.face * 120;
@@ -89,7 +99,7 @@ export class FinisherSystem {
       const T = F.type === 'strike' ? .36 : F.type === 'quake' ? .3 : .3;
       f.vx = f.face * (F.type === 'strike' ? 330 : 270) * (1 - P.t / T * .4);
       for (const v of m.fighters) {
-        if (P.locked && v !== P.target || !f.isFoe(v) || v.side !== f.side || !this.catchable(v, F.type === 'strike')) continue;
+        if (P.locked && v !== P.target || !f.isFoe(v) || v.side !== f.side || !this.catchable(v, F.type)) continue;
         const dx = (v.x - f.x) * f.face;
         if (dx > -14 && dx < 40 && Math.abs(v.y - f.y) < (F.type === 'strike' ? 46 : 30)) {
           if (v.st === 'GUARD' && v.face === -f.face && F.type === 'strike') { m.combat.damage(v, 4, 20, f, { chip: true }); m.hitstop(.12); m.emit('block', { a: f, v, d: { lv: 3 }, x: v.x, y: v.y - 50 }); this.miss(f, 'blocked'); return; }
@@ -105,7 +115,7 @@ export class FinisherSystem {
     if (P.stage === 'leap') {
       const down = f.vy > 0;
       for (const v of m.fighters) {
-        if (P.locked && v !== P.target || !f.isFoe(v) || v.side !== f.side || !this.catchable(v, true)) continue;
+        if (P.locked && v !== P.target || !f.isFoe(v) || v.side !== f.side || !this.catchable(v, F.type)) continue;
         if (Math.abs(v.x - f.x) < 38 && down && f.y > v.y - 74) { f.y = v.ground ? v.y : f.y; f.ground = true; f.vx = f.vy = 0; f.y = m.arena.ground(f.x, f.y, f.side); if (v.rag) { v.dropRag(); v.y = f.y; } this.connect(f, v, F, true); return; }
       }
       if (f.ground && P.t > .1) this.miss(f, 'crash');

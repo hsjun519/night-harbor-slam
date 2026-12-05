@@ -358,8 +358,12 @@ try {
   const rv = await ev(`return JSON.stringify(__NHS.game.scene.c.d.revenge)`);
   check(r.scene === 'WorldScene' && r.loc === 'basement' && rv === 'null', 'after the revenge match: back in the basement, revenge settled', JSON.stringify(r) + ' ' + rv);
   await step(50); await tap('Enter'); await step(6); r = await advanceDialog();
+  // whatever the revenge match taught may complete a 시너지 pair: 백 관장's first-시너지 visit (and its free lesson) is not
+  // what this part checks, so it is put off; any other visit due in the lobby is answered first
+  await ev(`const W=__NHS.game.scene; W.c.d.flags.synTutorDue=null; return 1`);
   // ---- vending machine: three a day
   r = await walk('KeyA', q => q.prompt && q.prompt.startsWith('door:'), 1500); await tap('KeyF'); await step(50);
+  await coachVisits(); r = await advanceDialog();
   await ev(`const W=__NHS.game.scene; W.c.d.fatigue=60; W.c.d.money=60000; W.c.d.flags.vend=null; return 1`);
   r = await st();
   r = await walk(r.x > 647 ? 'KeyA' : 'KeyD', q => q.prompt && q.prompt.includes('자판기'), 3000);

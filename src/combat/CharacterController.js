@@ -12,6 +12,7 @@ import { StateMachine, STATES } from './StateMachine.js';
 import { keepsProp, propKind } from './Props.js';
 import { springboard } from './ComboSystem.js';
 import { getUpStun } from './StunSystem.js';
+import { recoverOnRope } from './RopeRecovery.js';
 import { diveSteer, diveLand } from './Dives.js';
 import { attackHabit, readsBlow } from '../data/habits.js';
 import { habitReady, habitMark } from './HabitRead.js';
@@ -79,6 +80,7 @@ export class Fighter {
     if (to === 'IDLE' || to === 'MOVE') this.whip = null;
     if (to !== 'LADDER' && to !== 'CAGE_CLIMB') this.climb = null;
     if (to !== 'CASE_HANG') this.hang = null;
+    if (to !== 'HANG' && to !== 'ENTER_RING') this.ropeRecovery = null;
     if (to !== 'GUARD') this.guardT = 0;
     if (from === 'ROPE_HUNG' && to !== 'ROPE_HUNG') { this.ropeHung = null; this.hangImm = B.ropeHangImm; this.match.emit('ropeUnhang', { f: this, to }); }   // not again for a while
     if (from === 'FINISHER' && to !== 'FINISHER') this.finPhase = null;
@@ -424,13 +426,10 @@ export const CONTROL = {
     if (f.consume('jump')) { f.face = -out; f.vy = -B.jump * .8; f.vx = -out * 120; f.ground = false; f.set('JUMP'); m.emit('jump', { f }); return; }
     if (I.down || f.t > B.perchTime || f.consume('grab') || f.consume('dodge')) { f.face = -out; f.vy = -60; f.vx = -out * 60; f.ground = false; f.set('FALL', { force: true }); }
   },
-  HANG(f, I, dt) {
+  HANG(f, I) {
     const ar = f.arena, left = f.x < ar.mid;
     f.x = left ? ar.ropeL - 9 : ar.ropeR + 9; f.y = ar.matY + 26; f.vx = f.vy = 0; f.ground = true; f.face = left ? 1 : -1;
-    f.hangT -= dt;
-    f.hangMash = (f.hangMash || 0) + mashInput(f) * .14 + ((I.up || sgn(I.mx) === f.face && Math.abs(I.mx) > .3) ? dt * .9 : 0);
-    if (f.t > .25 && f.hangMash >= 1) { f.hangMash = 0; beginEnter(f); return; }
-    if (f.hangT <= 0 || (I.down && f.t > .4)) { f.hangMash = 0; f.ground = false; f.vy = 20; f.side = 'out'; f.set('FALL', { force: true }); f.match.emit('hangFail', { f }); }
+    if (recoverOnRope(f, I)) { f.clearBuf(); beginEnter(f); }
   },
   APRON(f, I, dt) {
     const ar = f.arena, left = f.x < ar.mid, inward = left ? 1 : -1;
@@ -452,9 +451,13 @@ export const CONTROL = {
   },
   ROPE_HUNG(f, I, dt) { f.match.aux.hungTick(f, I, dt); },
   ENTER_RING(f, I, dt) {
-    const ar = f.arena, e = f.enter, k = clamp(f.t / .55, 0, 1), s = k * k * (3 - 2 * k);
+    const ar = f.arena, e = f.enter, k = clamp(f.t / B.ringEnterTime, 0, 1), s = k * k * (3 - 2 * k);
     f.x = e.x0 + (e.x1 - e.x0) * s; f.y = e.y0 + (ar.matY - e.y0) * Math.min(1, s * 1.7) - Math.sin(k * Math.PI) * 14; f.vx = f.vy = 0; f.ground = true; f.side = k > .5 ? 'in' : f.side;
-    if (k >= 1) { f.side = 'in'; f.y = ar.matY; f.x = e.x1; f.inv = Math.max(f.inv, .25); f.enter = null; f.set('IDLE'); }
+    if (k >= 1) {
+      const R = f.ropeRecovery;
+      f.side = 'in'; f.y = ar.matY; f.x = e.x1; f.inv = Math.max(f.inv, .25); f.enter = null; f.set('IDLE');
+      if (R) { f.clearBuf(); f.match.emit('hangReturn', { f, energy: R.paidAt !== null }); }
+    }
   },
   EXIT_RING(f, I, dt) {
     const ar = f.arena, e = f.enter, k = clamp(f.t / .5, 0, 1), s = k * k * (3 - 2 * k);

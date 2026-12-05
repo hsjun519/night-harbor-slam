@@ -5,6 +5,7 @@ import { STATES } from './StateMachine.js';
 import { propKind } from './Props.js';
 import { diveHitMul, diveToRopes, diveFloor } from './Dives.js';
 import { readRun } from './HabitRead.js';
+import { dropFromTopRope } from './RopeRecovery.js';
 
 export class CombatSystem {
   constructor(match) { this.m = match; }
@@ -38,9 +39,10 @@ export class CombatSystem {
         if (!a.atk || a.atk.def !== d) break;
         if (!a.isFoe(v) || !v.alive || a.atk.hit.has(v)) continue;
         const sd = STATES[v.st];
-        const floorHit = d.ground && (v.st === 'DOWN' || v.st === 'PINNED') && v.downClock !== undefined && !(v.rag && !v.rag.ground) && v.protect <= 0;
+        const floorHit = d.ground && (v.st === 'DOWN' || v.st === 'PINNED') && v.downClock !== undefined && !(v.rag && !v.rag.ground) && (d.dive || v.protect <= 0);
+        const risingHit = d.dive && v.st === 'GET_UP';
         const helpOut = (v.st === 'GRAB' || v.st === 'PIN') && !(v.link && v.link.kind === 'move' && v.link.committed);
-        if (!sd.hit && !floorHit && !helpOut) continue;
+        if (!sd.hit && !floorHit && !risingHit && !helpOut) continue;
         if (d.floorOnly && !floorHit) continue;
         if (v.st === 'HITSTUN' && v.hsKind === 'lie' && !d.ground && !d.lowHit && !d.air) continue;
         // a flying body can be juggled only twice, and not at all once it lies on the mat
@@ -54,7 +56,7 @@ export class CombatSystem {
   }
   resolve(a, v, d, hx, hy) {
     const m = this.m, dir = sgn(v.x - a.x) || a.face, facing = v.face === -dir;
-    if (v.inv > 0) { m.emit('immune', { a, v }); return 'inv'; }
+    if (v.inv > 0 && !d.dive) { m.emit('immune', { a, v }); return 'inv'; }
     if (v.st === 'ROPE_HUNG' && d.overRope && m.aux.hungCounter(v, a)) return 'counter';   // L just before the 로프 드롭킥 landed
     if (v.st === 'DODGE' && v.invDodge) {
       const tech = v.char.style === 'tech';
@@ -130,6 +132,7 @@ export class CombatSystem {
     m.hitstop(d.stop * (counterHit ? 1.3 : 1));
     m.emit('hit', { a, v, d, x: hx, y: hy, dir, counterHit, hp, combo: v.combo.n, armored: armored || finArmor });
     if (v.st === 'KO') return 'ko';
+    if (this.hitRopeRecovery(v, a)) return 'hit';
     if (d.pinFollow) a.pinFollow = { v, t: 0, bonus: d.pinFollow };   // the crossbody's and the moonsault's pin (Dives.pinFollowTick)
     // break someone else's grapple or pin
     if (v.link && v.link.kind !== 'move') m.grapple.breakLink(v.link, 'hit');
@@ -174,6 +177,7 @@ export class CombatSystem {
     m.emit('chairHit', { a, v, p: P, x: hx, y: hy });
     if (P) { P.swung = false; if (P.uses <= 0) m.props.breakProp(P); else if (!P.keep) { m.props.release(P, -dir * 70, -200); P.x = hx; P.y = hy - 10; } }
     if (v.st === 'KO' || !v.alive) return 'ko';
+    if (this.hitRopeRecovery(v, a)) return 'hit';
     if (v.link && v.link.kind !== 'move') m.grapple.breakLink(v.link, 'hit');
     if (v.link && v.link.kind === 'move' && v.link.a === v && !v.link.committed) m.wrestle.cancel(v.link, 'hit');
     if (v.st === 'PIN') m.breakPin('hit');
@@ -186,7 +190,7 @@ export class CombatSystem {
   react(a, v, d, dir, counterHit) {
     const kb = d.kb / v.stats.kbr * (100 / (60 + v.stats.weight * .4)), m = this.m;
     v.flash = .1; v.hitShake = .12 + d.lv * .03; v.expr = 'hurt'; v.exprT = .5;
-    const onPerch = v.st === 'PERCH' || v.st === 'CLIMB' || v.st === 'HANG' || v.st === 'APRON' || v.st === 'SEATED';
+    const onPerch = v.st === 'PERCH' || v.st === 'CLIMB' || v.st === 'APRON' || v.st === 'SEATED';
     if (v.st === 'LADDER' || v.st === 'CAGE_CLIMB') { m.special.struck(v, a, d, dir); return; }   // up the ladder: a step down; low or on the cage: off
     if (v.st === 'CASE_HANG') { m.special.dropHang(v, a); return; }
     if (v.st === 'SEATED') { const o0 = v.seat ? v.seat.face : (v.x < v.arena.mid ? -1 : 1), out = m.rules.cage ? -o0 : o0; v.seat = null; v.seatOver = !m.rules.cage; this.launch(v, out * 170, -120, out * 3, a); m.emit('seatKnock', { a, v }); return; }
@@ -195,7 +199,7 @@ export class CombatSystem {
       if (d.overRope) { const cage = !!m.rules.cage; v.seatOver = !cage; this.launch(v, out * 230, -230, out * 4, a); m.emit('ropeDropkickHit', { a, v, over: !cage }); return; }
       m.arena.press(out < 0 ? 'L' : 'R', 16); return;
     }
-    if (v.st === 'HANG' || v.st === 'APRON') { v.side = 'out'; this.launch(v, (v.x < v.arena.mid ? -1 : 1) * 120, -60, dir * 2, a); return; }
+    if (v.st === 'APRON') { v.side = 'out'; this.launch(v, (v.x < v.arena.mid ? -1 : 1) * 120, -60, dir * 2, a); return; }
     if (v.rag && v.st === 'HITSTUN') { v.juggle = (v.juggle || 0) + 1; const k = .55 / v.juggle; v.rag.kick(dir * kb * k, -(d.up || 90) * k, dir * 2); return; }
     if (d.lv >= 4 || !v.ground || onPerch || v.combo.n >= B.comboBreak) {
       this.launch(v, dir * kb * (onPerch ? .9 : 1), -(d.up || 90) / Math.sqrt(v.stats.kbr), dir * (d.up > 180 ? 5.5 : 3.2), a);
@@ -230,11 +234,23 @@ export class CombatSystem {
   knock(v, vx, vy, stun, a, hp = 0) {
     if (!v.alive || v.inv > 0 || v.link) return;
     this.damage(v, hp, stun, a, {});
-    if (v.st === 'KO') return;
+    if (v.st === 'KO' || this.hitRopeRecovery(v, a)) return;
     if (v.stun <= 0) { this.m.stun.breakStun(v, a, vx, vy, sgn(vx)); return; }
     this.launch(v, vx / Math.sqrt(v.stats.kbr), vy, sgn(vx) * 3, a);
   }
-  stunOnly(v, stun, a) { v.stun -= stun; if (v.breakGuard > 0) v.stun = Math.max(1, v.stun); v.regenDelay = B.stunRegenDelay; if (v.stun <= 0) this.m.stun.breakStun(v, a, 0, -120, 1); else { v.hs = .22; v.hsKind = 'stand'; v.set('HITSTUN', { force: true, clip: 'hitLow' }); } }
+  stunOnly(v, stun, a) {
+    if (v.ropeRecovery) { this.damage(v, 0, stun, a, {}); this.hitRopeRecovery(v, a); return; }
+    v.stun -= stun; if (v.breakGuard > 0) v.stun = Math.max(1, v.stun); v.regenDelay = B.stunRegenDelay;
+    if (v.stun <= 0) this.m.stun.breakStun(v, a, 0, -120, 1);
+    else { v.hs = .22; v.hsKind = 'stand'; v.set('HITSTUN', { force: true, clip: 'hitLow' }); }
+  }
+  hitRopeRecovery(v, a) {
+    if (!v.ropeRecovery) return false;
+    v.flash = .10; v.hitShake = .16; v.expr = 'hurt'; v.exprT = .5;
+    this.m.arena.press(v.x < this.m.arena.mid ? 'L' : 'R', 14);
+    if (v.stun <= 0) dropFromTopRope(v, a);
+    return true;
+  }
   stagger(v, t, a) { v.hs = t; v.set('STAGGER', { force: true }); v.vx *= .3; v.expr = 'dizzy'; v.exprT = t; if (a) v.lastHitBy = a; this.m.emit('stagger', { f: v }); }
   // a basic strike: no damage cut for repeats (dives, chair shots and the situational attacks still wear out)
   basic(a, d) {
@@ -263,7 +279,7 @@ export class CombatSystem {
     v.hp = Math.max(0, v.hp - hp); v.dmgTaken += real;
     if (real > 0) { const L = v.dmgLog || (v.dmgLog = []), t = this.m.time; L.push(t, real); while (L.length && t - L[0] > 6) L.splice(0, 2); }
     if (a) { a.dmgDealt += real; v.lastHitBy = a; }
-    if (stun > 0) { v.stun -= stun; if (v.breakGuard > 0 && v.stun < 1) v.stun = 1; }   // just after a strong down: hurt, not floored again
+    if (stun > 0) { v.stun -= stun; if (!v.ropeRecovery && v.breakGuard > 0 && v.stun < 1) v.stun = 1; }
     if (stun > 0 || real > 0) v.regenDelay = Math.max(v.regenDelay || 0, B.stunRegenDelay);   // any damage stops the gauge from coming back for a while
     if (real > 0) this.addFin(v, real * B.finTaken);
     if (v.hp <= 0 && !o.noKO) this.m.onZeroHp(v, a);

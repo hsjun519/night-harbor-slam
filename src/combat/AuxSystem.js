@@ -1,7 +1,7 @@
 // I: the situation key (2026-12-03). Moves that hang on where you are and what the foe is doing, kept off K (K had
 // nine jobs in one priority chain, so a catch turned into a shove and a grab into a dash move):
 //   - the dash move (번개 커터 / 돌파 태클): dashing into a standing foe; into one who just pressed L, their counter
-//   - 로프에 걸기 (a 보조 기술, free, 8 s between hangs): a foe who is down, staggering, being knocked back, dashing or
+//   - 로프에 걸기 (a 보조 기술, 8 s between hangs): a foe who is down, staggering, being knocked back, dashing or
 //     coming off the ropes is whipped onto the nearest rope the way they were going and hangs there 3 s (the clock
 //     starts when they are on it). A strike of yours that knocks them back can be cancelled into it (hitCancel). Their stun gauge cannot break while they hang, and nobody hangs them again for 5 s.
 //     No mashing out (2026-12-03, second list): the one way out early is L against a move, like any other reversal:
@@ -9,9 +9,9 @@
 //   - 반동 회전 킥 (I on a hung foe, energy 25; L in its window turns it round): the runner goes to the far rope, comes back off it and
 //     swings through for the 619. The hang clock stops meanwhile; a hit on the runner ends it (the foe gets free, the
 //     energy is gone). The rebound's speed is in the move's damage already and is not added again.
-//   - 반동 작살 (energy 20): coming off your own rope rebound, a low flight of about 170 px; a foe on their feet in the
+//   - 반동 작살: coming off your own rope rebound, a low flight of about 170 px; a foe on their feet in the
 //     way is taken down (the 돌파 태클's move), a miss lands face down for a long while
-//   - 역습 커터 (energy 15, the dash move's 6 s): somebody running or rebounding at you; the leap reaches 70 px for a
+//   - 역습 커터 (the dash move's 6 s): somebody running or rebounding at you; the leap reaches 70 px for a
 //     moment, so too early or too late lands on your back
 //   - 파도 굴리기 (free): from the corner top onto a foe on their feet; a grab, so a guard does not stop it; rolls into a
 //     pin where there are pins, otherwise damage and a down
@@ -44,7 +44,10 @@ export class AuxSystem {
       const hv = this.hungFoe(f);
       if (hv) { const c = this.reboundCheck(f, hv); out.push({ id: 'reboundKick', move: 'reboundKick', name: MOVES.reboundKick.name, cost: B.reboundKickCost, ok: c.ok, why: c.why, v: hv, run: () => this.reboundStart(f, hv) }); }
       const v = this.hangTarget(f);
-      if (v) out.push({ id: 'ropeHang', move: 'ropeHang', name: MOVES.ropeHang.name, cost: 0, ok: f.hangCd <= 0, why: f.hangCd > 0 ? `${Math.ceil(f.hangCd)}초 뒤에 다시` : '', v, run: () => this.ropeHang(f, v) });
+      if (v) {
+        const why = this.hangBlock(f);
+        out.push({ id: 'ropeHang', move: 'ropeHang', name: MOVES.ropeHang.name, cost: B.ropeHangCost, ok: !why, why, v, run: () => this.ropeHang(f, v) });
+      }
     }
     return out;
   }
@@ -175,11 +178,18 @@ export class AuxSystem {
     if (!ar.hasRing || f.side !== 'in') return null;
     return f.nearestFoe(range, o => Math.abs(o.y - f.y) < 30 && (anyFace || sgn(o.x - f.x) === f.face || Math.abs(o.x - f.x) < 20) && this.hangable(o) && !ar.open[this.hangDir(o) < 0 ? 'L' : 'R']);
   }
+  hangBlock(f) {
+    if (f.hangCd > 0) return `${Math.ceil(f.hangCd)}초 뒤에 다시`;
+    if (f.fin < B.ropeHangCost) return `에너지 ${B.ropeHangCost} 필요`;
+    return '';
+  }
   ropeHang(f, v) {
+    if (this.hangBlock(f)) return false;
     const m = this.m, dir = this.hangDir(v), lying = v.st === 'DOWN';
     if (Math.abs(v.x - f.x) > 2) f.face = sgn(v.x - f.x);
     const id = dir === f.face ? 'ropeHang' : 'ropeHangBack';   // the rope behind you: the reverse whip, spun round
     if (!m.wrestle.begin(f, v, lying ? ['liftUp', id] : [id], { noReverse: true, fromDown: lying })) return false;
+    f.fin -= B.ropeHangCost;
     f.hangCd = B.ropeHangCd;
     m.emit('ropeHangStart', { a: f, v, dir });
     return true;
@@ -189,7 +199,7 @@ export class AuxSystem {
   hitCancel(f) {
     const S = f.auxSet, m = this.m;
     f.auxWant = null;
-    if (!S || !S.has('ropeHang') || f.hangCd > 0 || !f.ground || f.prop || f.link || m.phase !== 'fight') return false;
+    if (!S || !S.has('ropeHang') || this.hangBlock(f) || !f.ground || f.prop || f.link || m.phase !== 'fight') return false;
     const v = this.hangTarget(f);
     if (!v) return false;
     f.atk = null; f.set('IDLE', { force: true });

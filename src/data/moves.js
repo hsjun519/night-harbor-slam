@@ -1,6 +1,7 @@
 // Wrestling moves. One entry = gameplay numbers + a two-person timeline. Add a move by adding an entry.
 import { EVOLUTION_MOVES } from './evolutionMoves.js';
 import { EVOLVED_FROM } from './mastery.js';
+import { BALANCE as B } from './balance.js';
 /* Timeline conventions (attacker faces right, feet at 0,0):
    A  attacker poses   [t, pose, ease]
    V  victim poses     [t, pose, ease]   (victim drawn with facing vf: -1 faces the attacker, 1 same way)
@@ -82,8 +83,8 @@ export const MOVES = {
     ev: [[.22, 'whoosh'], [.4, 'release']],
   },
   ringOut: {
-    name: '링아웃 던지기', pos: 'any', hp: 8, stun: 22, gain: 12, lift: 1.4, self: .3, desc: '로프 가까이에서 상대를 톱로프 너머로 던진다.', need: 'rope', tags: ['ringout'],
-    dur: 1.2, rel: .84, vf: -1, vel: [300, -250, 5], toRope: 1,
+    name: '들어 던지기', pos: 'any', hp: 8, stun: 22, gain: 12, lift: 1.4, self: .3, desc: '잡은 상대를 바라보는 방향으로 들어 던진다. 로프를 보고 가까이서 쓰면 링 밖으로 넘긴다.', tags: ['ringout'],
+    dur: 1.2, rel: .84, vf: -1, vel: B.liftThrowVelocity, noShift: true,
     A: [[0, HOLD_A], [.2, 'sp46 hd-22 a52/36 b60/30 t62/84 u18/74', 'io'], [.52, 'sp-8 hd-14 a168/8 b164/10 t12/10 u-14/10', 'out'], [.68, 'sp-22 hd-18 a178/10 b174/12 t20/20 u-20/20', 'io'], [.84, 'sp34 hd-14 a118/0 b122/0 t44/26 u-34/8', 'in'], [1.2, IDLE, 'io']],
     V: [[0, HOLD_V], [.2, 'sp24 hd0 a40/20 b60/20 t30/30 u20/30'], [.52, 'sp-10 hd-16 a140/20 b100/40 t30/20 u50/40'], [.84, 'sp-16 hd-18 a160/10 b140/20 t40/20 u10/40']],
     R: [[0, 24, 42, -20], [.2, 22, 40, 10], [.52, 4, 104, 88, 'out'], [.68, -2, 106, 86], [.84, 34, 100, 100, 'in']],

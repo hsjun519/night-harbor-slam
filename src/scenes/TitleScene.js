@@ -185,7 +185,7 @@ export class QuickScene {
     u.clearRect(0, 0, VIEW_W, VIEW_H);
     drawText(u, this.kind === 'practice' ? '연습 모드' : '빠른 경기', 20, 14, { scale: 2, color: '#ffd65a', bold: true, outline: '#05060f' });
     drawText(u, MODES[v.mode].desc, 20, 46, { size: 11, color: UI.dim });
-    if (v.mode === 'rumble') drawText(u, '잡은 뒤 상대 방향 + 잡기 → 링아웃 던지기', 20, 267, { size: 11, color: UI.dim });
+    if (v.mode === 'rumble') drawText(u, '잡은 뒤 바라보는 방향 + K로 들어 던지기 · 로프 가까이에서 넘기기', 20, 267, { size: 11, color: UI.dim });
     const R = this.rows();
     panel(u, 14, 66, 300, R.length * 19 + 14, { alpha: .92 });
     R.forEach((r, i) => {

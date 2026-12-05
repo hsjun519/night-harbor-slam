@@ -68,7 +68,7 @@ export class GrappleSystem {
     const m = this.m;
     f.face = sgn(run.x - f.x) || f.face; f.catchHold = 0; f.catchI = null;
     const S = this.catchSynergy(f, run, I), id = S ? SYNERGY[S].b : f.moves.catch || 'backBody';
-    return m.wrestle.start(f, run, id, { noReverse: true, whipCatch: true, synergy: S, power: S ? SYNERGY[S].power : 1 });
+    return m.wrestle.start(f, run, id, { noReverse: !S, whipCatch: true, synergy: S, power: S ? SYNERGY[S].power : 1 });
   }
   // a boss catches a jumping attack now and then (CombatSystem.resolve): more often the more it has met them lately, and
   // off a run or the ropes. On its feet, facing it, not busy; never a dive from the corner, a 보조 기술 or the rope dropkick
@@ -181,7 +181,14 @@ export class GrappleSystem {
     const ringOut = mv.tags?.includes('ringout');
     const ropeLeverage = ringOut && this.m.mode === 'rumble';
     if (!ropeLeverage && mv.lift < 9 && this.liftNeed(mv, v) > this.liftPower(f, v, mv)) return { ok: false, why: '너무 무겁다' };
-    if (mv.need === 'rope') { const ar = this.m.arena; if (!ar.hasRing || f.side !== 'in') return { ok: false, why: '링 안에서만' }; if (ringOut && this.m.rules.ringOutThrow === false) return { ok: false, why: '규칙상 불가' }; if (ar.nearRope(f.x).dist > 120) return { ok: false, why: '로프가 멀다' }; if (ar.open[ar.nearRope(f.x).side] && !ringOut) return { ok: false, why: '로프가 끊겼다' }; }
+    const ar = this.m.arena;
+    if ((ringOut || mv.need === 'rope') && (!ar.hasRing || f.side !== 'in')) return { ok: false, why: '링 안에서만' };
+    if (ringOut && this.m.rules.ringOutThrow === false) return { ok: false, why: '규칙상 불가' };
+    if (mv.need === 'rope') {
+      const near = ar.nearRope(f.x);
+      if (near.dist > 120) return { ok: false, why: '로프가 멀다' };
+      if (ar.open[near.side]) return { ok: false, why: '로프가 끊겼다' };
+    }
     if (mv.tags && mv.tags.includes('whip') && !this.m.arena.hasRing) return { ok: false, why: '로프 없음' };
     if (mv.tags && mv.tags.includes('whip') && f.side !== 'in') return { ok: false, why: '링 안에서만' };
     return { ok: true, why: '' };

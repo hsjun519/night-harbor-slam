@@ -28,7 +28,7 @@ export const STATES = {
   WHIPPED: { ko: '로프행', input: ['dodge'], hit: 1, grab: 1, next: ['IDLE', 'ATTACK', 'MOVE', 'STAGGER'] },
   CLIMB: { ko: '코너 오르기', input: [], hit: 1, next: ['PERCH', 'FALL'] },
   PERCH: { ko: '코너 위', input: ['attack', 'jump', 'guard', 'move'], hit: 1, next: ['AIR_ATTACK', 'FALL', 'JUMP'] },
-  HANG: { ko: '로프 매달림', input: ['jump', 'move', 'guard'], hit: 1, next: ['ENTER_RING', 'FALL'] },
+  HANG: { ko: '로프 매달림', input: ['attack', 'grab', 'dodge', 'fin'], hit: 1, next: ['ENTER_RING', 'FALL'] },
   LADDER: { ko: '사다리 위', input: ['move', 'jump', 'grab', 'guard', 'attack'], hit: 1, next: ['IDLE', 'FALL'] },
   CAGE_CLIMB: { ko: '철창 오르기', input: ['move', 'jump', 'grab', 'guard', 'attack'], hit: 1, next: ['PERCH', 'FALL', 'IDLE'] },
   CASE_HANG: { ko: '가방에 매달림', input: ['grab'], hit: 1, next: ['FALL', 'DOWN'] },

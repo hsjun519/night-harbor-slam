@@ -23,7 +23,7 @@ export class AIController {
     if (k) { const D = Object.assign({}, this.D), c = (v, lo, hi) => Math.max(lo, Math.min(hi, v)); D.react = c(D.react * (1 - k * .6), .1, .7); D.err = c(D.err - k * .2, 0, .6); D.pick = c(D.pick + k * .3, .2, 1); D.counter = c(D.counter + k * .15, 0, .5); D.guard = c(D.guard + k * .2, .05, .6); D.dodge = c(D.dodge + k * .15, 0, .5); D.punish = c(D.punish + k * .3, 0, .95); D.aggr = c(D.aggr + k * .25, .4, 1.3); D.rev = c(D.rev + k * .15, 0, .5); this.D = D; }
     this.tr = f.char.ai || {};
     this.goal = null; this.goalT = 0; this.planT = .2 + rng.next() * .3; this.mem = new Map(); this.note = '';
-    this.guardT = 0; this.wait = 0; this.comboWant = 0; this.lastSeenAtk = null; this.dodgeT = 0; this.mashT = 0; this.revPlanned = null; this.climbPlan = 0; this.behavior = null;
+    this.guardT = 0; this.wait = 0; this.comboWant = 0; this.lastSeenAtk = null; this.dodgeT = 0; this.mashT = 0; this.climbPlan = 0; this.behavior = null;
   }
   // ---- perception with reaction delay ----
   observe() {
@@ -57,7 +57,7 @@ export class AIController {
     if (f.st === 'SEATED') { this.mash(dt, .7); return; }
     if (f.st === 'ROPE_HUNG') { this.hungRead(); return; }
     if (f.autoRun) return;   // the 반동 회전 킥 run drives itself
-    if (f.st === 'HANG') { if (this.rng.chance(dt * (2 + this.D.mash * .3))) I.up = true; this.mash(dt, .8); return; }
+    if (f.st === 'HANG') { this.recoverFromRope(); return; }
     if (f.st === 'APRON') {   // springboard onto somebody lying in the ring, or climb back in
       if (f.t < .1) this.apronPick = null;
       if (this.apronPick == null) this.apronPick = f.nearestFoe(300, o => o.side === 'in' && o.st === 'DOWN') && this.rng.chance(.45 + this.D.pick * .4) ? 'spring' : 'in';
@@ -174,10 +174,15 @@ export class AIController {
     }
     // reversal: press L inside the window if we noticed it in time
     if (!L.rev.tried && !L.committed && !L.noReverse && !L.move.roll) {
-      const mv = L.move, lead = mv.revAt ? mv.revAt[0] : B.reversalLead, win = mv.revAt ? mv.revAt[1] - mv.revAt[0] : B.reversalWindow;
-      if (this.revPlanned == null) this.revPlanned = (!mv.revMove || f.fin >= (mv.revCost || 0)) && this.rng.chance(this.D.rev * (L.fin ? .5 : 1) * (f.char.style === 'tech' ? 1.3 : 1) * (mv.revMove && mv.revCost ? 1.6 : 1) * (f.studied && readsMove(f.studied, L) && habitReady(f.match, f) ? B.habitRev : 1)) ? lead + this.D.react * .4 + this.rng.next() * win * .8 : -1;
-      if (this.revPlanned > 0 && L.t >= this.revPlanned) { this.tap('dodge'); this.revPlanned = null; }
-    } else this.revPlanned = null;
+      const mv = L.move;
+      if (L.rev.aiAt == null) {
+        const [lead, win] = f.match.wrestle.reversalTiming(L);
+        const chance = this.D.rev * (L.fin ? .5 : 1) * (f.char.style === 'tech' ? 1.3 : 1) * (mv.revMove && mv.revCost ? 1.6 : 1)
+          * (f.studied && readsMove(f.studied, L) && habitReady(f.match, f) ? B.habitRev : 1);
+        L.rev.aiAt = (!mv.revMove || f.fin >= (mv.revCost || 0)) && this.rng.chance(chance) ? lead + Math.min(win * .8, this.D.react * .4 + this.rng.next() * win * .65) : -1;
+      }
+      if (L.rev.open && L.rev.aiAt > 0 && L.t >= L.rev.aiAt) this.tap('dodge');
+    }
   }
   // hung on the rope: nothing to mash; somebody running in for the 로프 드롭킥 is met with L now and then (once per run-in,
   // about as often as reversals)
@@ -195,6 +200,15 @@ export class AIController {
     this.kickAt = clamp(.4 + this.rng.next() * 1.2, 0, Math.max(0, three - p.need / rate - .15));
   }
   pinMash(p, dt) { if (p.t > (this.kickAt != null ? this.kickAt : 99)) return this.rng.chance(dt * this.D.mash * 1.4) ? 1 : 0; return this.rng.chance(dt * this.D.mash * .25) ? 1 : 0; }
+  recoverFromRope() {
+    const f = this.f, R = f.ropeRecovery, D = this.D;
+    if (R.paidAt !== null || f.t < R.keyAt + D.react) return;
+    const late = f.t >= B.hangTime - B.hangEnergyTime && R.progress < B.hangMashTarget;
+    if (f.fin >= B.hangEnergyCost && (late || f.nearestFoe(105, o => o.side === 'in'))) { this.tap('fin'); return; }
+    if ((R.aiPressAt || 0) > f.t || R.progress >= B.hangMashTarget) return;
+    R.aiPressAt = f.t + (.85 + this.rng.next() * .3) / (D.mash * 1.5);
+    if (!this.rng.chance(D.err * .45)) this.tap(R.key);
+  }
   wantsHangCancel() { return this.rng.chance(.03 + this.D.pick * .1); }   // rare: the 로프에 걸기 goal does most of its hanging
   wantsHang() { const f = this.f; return this.rng.chance(this.D.hang * .5 * (.55 + f.hp / f.maxHp * .7)); }
   // ---- goals ----
@@ -237,7 +251,7 @@ export class AIController {
     if (!f.prop && !tDown && t.side === f.side && dist > 90 && dist < 260 && f.fin >= B.dashSigCost && f.sigCd <= 0 && t.fsm.is('IDLE', 'MOVE', 'GUARD', 'TAUNT', 'STAGGER')) add('dashSig', 2.2 * D.pick * (.6 + (tr.aggr || .5)), t);
     // 로프에 걸기 on the same terms as a person (I, a 보조 기술 they carry), and what to do with a foe hung on the rope
     f.auxWant = null;
-    const hv = !f.prop && f.auxSet.has('ropeHang') && f.hangCd <= 0 && ar.hasRing && f.side === 'in' ? m.aux.hangTarget(f, 150, true) : null;
+    const hv = !f.prop && f.auxSet.has('ropeHang') && !m.aux.hangBlock(f) && ar.hasRing && f.side === 'in' ? m.aux.hangTarget(f, 150, true) : null;
     if (hv) add('ropeHang', 2.4 * D.pick * (.5 + (tr.air || .3)), hv);
     const hung = f.side === 'in' && !f.prop ? f.nearestFoe(600, o => o.st === 'ROPE_HUNG' && o.side === f.side && o.ropeHung && !o.ropeHung.pause) : null;
     if (hung) add('hungFoe', 9, hung);
@@ -249,8 +263,10 @@ export class AIController {
     // the foe went out of the ring: go after them (not where leaving the ring eliminates you)
     if (ar.hasRing && f.side === 'in' && t.side === 'out' && m.rules.ringOut !== 'elim' && m.rules.leave !== false && !t.entering && t.st !== 'ENTER_RING' && !(m.special && m.special.deck)) add(m.special && m.special.multi && m.rules.ringOut === 'count' ? 'ropeWait' : 'chaseOut', 5, t);   // (falls, the iron man: their count out is a fall for the one inside)   // (the deck: pins count up top only; CollapseDeck.aiChoose)
     if (m.rules.ringOut === 'elim' && ar.hasRing && f.side === 'in') for (const o of m.fighters) {
-      if (!f.isFoe(o) || o.eliminated || (o.st !== 'HANG' && o.st !== 'APRON')) continue;
-      add('knockOff', 14 - Math.abs(o.x - f.x) * .012, o);
+      if (!f.isFoe(o) || o.eliminated || (!o.ropeRecovery && o.st !== 'APRON')) continue;
+      const dist = Math.abs(o.x - f.x);
+      if (o.ropeRecovery && o.ropeRecovery.paidAt !== null && dist > 110) continue;
+      add('knockOff', 14 - dist * .012 + (o.ropeRecovery ? 2 * (1 - o.stun / o.maxStun) : 0), o);
     }
     // special matches: the case over the ring, the cage wall. B.climbAiInterfere weighs stopping the other one against going up yourself
     const SP = m.special, KI = B.climbAiInterfere;
@@ -374,11 +390,18 @@ export class AIController {
         if (g.t > 1.6 || f.stun > f.maxStun * .65) this.planT = 0;
         break;
       }
-      case 'grab':
+      case 'grab': {
         if (!t.grabbable) { this.planT = 0; break; }
+        // over the top rope ends it (2026-12-05: 들어 던지기 throws the way you face): come at a foe lying near a rope from the
+        // middle, so the hold faces that rope and the throw can clear it. Given up after a while if the way round is blocked
+        if (m.rules.ringOut === 'elim' && ar.hasRing && f.side === 'in' && g.t < 1.6 && Object.values(f.moves.front).some(id => MOVES[id]?.tags?.includes('ringout'))) {
+          const nr = ar.nearRope(t.x);
+          if (nr.dist < B.liftThrowRange + 40 && dir !== nr.dir) { this.move(t.x - nr.dir * 30, 4, Math.abs(t.x - nr.dir * 30 - f.x) > 120); break; }
+        }
         if (dist > B.grabRange - 10) this.move(t.x - dir * 30, 4, dist > 120);
         else if (this.wait <= 0) { f.face = dir; this.tap('grab'); this.wait = .3; }
         break;
+      }
       case 'stomp':
         if (t.st !== 'DOWN') { this.planT = 0; break; }
         if (dist > 40) this.move(t.x - dir * 30, 3); else if (this.wait <= 0) { f.face = dir; this.tap('atk'); this.wait = .55 + this.rng.next() * .4; }
@@ -395,7 +418,7 @@ export class AIController {
         break;
       }
       case 'ropeHang': {
-        if (f.hangCd > 0 || t.side !== f.side || !m.aux.hangable(t)) { this.planT = 0; break; }
+        if (m.aux.hangBlock(f) || t.side !== f.side || !m.aux.hangable(t)) { this.planT = 0; break; }
         if (dist > B.ropeHangRange - 10) this.move(t.x, B.ropeHangRange - 14, dist > 120);
         else { f.face = dir; if (f.fsm.is('IDLE', 'MOVE', 'GUARD')) { f.auxWant = 'ropeHang'; this.tap('aux'); this.goal = null; } }
         if (g.t > 2) this.planT = 0;
@@ -493,7 +516,7 @@ export class AIController {
         break;
       }
       case 'knockOff': {
-        if (t.st !== 'HANG' && t.st !== 'APRON') { this.planT = 0; break; }
+        if (!t.ropeRecovery && t.st !== 'APRON') { this.planT = 0; break; }
         const left = t.x < ar.mid, sx = left ? ar.ropeL + 15 : ar.ropeR - 15;
         if (Math.abs(f.x - sx) > 8) this.move(sx, 6, Math.abs(f.x - sx) > 110);
         else { f.face = left ? -1 : 1; if (this.wait <= 0 && f.fsm.is('IDLE', 'MOVE', 'ATTACK')) { this.tap('atk'); this.wait = .16 + this.rng.next() * .12 * (1 + D.err * 3); } }
@@ -605,15 +628,17 @@ export class AIController {
       const v = L.v, ar = m.arena;
       const choices = [];
       const preferThrow = m.mode === 'rumble' && ar.hasRing && f.side === 'in';
+      const throwDist = m.wrestle.throwRopeDistance(f);
+      const throwReach = B.liftThrowRange + B.grabWalk * f.stats.spd * .85 * Math.max(0, L.hold - .65);
       if (!preferThrow && f.fin >= B.finMax && this.rng.chance(D.pick)) { this.holdPlan = { fin: 1, at: .25 + this.rng.next() * .3 }; return; }
       for (const s of GRAB_SLOTS) {
         const id = f.moves.front[s], mv = MOVES[id];
         if (!mv) continue;
         const ringOut = mv.tags && mv.tags.includes('ringout'), elim = m.rules.ringOut === 'elim';
         const check = m.grapple.check(f, v, mv);
-        if (!check.ok && !(ringOut && elim && check.why === '로프가 멀다')) continue;
+        if (!check.ok) continue;
         let w = 1 + mv.hp * .08;
-        if (ringOut) w = preferThrow ? 18 : elim ? 14 : m.rules.ringOut === 'count' ? .4 : .1;
+        if (ringOut) w = elim && throwDist <= throwReach ? (preferThrow ? 18 : 14) : .4;
         if (mv.tags && mv.tags.includes('whip')) w = (this.tr.rope || .3) * 2;
         w *= 1 / (1 + (f.moveStale[id] || 0) * 1.2);
         if (!(ringOut && preferThrow) && mv.lift > f.stats.lift) w *= .5;
@@ -634,11 +659,11 @@ export class AIController {
     if (P.strikes > 0 && L.strikes < P.strikes) { this.tap('atk'); P.at = L.t + .3; return; }
     if (P.strike) { this.tap('atk'); this.holdPlan = null; return; }
     if (P.special) { this.tap('fin'); this.holdPlan = null; return; }
-    // rope moves need the ropes: drag the foe there first
-    if (MOVES[P.id] && MOVES[P.id].need === 'rope') { const nr = m.arena.nearRope(f.x); if (nr.dist > 100 && L.hold > .35) { f.intent.mx = nr.dir; return; } }
+    if (MOVES[P.id]?.tags?.includes('ringout') && m.rules.ringOut === 'elim' && m.wrestle.throwRopeDistance(f) > B.liftThrowRange - 12 && L.hold > .35) { f.intent.mx = f.face; return; }
+    // Rope-dependent moves still need to start near the ropes.
+    if (MOVES[P.id]?.need === 'rope') { const nr = m.arena.nearRope(f.x); if (nr.dist > 100 && L.hold > .35) { f.intent.mx = nr.dir; return; } }
     const I = f.intent;
     if (P.s === 'u') I.up = true; else if (P.s === 'd') I.down = true; else if (P.s === 'f') I.mx = f.face; else if (P.s === 'b') I.mx = -f.face; else if (['q', 'e', 'r', 'fk'].includes(P.s)) I.slot = P.s;
-    if (P.id === 'ringOut' || P.id === 'cornerSmash') { const nr = m.arena.nearRope(f.x); I.mx = P.s === 'f' ? f.face : P.s === 'b' ? -f.face : I.mx; void nr; }
     this.tap('grab');
     this.holdPlan = null;
   }
@@ -681,7 +706,7 @@ export class AIController {
   auxReact(dt) {
     const f = this.f, m = f.match;
     // 로프에 걸기 out of its own strike that landed (AuxSystem.hitCancel): the last hit of its chain or a big one, now and then
-    if (f.st === 'ATTACK' && f.atk && f.atk.connected && !f.atk.hangTry && (f.atk.chain === f.chain.length - 1 || f.atk.def.lv >= 3) && f.auxSet && f.auxSet.has('ropeHang') && f.hangCd <= 0 && m.aux.hangTarget(f)) {
+    if (f.st === 'ATTACK' && f.atk && f.atk.connected && !f.atk.hangTry && (f.atk.chain === f.chain.length - 1 || f.atk.def.lv >= 3) && f.auxSet && f.auxSet.has('ropeHang') && !m.aux.hangBlock(f) && m.aux.hangTarget(f)) {
       f.atk.hangTry = 1;
       if (this.wantsHangCancel()) { f.auxWant = 'ropeHang'; this.tap('aux'); this.note = '로프에 걸기'; return true; }
     }

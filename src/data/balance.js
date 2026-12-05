@@ -10,7 +10,7 @@ export const BALANCE = {
   dash: 272, dashSigCost: 15, dashSigCd: 6,
   // 로프에 걸기 (I, 2026-12-03): hung 3 s (J mashing takes up to 1 s off), 8 s between hangs, 5 s before the same foe can be
   // hung again; how far in from the rope the hung body stands; 반동 회전 킥: its energy and how long the run may take
-  ropeHangTime: 3, ropeHangBrace: .3, ropeHangBraceCd: .7, ropeHangCd: 8, ropeHangImm: 5, ropeHangRange: 66, ropeHangIn: 13, reboundKickCost: 25, reboundKickMax: 6,
+  ropeHangCost: 15, ropeHangTime: 3, ropeHangBrace: .3, ropeHangBraceCd: .7, ropeHangCd: 8, ropeHangImm: 5, ropeHangRange: 66, ropeHangIn: 13, reboundKickCost: 25, reboundKickMax: 6,
   // 공중 낚아채기 (2026-12-03, second list: 로프 반동 + 점프 + 드롭킥 beat the bosses too easily): a boss (f.boss, the computer)
   // on its feet and facing a jumping attack (not a dive from the corner) catches it airCatchBase of the time, airCatchPer
   // more for each one it has met in the last airCatchMemory s, airCatchRun more off a run or the ropes, airCatchMax at most;
@@ -21,7 +21,7 @@ export const BALANCE = {
   // the grapple move or finisher reversed habitRev times as often; at most habitMax answers a match, habitGap s apart
   habitAir: .5, habitRun: .45, habitDive: .6, habitRev: 2.2, habitMax: 3, habitGap: 6,
   // 반동 작살 (I coming off your own rope rebound) and 역습 커터 (I on somebody running at you; shares the dash move's 6 s)
-  ropeSpearCost: 20, cutterCounterCost: 15, cutterCounterRange: 170,
+  ropeSpearCost: 30, cutterCounterCost: 25, cutterCounterRange: 170,
   // 보조 기술 open a down (2026-12-04): the move does not use up the down's one move (pick them up for another), the down
   // lasts at least auxDown s, and a foe left lying gets up dazed (auxDazeT s of stagger, no invincibility). Once a down,
   // and not again on the same foe within auxOpenGap s. The same one again: -25% a time (to 50%). They give no energy
@@ -62,6 +62,8 @@ export const BALANCE = {
   catchRange: 84, catchEarly: 180, catchHold: .55, rebreakGuard: 4,
   grabRange: 50, grabHold: 2.7, grabEscape: 100, mashValue: 7.5, mashDecay: 11, carryEscape: .7, grabStrikeMax: 3, pickup: .32, switchTime: .22, reversalLead: .16, reversalWindow: .17, staggerTime: 1.0, shoveReach: 40,
   grabWalk: 46, carryHold: 4.8, carryWalk: 1.6,
+  finReversalHp: 1.65, finReversalGrabRange: 86,
+  liftThrowRange: 105, liftThrowVelocity: [156, -165, 5],
   // special matches. These balance going for the prize against stopping the other one.
   // ladder: height (its top and the case stay below the scoreboard), half spread of its feet, climb time, time to stand it up,
   // wait between two folds, energy (finisher gauge) a fold costs
@@ -158,7 +160,9 @@ export const BALANCE = {
   finMax: 100, finHit: 2.6, finTaken: .34, finCounter: 10, finPerfect: 6, finTaunt: 9, finMissKeep: .45, tauntTime: 1.0, hypeBonus: .28,
   // ring
   ringOutDamage: 4, countStep: 1.15, countMax: 10, outBackMulti: 1,   // outBackMulti: counts a second off the count out back in the ring, where a count out is a fall (else 4)
-  hangTime: 2.2, perchTime: 2.6, wallDamage: 3,
+  hangTime: 5, hangMashTime: 3, hangMashTarget: 12, hangKeyInterval: .9,
+  hangEnergyCost: 40, hangEnergyTime: 1, hangStunFloor: .22, ringEnterTime: .55,
+  perchTime: 2.6, wallDamage: 3,
   // pin
   // mashing (combat/Mash.js): J only, each press worth mashHuman for a person (it used to take J K L at once);
   // strength from mashShiftFrom up makes the key jump to K or L every mashShiftSlow..mashShiftFast s; a wrong key costs mashWrong

@@ -9,7 +9,7 @@
 import { BROKERS, TOPIC, Broker, RelayLink, clientId } from './Relay.js';
 
 const PREFIX = 'nhs-slam-v1-', ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const NET_V = 7;   // 6: the I key in the input bits (2026-12-03); 7: the two-phase stun rule, 반동 작살 and the situational openers (2026-12-04)
+export const NET_V = 9;   // 6: the I key in the input bits (2026-12-03); 7: the two-phase stun rule, 반동 작살 and the situational openers (2026-12-04); 8: 상황 기술 energy (로프에 걸기 15, 역습 커터 25, 반동 작살 30); 9: reversals in follow-ups, dives through get-up immunity, 들어 던지기 and the top-rope recovery (2026-12-05, Codex)
 export const PAGES_URL = 'hsjun519.github.io/night-harbor-slam';
 export const NET_WAIT = { p2p: 6000, server: 10000, relay: 14000, noRoom: 6000, silent: 70000 };
 export function newCode() { let s = ''; for (let i = 0; i < 5; i++) s += ALPHA[Math.floor(Math.random() * ALPHA.length)]; return s; }

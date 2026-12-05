@@ -154,6 +154,7 @@ const run = (m, n, each) => { for (let i = 0; i < n; i++) { if (each) each(i); m
 const hangFoe = (m, h, v, I, dir = 1) => {   // a staggered foe hung on the rope at `dir` (one rope or the other) by I
   const ar = m.arena;
   h.x = dir > 0 ? ar.ropeR - 150 : ar.ropeL + 150; h.face = dir; v.x = h.x + dir * 44; v.face = -dir; h.hangCd = 0;
+  h.fin = Math.max(h.fin, B.ropeHangCost);
   m.combat.stagger(v, 1.4, h); v.vx = 0;
   blank(I); I.aux = true; m.update(1 / 60);
   for (let i = 0; i < 200 && v.st !== 'ROPE_HUNG'; i++) { blank(I); m.update(1 / 60); }
@@ -180,13 +181,16 @@ const hangFoe = (m, h, v, I, dir = 1) => {   // a staggered foe hung on the rope
   const { m, h, v, I } = match(); const ar = m.arena;
   h.x = ar.ropeR - 150; h.face = 1; v.x = h.x + 44; v.face = -1;
   m.combat.stagger(v, 1.4, h); v.vx = 0;
-  const o = m.aux.options(h).map(x => x.id);
-  check(o.includes('ropeHang'), 'a staggering foe in front: I offers 로프에 걸기', o.join());
+  h.fin = 14;
+  const o = m.aux.options(h).find(x => x.id === 'ropeHang');
   blank(I); I.aux = true; m.update(1 / 60);
-  check(h.link && h.link.move && h.link.move.id === 'ropeHang' && h.hangCd > 7.9, 'I whips them at the rope, and the 8 s cooldown starts', `${h.link && h.link.move && h.link.move.id} cd=${h.hangCd}`);
+  check(o && o.cost === 15 && !o.ok && o.why === '에너지 15 필요' && !h.link && h.fin === 14, 'below 15 energy: I shows the requirement and spends nothing', `${o?.why} fin=${h.fin}`);
+  h.fin = 15;
+  blank(I); I.aux = true; m.update(1 / 60);
+  check(h.link && h.link.move && h.link.move.id === 'ropeHang' && h.hangCd > 7.9 && h.fin === 0, 'at 15 energy: I spends it and starts the whip and the 8 s cooldown', `${h.link?.move?.id} cd=${h.hangCd} fin=${h.fin}`);
   let whipped = false, maxGap = 0, last = v.x;
   for (let i = 0; i < 200 && v.st !== 'ROPE_HUNG'; i++) { blank(I); m.update(1 / 60); if (v.st === 'WHIPPED') whipped = true; maxGap = Math.max(maxGap, Math.abs(v.x - last)); last = v.x; }
-  check(v.st === 'ROPE_HUNG' && whipped && maxGap < 12 && Math.abs(v.x - (ar.ropeR - B.ropeHangIn)) < 1 && v.face === -1, 'they run to the right rope (no jump) and hang there facing in', `${v.st} whipped=${whipped} gap=${maxGap.toFixed(1)} x=${v.x | 0}`);
+  check(v.st === 'ROPE_HUNG' && whipped && maxGap < 12 && Math.abs(v.x - (ar.ropeR - B.ropeHangIn)) < 1 && v.face === -1 && h.fin === 0, 'they run to the right rope and hang there facing in; no energy is refunded', `${v.st} whipped=${whipped} gap=${maxGap.toFixed(1)} x=${v.x | 0} fin=${h.fin}`);
   // the stun gauge does not break while they hang; strikes still hurt
   const hp0 = v.hp; v.stun = 3;
   h.x = v.x - 40; h.face = 1; h.set('IDLE', { force: true });
@@ -216,6 +220,7 @@ function sgn0(x) { return x < 0 ? -1 : 1; }
   m.stun.breakStun(v, h, 0, -40, 1); run(m, 80, () => blank(I));
   v.strongDown = false; v.inv = 0; v.grabImm = 0;
   h.x = v.x - 40; h.face = 1; h.set('IDLE', { force: true });
+  h.fin = 15;
   const ok = v.st === 'DOWN' && m.aux.options(h).some(x => x.id === 'ropeHang');
   blank(I); I.aux = true; m.update(1 / 60);
   const parts = h.link && h.link.parts && h.link.parts.join();
@@ -351,7 +356,7 @@ const perchR = (m, h, I) => {   // up the right corner, turned to face in
   blank(I); I.mx = -1; I.aux = true; m.update(1 / 60);
   const spent = fin0 - h.fin, def = h.atk && h.atk.def.id;
   for (let i = 0; i < 60 && !hit; i++) { blank(I); m.update(1 / 60); }
-  check(o.includes('ropeSpear:true') && def === 'ropeSpear' && spent > 19 && spent < 21, `off the rebound, I is 반동 작살 (energy ${B.ropeSpearCost})`, `${o.join()} def=${def} spent=${spent.toFixed(1)}`);
+  check(o.includes('ropeSpear:true') && def === 'ropeSpear' && Math.abs(spent - 30) < .1, `off the rebound, I is 반동 작살 (energy ${B.ropeSpearCost})`, `${o.join()} def=${def} spent=${spent.toFixed(1)}`);
   check(hit && hit.id === 'ropeSpearMove' && !miss, `from ${d} px it reaches the foe and takes them down`, `hit=${hit && hit.id} miss=${miss}`);
   run(m, 100, () => blank(I));
   check(hp0 - v.hp > 15 && (v.st === 'DOWN' || v.st === 'GET_UP' || (v.st === 'HITSTUN' && v.hsKind === 'lie')), `반동 작살: a real takedown (hp 18 listed, ${(hp0 - v.hp).toFixed(1)} taken)`, v.st);
@@ -371,7 +376,7 @@ const perchR = (m, h, I) => {   // up the right corner, turned to face in
   const fly = landX == null ? -1 : Math.abs(landX - x0);
   check(miss === 1 && fly > 140 && fly < 215, `a miss flies ${fly | 0} px (150-200 agreed) whatever you hold`, `miss=${miss} fly=${fly}`);
   check(lie === 'downProne' && hs >= AT.ropeSpear.recover * 1.45, `and lands face down for ${hs.toFixed(2)} s, open to punishment`, `${lie} ${hs}`);
-  check(h.fin < 21, 'the energy is spent on a miss too', h.fin);
+  check(Math.abs(h.fin - 10) < .1, 'the energy is spent on a miss too', h.fin);
 }
 {
   // a perfect guard turns 반동 작살 back
@@ -408,7 +413,7 @@ const runIn = (m, h, v, I, when, aiH) => {
   blank(I); I.aux = true; blank(J); J.mx = -1; m.update(1 / 60);
   const def = h.atk && h.atk.def.id, spent = 40 - h.fin, cd = h.sigCd;
   for (let i = 0; i < 50 && !hit && !miss; i++) { blank(I); blank(J); J.mx = -1; m.update(1 / 60); }
-  check(def === 'cutterLeap' && spent > 14 && spent < 16 && cd > B.dashSigCd - .1, `역습 커터: energy ${B.cutterCounterCost} and the dash move's ${B.dashSigCd} s`, `${def} spent=${spent} cd=${cd}`);
+  check(def === 'cutterLeap' && Math.abs(spent - 25) < .1 && cd > B.dashSigCd - .1, `역습 커터: energy ${B.cutterCounterCost} and the dash move's ${B.dashSigCd} s`, `${def} spent=${spent} cd=${cd}`);
   check(hit && hit.id === 'cutterCounterMove', `pressed ${gap | 0} px out, it catches the runner`, `hit=${hit && hit.id} miss=${miss}`);
   const hp0 = v.hp; run(m, 90, () => { blank(I); blank(J); });
   check(hp0 - v.hp > 10 * B.stunPhase.hp || v.dmgTaken > 10 * B.stunPhase.hp, 'a full cutter', v.dmgTaken | 0);
@@ -534,8 +539,9 @@ const runIn = (m, h, v, I, when, aiH) => {
 {
   // numbers agreed 2026-12-03
   const M = (await import('../src/data/moves.js')).MOVES, AX = (await import('../src/data/auxMoves.js')).AUX;
-  check(B.ropeSpearCost === 20 && M.ropeSpearMove.hp === 18 && M.ropeSpearMove.stun === 32, '반동 작살: energy 20, hp 18, stun 32');
-  check(B.cutterCounterCost === 15 && B.dashSigCd === 6 && M.cutterCounterMove.hp === 14, '역습 커터: energy 15, 6 s (shared with the dash move), hp 14');
+  check(B.ropeSpearCost === 30 && M.ropeSpearMove.hp === 18 && M.ropeSpearMove.stun === 32, '반동 작살: energy 30, hp 18, stun 32');
+  check(B.cutterCounterCost === 25 && B.dashSigCd === 6 && M.cutterCounterMove.hp === 14, '역습 커터: energy 25, 6 s (shared with the dash move), hp 14');
+  check(AX.ropeHang.cost === 15 && AX.ropeSpear.cost === 30 && AX.cutterCounter.cost === 25, 'the lesson and move menus show the updated energy costs');
   check(M.wavePopMove.stun === 40 && M.wavePopMove.hp === 12 && M.wavePopMove.toPin, '파도 굴리기: hp 12, stun 40, into a pin');
   check(AX.ropeSpear && AX.cutterCounter && AX.wavePop && AX.ropeHang && !AX.spear, 'the four 보조 기술 by their in-game names', Object.keys(AX).join());
 }
@@ -883,18 +889,21 @@ const dropkickIn = (m, h, v, I, each) => {   // h dashes at the hung foe and jum
   // (before, the strike's recovery outlasted the reel: 0 frames to press I in)
   const strikeThenI = (key, o = {}) => {
     const T = lesson('ropeHang'), { m, h, v, I } = T;
+    if (o.fin != null) h.fin = o.fin;
     if (o.cd) h.hangCd = o.cd;
     if (o.set) h.auxSet = new Set(o.set);
-    let n = 0, struck = 0, stand = 0, landed = 0;
+    let n = 0, struck = 0, stand = 0, landed = 0, spent = 0, energy = h.fin;
+    m.on('ropeHangStart', () => { spent = energy - h.fin; });
     for (; n < 60 * 4 && !T.hit(); n++) {
       blank(I);
       if (!struck && Math.abs(v.x - h.x) > (o.far || 44)) I.mx = 1;
       else if (!struck && ++stand > 8) { I[key] = true; struck = n; }
       if (struck && h.atk && h.atk.connected) landed = 1;
       if (struck && n > struck + 2 && h.st === 'ATTACK') I.aux = true;
+      energy = h.fin;
       m.update(1 / 60);
     }
-    return { T, h, v, landed, n };
+    return { T, h, v, landed, n, spent };
   };
   {
     const J = strikeThenI('atk'), K = strikeThenI('grab');
@@ -902,11 +911,13 @@ const dropkickIn = (m, h, v, I, each) => {   // h dashes at the hung foe and jum
     check(K.landed && K.T.hit() && K.T.hit().id === 'ropeHung', `… and after the K shove (${(K.n / 60).toFixed(1)} s)`, JSON.stringify({ landed: K.landed, hit: K.T.hit(), v: K.v.st }));
     const miss = strikeThenI('atk', { far: 120 }), cd = strikeThenI('atk', { cd: 5 }), none = strikeThenI('atk', { set: ['cutterCounter'] });
     check(!miss.T.hit() && !cd.T.hit() && cd.landed && !none.T.hit() && none.landed, 'no hang out of a strike that missed, while the 8 s wait runs, or without 로프에 걸기 in the slots', JSON.stringify({ miss: !!miss.T.hit(), cd: !!cd.T.hit(), none: !!none.T.hit() }));
+    const low = strikeThenI('atk', { fin: 0 });
+    check(J.spent === 15 && K.spent === 15 && low.landed && !low.T.hit() && low.h.fin < 15, 'the J and K cancels both cost 15 and require enough energy', JSON.stringify({ J: J.spent, K: K.spent, low: low.h.fin }));
   }
   { // the AI under the same rule (hard, only 로프에 걸기, a dummy that stands there): with its dice for it forced it
     // cancels like a person; at its own rate it is rare (the 로프에 걸기 goal does most of its hanging)
     const ai = force => {
-      const m = new MatchManager({ mode: 'single', arena: 'hall', seed: 8, skipIntro: true, entrants: [{ char: 'rookie', ctrl: 'ai', difficulty: 'hard', aux: ['ropeHang'] }, { char: 'dohyun', ctrl: 'dummy' }] });
+      const m = new MatchManager({ mode: 'single', arena: 'hall', seed: 8, skipIntro: true, entrants: [{ char: 'rookie', ctrl: 'ai', difficulty: 'hard', aux: ['ropeHang'], fin: B.finMax }, { char: 'dohyun', ctrl: 'dummy' }] });
       const a = m.fighters[0], d = m.fighters[1]; d.ai.behavior = 'idle';
       if (force) a.ai.wantsHangCancel = () => true;
       const orig = m.aux.hitCancel.bind(m.aux); let cancels = 0, hung = 0;

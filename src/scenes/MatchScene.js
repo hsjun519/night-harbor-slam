@@ -311,6 +311,8 @@ export class MatchScene {
     m.on('revengeExit', ({ won }) => { this.darkGoal = 0; if (!won) A.music(m.cfg.music || 'match'); });
     m.on('entry', e => { hud.push('입장!', { col: e.f.char.color, sub: e.f.name + ' — ' + e.f.char.nick, y: 100, life: 1.8 }); A.sfx('bell'); cheer(1); this.ar.setScreen(e.f.name, '입장!', e.f.char.color, true); });
     m.on('hang', e => { fx.word('매달렸다!', e.f.x, e.f.y - 70, '#ffb347', 2); cheer(.8); });
+    m.on('hangEnergy', e => { A.sfx('grip'); fx.word('긴급 복귀!', e.f.x, e.f.y - 90, '#3fe0d0', 1.4); });
+    m.on('hangFail', e => { if (e.a) { A.sfx('rope'); fx.word('손을 놓쳤다!', e.f.x, e.f.y - 66, '#ff8a2b', 1.6); } });
     m.on('pin', () => { A.sfx('grip'); cheer(.6); });
     m.on('count', e => { if (e.pin) { A.sfx('count', { n: e.n }); cheer(.3 * e.n); this.ar.setScreen(String(e.n), '카운트', e.n >= 3 ? '#ff5b5b' : '#ffffff'); } else A.sfx('tick'); });
     m.on('kickout', e => { fx.word('킥아웃!', e.v.x, e.v.y - 60, '#6be38a', 3); cheer(1.3); this.ar.setScreen('킥아웃!', String(e.count), '#6be38a', true); });

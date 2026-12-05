@@ -116,7 +116,7 @@ function moveOn(o, id, opt = {}) {
   const op = m.aux.options(h).find(x => x.id === 'ropeSpear');
   check(op && !op.ok && /초 뒤에 다시/.test(op.why) && !m.aux.ropeSpear(h), `반동 작살 waits the dash move's cooldown ("${op && op.why}")`);
   h.sigCd = 0;
-  check(m.aux.ropeSpear(h) && h.sigCd === B.dashSigCd && h.fin === 40, 'and starts it again: 6 s, energy 20');
+  check(m.aux.ropeSpear(h) && h.sigCd === B.dashSigCd && h.fin === 60 - B.ropeSpearCost, `and starts it again: 6 s, energy ${B.ropeSpearCost}`);
   // the flight: the run goes on for a moment on the mat, then low and fast
   const g0 = h.ground; run(m, 3, I); const g1 = h.ground;
   run(m, 4, I);

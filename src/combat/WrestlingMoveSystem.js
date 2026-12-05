@@ -59,6 +59,7 @@ export class WrestlingMoveSystem {
     L.started = m.time;
     L.momentum = o.momentum || 1;
     L.synergy = o.synergy;
+    L.counterHold = !!o.counterHold;
     L.noFollow = !!o.noFollow;
     if (o.fixedPower) L.power = a.stats.grp * (o.power || 1);
     if (a.evolved?.has(mv.id)) L.power *= mv.evolvedPower ?? B.evolvedPower;
@@ -86,11 +87,6 @@ export class WrestlingMoveSystem {
     const ar = this.m.arena, { a, move } = L;
     L.shift = 0;
     if (move.noShift) return;   // placed by hand (the 반동 회전 킥 starts where the runner met the hung foe)
-    if (move.tags && move.tags.includes('ringout')) { // stand where the throw clears the rope
-      const tx = a.face > 0 ? ar.ropeR - 40 : ar.ropeL + 40;
-      L.shift = tx - a.x;
-      return;
-    }
     if (move.push) { const tx = a.face > 0 ? ar.ropeR - 38 : ar.ropeL + 38; L.shift = tx - a.x; return; }
     const e = moveExtent(move), k = a.dims.height / 94;
     const lo = ar.hasRing && a.side === 'in' ? ar.ropeL + 8 : ar.x0 + 12, hi = ar.hasRing && a.side === 'in' ? ar.ropeR - 8 : ar.x1 - 12;
@@ -122,7 +118,9 @@ export class WrestlingMoveSystem {
       if (L.part < L.parts.length - 1) {
         const c = compileMove(mv), last = c.A[c.A.length - 1].p;
         a.x += a.face * last[PF.ox];
-        L.part++; L.move = mv = MOVES[L.parts[L.part]]; L.t = 0; L.evI = 0; L.x0 = a.x; L.committed = true;
+        L.part++; L.move = mv = MOVES[L.parts[L.part]]; L.t = 0; L.evI = 0; L.x0 = a.x;
+        L.committed = !L.follow || L.noReverse;
+        L.rev = { tried: false, done: false };
         L.routeChosen = false; L.routeDir = 0; L.dragStep = 0; L.dragTravel = 0; L.dragOrigin = null;
         this.planShift(L);
         m.anim.freezeBlend(a, .1); if (L.v) m.anim.freezeBlend(L.v, .1);
@@ -172,15 +170,20 @@ export class WrestlingMoveSystem {
     v.x = clamp(v.pelvisX != null && v.pelvisLink === L ? v.pelvisX : a.x + a.face * 24, this.m.arena.x0, this.m.arena.x1);
     v.y = a.y; v.side = a.side;
   }
+  reversalTiming(L) {
+    const { v, move } = L, n = v.reversals || 0;
+    if (move.revAt) return [move.revAt[0], (move.revAt[1] - move.revAt[0]) * Math.max(.6, 1 - n * .1)];
+    const lead = L.fin ? .2 : B.reversalLead;
+    const window = B.reversalWindow * Math.max(.5, 1 - n * .14) * (L.fin ? .7 : 1) * (v.char.style === 'tech' ? 1.2 : 1);
+    return [lead, window];
+  }
   reversal(L, dt) {
     const v = L.v, mv = L.move;
     if (!v || L.released) return;
     if (mv.sub) this.subCheck(L, dt);
     if (mv.roll) { this.rollCheck(L); return; }
     if (L.committed || v.strongDown && L.remainingDown > this.m.time - L.started) return;
-    const n = v.reversals || 0;
-    let lead = L.fin ? .2 : B.reversalLead, win = B.reversalWindow * Math.max(.5, 1 - n * .14) * (L.fin ? .7 : 1) * (v.char.style === 'tech' ? 1.2 : 1);
-    if (mv.revAt) { lead = mv.revAt[0]; win = (mv.revAt[1] - mv.revAt[0]) * Math.max(.6, 1 - n * .1); }
+    const [lead, win] = this.reversalTiming(L);
     L.rev.open = L.t >= lead && L.t <= lead + win;
     if (L.t > lead + win) { L.committed = true; L.rev.open = false; return; }
     if (v.has('dodge') && !L.rev.tried) {
@@ -219,7 +222,8 @@ export class WrestlingMoveSystem {
       a.regenDelay = B.stunRegenDelay;
       m.emit('reverseTide', { f: v, a, ocean });
     }
-    this.begin(v, a, [id], { noReverse: true, counter: true });
+    const finisher = !!L.fin;
+    this.begin(v, a, [id], { noReverse: true, counter: true, power: finisher ? B.finReversalHp : 1, counterHold: finisher });
   }
   // L in the window: roll out of the way, the attacker hits the mat
   rollCheck(L) {
@@ -385,7 +389,7 @@ export class WrestlingMoveSystem {
       return;
     }
     if (!remaining && move.stagger && v.hp > 0 && (v.grabCount || 0) < 2 && L.part === L.parts.length - 1) { v.ground = true; v.y = a.y; v.stun = Math.max(L.fromStrong ? getUpStun(v) : 6, v.stun); m.combat.stagger(v, 1.0, a); v.vx = a.face * 110; v.face = move.vf > 0 ? a.face : -a.face; m.emit('release', { a, v, move, L }); return; }
-    const ringout = move.tags && move.tags.includes('ringout');
+    const ringout = move.tags?.includes('ringout') && this.throwRopeDistance(a) <= B.liftThrowRange;
     if (v.hp <= 0 && m.koAllowed(v)) m.knockOut(v, a, a.face * vel[0] * k, vel[1], vel[2] * a.face);
     else {
       if (L.fin && !L.broken && v.stun > 0) v.stun = 0;   // a finisher on a gauge that held: broken outright
@@ -393,7 +397,7 @@ export class WrestlingMoveSystem {
       v.downClock = 0;
       if (remaining > 0) {
         v.downTime = remaining;
-        if (!L.fin) v.moveChain = (v.moveChain || 0) + 1;
+        if (!L.fin && !L.counterHold) v.moveChain = (v.moveChain || 0) + 1;
         v.grabImm = L.fin ? 0 : v.moveChain < chainAllow(v).n ? .45 : 60;
       } else if (broke) {
         v.strongDown = true;
@@ -403,7 +407,7 @@ export class WrestlingMoveSystem {
         if (v.strongDown) v.stun = Math.max(v.stun, v.maxStun * B.stunAfterMove);
         v.strongDown = false;
         // one down can carry a short chain of moves; after the last one the body is left alone until it stands
-        v.postMove = true; v.moveChain = (v.moveChain || 0) + 1;
+        v.postMove = true; v.moveChain = (v.moveChain || 0) + (L.counterHold ? 0 : 1);
         const ca = chainAllow(v), more = !L.fin && v.moveChain < ca.n;
         v.grabImm = more ? .45 : 60;
         v.downTime = (B.moveDownTimes[ca.i] || B.moveDownTime) * (L.fin ? 1.6 : 1);
@@ -415,8 +419,9 @@ export class WrestlingMoveSystem {
         if (L.fin) v.downs++;
       }
       v.set('DOWN', { force: true });
-      v.ragdoll(a.face * vel[0] * k, vel[1], vel[2] * a.face, ringout);
-      if (ringout) { v.rag.over = true; v.thrownOut = { by: a, t: m.time }; }
+      // A finisher counter keeps the landing close enough to pick them up once the animation ends.
+      v.ragdoll(L.counterHold ? 0 : a.face * vel[0] * k, L.counterHold ? 0 : vel[1], vel[2] * a.face, ringout);
+      if (move.tags?.includes('ringout')) v.thrownOut = { by: a, t: m.time };
       m.emit('down', { f: v, a, n: v.downs, quiet: !broke, fin: !!L.fin });
     }
     v.expr = 'dizzy'; v.exprT = 1.6;
@@ -431,10 +436,20 @@ export class WrestlingMoveSystem {
     if (move.turnWithYaw && Math.cos(yawAt(move, move.dur) * Math.PI / 180) < 0) a.face *= -1;
     a.x += a.face * last[PF.ox];
     a.ground = true; a.y = m.arena.ground(a.x, a.y, a.side);
+    const v = L.relV;
+    if (L.counterHold && m.phase === 'fight' && v?.alive && !v.link && v.st === 'DOWN' && v.side === a.side && Math.abs(v.x - a.x) <= B.finReversalGrabRange) {
+      a.set('IDLE', { force: true });
+      m.anim.freezeBlend(v, .16);
+      if (m.grapple.beginHold(a, v, 'front')) { m.emit('moveEnd', { a, move }); return; }
+    }
     const selfT = (move.self || .2) / a.stats.rec * .5;
     if (move.sitout || last[0] < -45 || last[0] > 45) { a.gettingUp = { wait: selfT * .5, dur: .5 / a.stats.rec, prot: .25, clip: last[0] < 0 || move.sitout ? 'getupSup' : 'getupProne' }; a.set('GET_UP', { force: true }); }
     else { a.landT = Math.max(.07, selfT * .6); a.set('IDLE', { force: true }); }
     if (move.endApron && m.arena.hasRing) { const ar = m.arena, left = a.x < ar.mid; a.side = 'out'; a.x = left ? ar.ropeL - 9 : ar.ropeR + 9; a.y = ar.matY; a.ground = true; a.vx = a.vy = 0; a.set('APRON', { force: true }); }
     m.emit('moveEnd', { a, move });
+  }
+  throwRopeDistance(f) {
+    const ar = this.m.arena;
+    return f.face > 0 ? ar.ropeR - f.x : f.x - ar.ropeL;
   }
 }

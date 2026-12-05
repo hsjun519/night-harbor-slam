@@ -135,7 +135,7 @@ export class ComboSystem {
     const seq = (a.comboSeq || []).filter(x => x !== 'pin');
     for (const k in SYNERGY) { const S = SYNERGY[k]; if (S.run === 'seq' && S.b === o.id && (!a.syn || a.syn.has(k)) && S.seq.slice(0, -1).every((x, i, A) => seq[seq.length - A.length + i] === x)) sid = k; }
     const power = sid ? SYNERGY[sid].power : 1;
-    if (!m.wrestle.begin(a, v, parts, { noReverse: !o.lift && !mv.roll, follow: true, power, synergy: sid, noFollow: o.finishChain, airFollow: o.air, fixedPower: o.fixedPower })) return false;
+    if (!m.wrestle.begin(a, v, parts, { follow: true, power, synergy: sid, noFollow: o.finishChain, airFollow: o.air, fixedPower: o.fixedPower })) return false;
     if (o.cost) a.fin -= o.cost;
     m.emit('followUp', { a, v, o, name: sid ? SYNERGY[sid].name : o.name || mv.name });
     return true;

@@ -525,7 +525,7 @@ export class Career {
         desc: retake ? '타이틀 상실 후 공식전 3연승으로 얻은 기회.' : `1:1 래더 매치 · 상대 ${CHARACTERS[foe].name}. 가방으로 타이틀전에 도전할 수 있다.`,
         event: retake ? `mitbRetake${d.season}-${d.day}` : 'mitb' + d.season, mitb: 1, mitbFoe: foe, retake });
     }
-    if (d.day >= EVENT_DAYS.rumble[0] && d.day <= EVENT_DAYS.rumble[1] && !d.events['rumble' + d.season]) out.push({ opp: 'rumble', oppName: '만선 럼블', mode: 'rumble', arena: 'hall', reward: 280000 + (d.season - 1) * 50000, fame: 22, kind: 'event', day: EVENT_DAYS.rumble[1], difficulty, desc: '10인 로얄럼블. 톱로프 너머로 떨어지면 탈락. 참가 조건: 상대를 던지는 기술(링아웃 던지기)을 잡기 칸에 장착.', event: 'rumble' + d.season });
+    if (d.day >= EVENT_DAYS.rumble[0] && d.day <= EVENT_DAYS.rumble[1] && !d.events['rumble' + d.season]) out.push({ opp: 'rumble', oppName: '만선 럼블', mode: 'rumble', arena: 'hall', reward: 280000 + (d.season - 1) * 50000, fame: 22, kind: 'event', day: EVENT_DAYS.rumble[1], difficulty, desc: '10인 로얄럼블. 톱로프 너머로 떨어지면 탈락. 참가하려면 들어 던지기를 잡기 칸에 장착한다.', event: 'rumble' + d.season });
     if (d.day >= EVENT_DAYS.tag[0] && d.day <= EVENT_DAYS.tag[1] && !d.events['tag' + d.season]) out.push({ opp: 'tag', oppName: '항구 태그 대전', mode: 'tag', arena: 'pier', reward: 210000 + (d.season - 1) * 40000, fame: 15, kind: 'event', day: EVENT_DAYS.tag[1], difficulty, desc: '2대2 태그 매치. 파트너는 서도현.', event: 'tag' + d.season });
     return out;
   }

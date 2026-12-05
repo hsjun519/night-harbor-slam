@@ -151,7 +151,20 @@ export class HUD {
       }
       // player marker
       if (f.ctrl === 'human' && m.fighters.length > 1) { const y = hy - 8 + Math.round(Math.sin(this.t * 5)); rect(g, '#05060f', hx - 4, y - 1, 9, 6); rect(g, '#ffd65a', hx - 3, y, 7, 2); rect(g, '#ffd65a', hx - 2, y + 2, 5, 1); rect(g, '#ffd65a', hx - 1, y + 3, 3, 1); }
-      if (f.st === 'HANG' && f.ctrl !== 'human') drawText(g, '매달림!', hx, hy - 4, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' });
+      if (f.ropeRecovery && f.ctrl !== 'human') {
+        drawText(g, '매달림!', hx, hy - 7, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' });
+        gauge(g, hx - 19, hy + 5, 38, 3, f.stun / f.maxStun, 'fin', { col: '#ffd65a', colD: '#3a2010' });
+      }
+      if (f.ropeRecovery && f.ctrl === 'human') {   // the key to press now, over the hanging body as well (it changes every 0.9 s), and how far up
+        const R = f.ropeRecovery, y = hy - 34;
+        if (R.paidAt !== null) drawText(g, '긴급 복귀!', hx, y + 2, { size: 11, align: 'c', color: '#3fe0d0', outline: '#05060f' });
+        else if (R.progress < B.hangMashTarget) {
+          const k = this.input.label(R.key), kw = Math.max(11, textWidth(k, 11) + 6), pop = f.t - R.keyAt < .15 ? 2 : 0;
+          if (pop) rect(g, '#ffffff', hx - kw / 2 - 3, y - 3, kw + 6, 19);
+          keycap(g, k, hx - kw / 2, y, { bg: '#ffd65a' });
+          gauge(g, hx - 19, y + 17, 38, 3, R.progress / B.hangMashTarget, 'fin', { col: '#6be38a', colD: '#1a3020' });
+        }
+      }
       if (f.st === 'ROPE_HUNG' && f.ropeHung) { const h = f.ropeHung; drawText(g, '로프에 걸림!', hx, hy - 10, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' }); gauge(g, hx - 18, hy + 4, 36, 3, h.pause ? 1 : 1 - h.t / B.ropeHangTime, 'fin', { col: '#ff8a2b', colD: '#3a2010' }); }
       if (m.props.threat(f) && Math.floor(this.t * 8) % 2) drawText(g, '!', hx, hy - 30, { scale: 2, align: 'c', color: '#ff5b5b', bold: true, outline: '#05060f' });
       if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount >= 1 && m.phase === 'fight') drawText(g, String(Math.floor(f.outCount)), hx, hy - 16, { scale: 2, align: 'c', color: f.outCount > 7 ? '#ff5b5b' : '#ffd65a', bold: true, outline: '#05060f' });
@@ -284,9 +297,18 @@ export class HUD {
       else { const pk = topPick(f), st = ATTACKS[f.char.topStand] || ATTACKS.missileDropkick, dv = ATTACKS[f.char.dive]; jl = pk.kind === 'stand' ? `${st.name} (서 있는 상대)` : pk.kind === 'down' ? `${dv.name} (누운 상대)` : pk.kind === 'rising' ? `${dv.name} (일어나는 상대: 타이밍!)` : '다이빙 (사거리 밖)'; }
       P.push([[inp.label('left') + '/' + inp.label('right')], out ? '안쪽 보기' : '바깥 보기'], [[inp.label('atk')], jl], [[inp.label('down')], '내려오기']);
     }
-    if (f.st === 'HANG') P.push([[inp.label('up')], '연타로 올라가기']);
+    if (f.st === 'HANG') {
+      const R = f.ropeRecovery;
+      if (R.paidAt !== null) P.push([[], '긴급 복귀 중']);
+      else {
+        const seconds = Math.max(0, B.hangTime - f.t).toFixed(1);
+        if (R.progress < B.hangMashTarget) P.push([[inp.label(R.key)], `연타 ${R.progress}/${B.hangMashTarget} · ${seconds}초`]);
+        else P.push([[], '복귀 준비 완료']);
+        if (R.progress < B.hangMashTarget) P.push([[inp.label('fin')], f.fin >= B.hangEnergyCost ? `긴급 복귀 ${B.hangEnergyCost}` : `에너지 ${B.hangEnergyCost} 필요`]);
+      }
+    }
     if (f.st === 'APRON') P.push([[inp.label('up')], '링 안으로'], [[inp.label('down')], '내려가기']);
-    if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4 && f.st !== 'HANG') { const d = Math.min(Math.abs(f.x - (ar.ropeL - ar.apron)), Math.abs(f.x - (ar.ropeR + ar.apron))); if (d < 46) P.push([[inp.label('up')], '링으로 올라가기']); }
+    if (ar.hasRing && f.side === 'out' && f.y > ar.matY + 4 && !f.ropeRecovery) { const d = Math.min(Math.abs(f.x - (ar.ropeL - ar.apron)), Math.abs(f.x - (ar.ropeR + ar.apron))); if (d < 46) P.push([[inp.label('up')], '링으로 올라가기']); }
     if (ar.hasRing && f.side === 'in' && f.fsm.is('IDLE', 'MOVE') && ar.nearRope(f.x).dist < 34 && !ar.open[ar.nearRope(f.x).side]) P.push([[inp.label('up')], m.rules.cage ? '철창 오르기' : '코너 오르기']);
     if (m.mode === 'tag' && f.legal && f.partner && f.partner.st === 'TAGWAIT' && Math.abs(f.x - (f.team === 0 ? ar.ropeL : ar.ropeR)) < B.tagRange) P.push([[inp.label('down')], '교대']);
     if (!f.strongDown && f.fsm.is('HITSTUN', 'DOWN', 'STAGGER') && f.burstCd <= 0 && f.fin >= B.burstCost) P.push([[inp.label('down') + '+' + inp.label('dodge')], '긴급 탈출']);
@@ -298,9 +320,11 @@ export class HUD {
     const parts = [];
     if (f.downs) parts.push(`다운 ${f.downs}회`);
     if (f.dodgeCd > 0) parts.push('회피 대기');
-    if (f.strongDown) parts.push('강한 쓰러짐 · 긴급 탈출 불가');
-    else if (f.burstCd > 0) parts.push(`긴급탈출 ${Math.ceil(f.burstCd)}초`);
-    else if (f.fin < B.burstCost) parts.push('긴급탈출: 게이지 부족');
+    if (!f.ropeRecovery) {
+      if (f.strongDown) parts.push('강한 쓰러짐 · 긴급 탈출 불가');
+      else if (f.burstCd > 0) parts.push(`긴급탈출 ${Math.ceil(f.burstCd)}초`);
+      else if (f.fin < B.burstCost) parts.push('긴급탈출: 게이지 부족');
+    }
     if (f.boost > 0) parts.push('로프 가속');
     if (f.exhausted) parts.push('지침');
     if (f.fin >= COUNTERS.heavy.cost && f.counterCd <= 0) parts.push('카운터 준비 (L)');

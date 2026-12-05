@@ -1,6 +1,7 @@
 // One match: owns the fighters and systems, runs the rules of each mode, the referee and the win conditions.
 import { EntranceDirector } from './Entrance.js';
 import { pinFollowTick } from './Dives.js';
+import { catchTopRope } from './RopeRecovery.js';
 import { mash, holdStrength, holdGrip, aiMashK, pressK } from './Mash.js';
 import { Emitter, RNG, clamp, sgn } from '../core/util.js';
 import { BALANCE as B } from '../data/balance.js';
@@ -35,7 +36,7 @@ function giveThrow(f) { if (!f.moves || !f.moves.front) return; const F = f.move
 export const MODES = {
   single: { name: '싱글 매치', desc: '1대1. 상대의 체력을 0으로 만들면 KO 승리.', rules: { ko: true, pin: false, ringOut: 'count', time: 300 } },
   pin: { name: '핀폴 매치', desc: '다운된 상대를 S로 눌러 3카운트를 세면 승리. 체력이 0이 되어도 끝나지 않는다.', rules: { ko: false, pin: true, ringOut: 'count', time: 360 } },
-  rumble: { name: '로얄럼블', desc: '순차 입장 · 톱로프 너머로 떨어지면 탈락 · 링아웃 던지기 필수', rules: { ko: false, pin: false, ringOut: 'elim', time: 0 } },
+  rumble: { name: '로얄럼블', desc: '순차 입장 · 톱로프 너머로 떨어지면 탈락 · 들어 던지기 필수', rules: { ko: false, pin: false, ringOut: 'elim', time: 0 } },
   tag: { name: '태그팀 매치', desc: '2대2. 자기 코너에서 S로 동료와 교대. KO 또는 핀폴로 승리.', rules: { ko: true, pin: true, ringOut: 'count', time: 420 } },
   royal: { name: '배틀로얄', desc: '모두가 처음부터 링에. KO 또는 톱로프 너머로 떨어지면 탈락.', rules: { ko: true, pin: false, ringOut: 'elim', time: 0 } },
   practice: { name: '연습 모드', desc: '상대 행동과 체력을 바꿔 가며 기술을 시험한다. 기록에 남지 않는다.', rules: { ko: false, pin: true, ringOut: 'none', time: 0 } },
@@ -442,11 +443,7 @@ export class MatchManager extends Emitter {
     } else this.stalemate = 0;
   }
   toHang(f) {
-    const ar = this.arena;
-    f.x = f.x < ar.mid ? ar.ropeL - 9 : ar.ropeR + 9;
-    f.dropRag(); f.side = 'out'; f.hangT = B.hangTime; f.hangMash = 0;
-    f.set('HANG', { force: true });
-    this.emit('hang', { f });
+    catchTopRope(f);
   }
   onOverRope(f) { if (this.rules.ringOut === 'elim' && f.rag && !f.eliminated) { f.ropeChance = .32; f.hangRoll = !!(f.ai && f.ctrl !== 'dummy' && f.ai.wantsHang()); } }
   lateEntry() {
