@@ -99,7 +99,7 @@ export class AnimationSystem {
       const ar = this.m.arena, rx = a.face > 0 ? ar.ropeR : ar.ropeL;
       seat = { x: (rx - a.x) * a.face - 7, y: ar.matY - ar.ropeH - 5 - a.y };
     }
-    evalPaired(mv, t, a.dims, v ? v.dims : L.dV, a.joints, jV, B2.res, modA, seat);
+    evalPaired(mv, t, a.dims, v ? v.dims : L.dV, a.joints, jV, B2.res, modA, seat, v && v.sinkY || 0);
     L.front = B2.res.front;
     if (L.kind === 'hold' && L.strikeT > 0) { // knee strike over the hold pose
       sampleClip(clip('knee'), .26 - L.strikeT, P1); solveFK(P1, a.dims, a.joints, {});
@@ -248,6 +248,7 @@ export class AnimationSystem {
         f.joints.S = b.from.S + wrap(f.joints.S - b.from.S) * s; f.joints.H = b.from.H + wrap(f.joints.H - b.from.H) * s;
       }
     }
+    if (f.sinkY > 0 && !f.link) { const P = f.joints.p; for (let i = 0; i < JN; i++) P[i * 2 + 1] += f.sinkY; }   // 심해 낙하: coming back up with the floor
     this.face(f, dt);
     updateTails(f, dt, this.m.arena ? this.m.arena.ground(f.x, f.y, f.side) : f.y);
   }

@@ -72,6 +72,7 @@ export class AIController {
     if (f.st === 'GRAB') { this.holdThink(dt); return; }
     if (f.st === 'PIN') { return; }
     if (f.entering) { this.enterRing(); return; }
+    if (f.fsm.is('IDLE', 'MOVE', 'GUARD') && this.abyssWait()) return;
     // defence reads the delayed picture
     if (m.special && m.special.wave && m.special.wave.aiReact(this)) return;   // the wave match: rushed at by the open edge, step aside late
     if (this.auxReact(dt)) return;   // 역습 커터 on somebody running in, timed like a person would
@@ -84,6 +85,27 @@ export class AIController {
     this.execute(dt);
   }
   tap(k) { this.f.intent[k] = true; }
+  // the cage: can f be over the top before t (down, staggered or standing) is up the wall under him with a hand on his leg?
+  cageOutInTime(t) {
+    const f = this.f, ar = f.match.arena, dir = ar.nearRope(f.x).dir, wx = dir < 0 ? ar.ropeL + 16 : ar.ropeR - 16, sp = 180;
+    const mine = Math.abs(f.x - wx) / sp + B.cageClimb / (.85 + .15 * f.stats.spd) + B.cageOver;
+    const left = t.st === 'DOWN' ? Math.max(0, (t.downTime || 0) - (t.downClock || 0)) + .5 : t.st === 'STAGGER' ? .6 : t.st === 'GET_UP' ? .3 : 0;
+    const theirs = left + Math.abs(t.x - wx) / sp + (1 - B.climbReach - .1) * B.cageClimb / (.85 + .15 * t.stats.spd);
+    return theirs > mine;
+  }
+  // 심해 낙하 (2026-12-06): the foe is under the ring until the floor closes; stand at the edge of the hole and look down into
+  // it (unless another foe is on them), then the pin the moment they are back on the mat
+  abyssWait() {
+    const f = this.f, m = f.match, ar = m.arena, o = m.fighters.find(q => f.isFoe(q) && q.abyss);
+    if (!o || f.side !== 'in') return false;
+    if (m.fighters.some(q => f.isFoe(q) && !q.abyss && q.alive && !q.eliminated && q.st !== 'TAGWAIT' && q.side === f.side && Math.abs(q.x - f.x) < 200)) return false;
+    const H = o.abyss.hole;
+    let side = sgn(f.x - H.x), edge = H.x + side * (H.w / 2 + 14);
+    if (edge < ar.ropeL + 18 || edge > ar.ropeR - 18) { side = -side; edge = H.x + side * (H.w / 2 + 14); }
+    if (Math.abs(f.x - edge) > 6) this.move(edge, 4); else f.face = sgn(H.x - f.x);
+    this.note = '구멍 내려다보기'; this.planT = 0;
+    return true;
+  }
   // ---- defence ----
   defend(dt) {
     const f = this.f, D = this.D;
@@ -286,7 +308,9 @@ export class AIController {
     if (SP && m.rules.cage && f.side === 'in') {
       const cl = m.fighters.find(o => f.isFoe(o) && o.st === 'CAGE_CLIMB');
       if (cl) { if (cl.climb.p <= pullMax(f, cl) && !cl.climb.out) add('pullClimber', 14 * KI, cl); add('chaseClimb', (cl.climb.p > .4 ? 12 : 4) * (1.4 - KI), cl); }
-      else { const worn = 1 - t.hp / t.maxHp; add('cageEscape', (tDown ? 2 + worn * 6 : 0) + (t.st === 'STAGGER' ? 1 + worn * 3 : 0) + (f.hp > t.hp * 1.3 && worn > .35 && this.rng.chance(.3) ? 2 : 0), null); }
+      // a calm one (심연) climbs out only when the foe cannot be up the wall under him, in reach of his leg, before he is over
+      // the top (2026-12-06: pulled off his own climbs, he lay there while the player climbed out: most of the wins against him)
+      else if (!(f.char.ai && f.char.ai.calm) || this.cageOutInTime(t)) { const worn = 1 - t.hp / t.maxHp; add('cageEscape', (tDown ? 2 + worn * 6 : 0) + (t.st === 'STAGGER' ? 1 + worn * 3 : 0) + (f.hp > t.hp * 1.3 && worn > .35 && this.rng.chance(.3) ? 2 : 0), null); }
     }
     const sf = f.side === 'in' && ar.hasRing ? m.fighters.find(o => f.isFoe(o) && o.st === 'SEATED' && o.seat && Math.abs(o.x - f.x) < 280) : null;
     if (sf) add('seated', 10, sf);

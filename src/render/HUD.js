@@ -463,7 +463,7 @@ export class HUD {
     rect(g, '#05060f', 34, y - 10, 58, 58); rect(g, mixHex(col, '#0b0f22', .5), 36, y - 8, 54, 54);
     drawPortrait(g, c.f.look, 'shout', 36, y - 8, 54, { px: 2, dy: 6 });
     drawText(g, c.F.name, 110, y + 5, { scale: 2, color: '#ffffff', bold: true, outline: '#05060f' });
-    drawText(g, c.f.name + ' — ' + c.F.line, 112, y + 32, { size: 11, color: mixHex(col, '#ffffff', .6), outline: '#05060f' });
+    drawText(g, c.f.name + (c.F.line ? ' — ' + c.F.line : ''), 112, y + 32, { size: 11, color: mixHex(col, '#ffffff', .6), outline: '#05060f' });
     g.restore();
     g.globalAlpha = 1;
   }

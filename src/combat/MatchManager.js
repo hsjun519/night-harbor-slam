@@ -205,7 +205,7 @@ export class MatchManager extends Emitter {
     if (this.phase === 'fight' && this.rules.ko && !this.practice) {
       for (const f of this.fighters) {
         if (this.phase !== 'fight') break;
-        if (f.alive && f.hp <= 0 && !f.link) this.onZeroHp(f, f.koPending || f.lastHitBy);
+        if (f.alive && f.hp <= 0 && !f.link && !f.abyss) this.onZeroHp(f, f.koPending || f.lastHitBy);
       }
     }
     this.rulesTick(dt);
@@ -280,6 +280,7 @@ export class MatchManager extends Emitter {
   }
   // ---- pinfall ----
   startPin(a, v, o = {}) {
+    if (v.abyss) return;   // under the ring until the floor closes (심해 낙하)
     if (!a.set('PIN', { force: !!o.follow && a.fsm.is('IDLE', 'MOVE', 'GUARD', 'GET_UP', 'WRESTLING_MOVE', 'COUNTER', 'HITSTUN') })) return;
     a.gettingUp = null;
     v.set('PINNED', { force: true });

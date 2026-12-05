@@ -7,6 +7,7 @@ import { packHex } from './palette.js';
 import { LOOKS } from '../data/looks.js';
 import { makeCanvas, ctxOf, TAU } from '../core/util.js';
 import { ellipse, rect, poly } from './painter.js';
+import { clipAboveHole, drawHoleLip, darkenInHole } from './HoleRenderer.js';
 
 const tmp = new Joints();
 const WHITE = packHex('#ffffff');
@@ -69,7 +70,13 @@ export class FighterRenderer {
     drawBody(bc, jt, f.dims, look, { expr: f.faceExpr || 'neutral', layer, hand: f.handOpen ? 'open' : 'fist', tails, cape: f.st === 'INTRO' || f.st === 'WIN' || !!f.look.capeAlways, sway: Math.sin((f.poseT || 0) * 2) * 2 });
     bc.finish({ flat: f.flash > .05 ? WHITE : extra.flat });
     const blink = f.inv > 0 && f.protect > 0 && (this.frame >> 2) & 1;
-    bc.drawTo(g, 0, 0, extra.alpha != null ? extra.alpha : blink ? .55 : 1);
+    const alpha = extra.alpha != null ? extra.alpha : blink ? .55 : 1, H = f.sinkY > 0 && f.sinkHole && f.match ? f.sinkHole : null;
+    if (H) {   // 심해 낙하: going down through the hole, or coming back up: darker inside the pit, cut off at its near lip
+      const ar = f.match.arena;
+      darkenInHole(bc.g, bc.ox, bc.oy, ar, H, camX);
+      g.save(); clipAboveHole(g, ar, H, camX); bc.drawTo(g, 0, 0, alpha); g.restore();
+      drawHoleLip(g, ar, H, camX, H.M);
+    } else bc.drawTo(g, 0, 0, alpha);
     if (wear && f.st === 'WIN' && layer !== 'back') drawBelt(g, jt, 'up');   // the winner holds it up
     return bc;
   }
@@ -97,7 +104,7 @@ export class FighterRenderer {
     for (const t of this.trails) if (t.t >= t.life) t.slot.used = false;
     this.trails = this.trails.filter(t => t.t < t.life);
     // shadows
-    for (const f of m.fighters) if (!f.gone && !f.hidden) this.shadow(g, f, camX, ar.ground(f.joints.x(0), f.y, f.side) + (f.side === 'in' ? f.lane : 0));
+    for (const f of m.fighters) if (!f.gone && !f.hidden && !(f.sinkY > 0)) this.shadow(g, f, camX, ar.ground(f.joints.x(0), f.y, f.side) + (f.side === 'in' ? f.lane : 0));
     if (ar.hasRing && m.ref) this.refShadow(g, m, camX);
     // depth order: back row first. Linked pairs are drawn together.
     const items = [];
@@ -128,7 +135,7 @@ export class FighterRenderer {
       if (f.hidden) continue;
       this.body(g, f, camX, 'all');
       this.fxFor(f, opts);
-      this.overlays(g, f, camX, m);
+      if (!(f.sinkY > 0)) this.overlays(g, f, camX, m);
     }
   }
   fxFor(f, opts) {

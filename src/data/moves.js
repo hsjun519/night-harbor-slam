@@ -473,7 +473,27 @@ MOVES.fSail = Object.assign({}, MOVES.fTyphoon, { name: '돛새치 창', desc: '
 MOVES.fManta = Object.assign({}, MOVES.airplane, { name: '흑익 활강', pos: 'fin', hp: 37, stun: 62, gain: 0, evo: null, sig: 0, quake: 50, desc: '날개를 펼치듯 어깨에 걸쳐 돌다가 활강하듯 내리꽂는다.' });
 MOVES.fOrca = Object.assign({}, MOVES.german, { name: '범고래 사냥', pos: 'fin', hp: 38, stun: 62, gain: 0, evo: null, sig: 0, quake: 55, desc: '허리를 끌어안아 높이 던져 꽂는다. 먹잇감을 던지는 범고래처럼.' });
 MOVES.fKraken = Object.assign({}, MOVES.giantSwing, { name: '심해 소용돌이', pos: 'fin', hp: 36, stun: 60, gain: 0, evo: null, sig: 0, desc: '다리를 휘감아 소용돌이처럼 돌리다 깊은 곳으로 내던진다.' });
-MOVES.fAbyss = Object.assign({}, MOVES.piledriver, { name: '심해 낙하', pos: 'fin', hp: 40, stun: 64, gain: 0, evo: null, sig: 0, quake: 70, desc: '거꾸로 들어 올린 채 깊은 바다로 가라앉듯 무겁게 꽂는다.' });
+// 심연's 심해 낙하 (2026-12-06): a jumping tombstone onto his knees. In the ring the head goes through the canvas and the boards
+// and the rest of the body after it, under the ring (WrestlingMoveSystem: abyssBreak, abyssDepth, abyssUnder); on the floor
+// outside, or with no ring, it is the old one (fAbyssFloor, a piledriver)
+MOVES.fAbyssFloor = Object.assign({}, MOVES.piledriver, { name: '심해 낙하', pos: 'fin', hp: 40, stun: 64, gain: 0, evo: null, sig: 0, quake: 70, desc: '거꾸로 들어 올린 채 깊은 바다로 가라앉듯 무겁게 꽂는다.' });
+MOVES.fAbyss = {
+  name: '심해 낙하', pos: 'fin', hp: 46, stun: 64, gain: 0, lift: 1.5, self: .6, sig: 0, quake: 90, abyss: 1, offRing: 'fAbyssFloor',
+  desc: '거꾸로 들어 올려 뛰어오른 뒤 무릎으로 내리꽂는다. 링 위라면 매트를 뚫고 링 밑바닥까지 박아 넣는다.',
+  dur: 2.5, rel: 2.0, vf: -1, vel: [0, 0, 0], land: 'sup',
+  A: [[0, HOLD_A], [.28, 'sp54 hd-24 a52/30 b58/28 t46/58 u0/52', 'io'], [.66, 'sp-2 hd-2 a52/66 b58/60 t16/14 u-16/14', 'out'], [.92, 'sp-8 hd-10 a54/70 b60/62 t12/8 u-14/8', 'io'],
+    [1.04, 'sp8 hd-6 a52/66 b58/60 t44/72 u28/78', 'io'], [1.18, 'sp-6 hd-10 a52/66 b58/60 t6/10 u-10/12 lift42', 'out'], [1.3, 'sp10 hd8 a50/70 b56/64 t8/96 u-6/100', 'in'],
+    // he lets go and rears up on his knees with both arms up while the legs kick out of the mat in front of him; as they
+    // slide under he brings the arms down and leans in to look down the hole, then gets up
+    [1.42, 'sp-16 hd-22 a150/30 b160/24 t8/96 u-6/100', 'out'], [1.64, 'sp-12 hd-18 a156/26 b164/20 t8/96 u-6/100'],
+    [1.8, 'sp8 hd10 a80/40 b88/36 t10/96 u-4/100', 'io'], [1.98, 'sp38 hd42 a24/24 b30/22 t12/96 u-2/100'], [2.22, 'sp24 hd30 a20/30 b28/30 t74/86 u-4/100'], [2.5, 'sp14 hd26 a14/26 b22/26 t12/14 u-10/14 ox-10']],
+  V: [[0, HOLD_V], [.28, 'sp70 hd20 a30/20 b20/20 t6/20 u-10/26'], [.66, UPSIDE], [.92, 'sp2 hd-4 a158/14 b148/20 t6/24 u20/40'], [1.18, 'sp4 hd-6 a166/10 b156/14 t4/16 u14/30'],
+    [1.3, 'sp8 hd16 a150/24 b140/28 t12/34 u26/48'], [1.4, 'sp4 hd10 a160/16 b150/20 t34/64 u-12/30'], [1.5, 'sp6 hd10 a156/20 b148/22 t-12/30 u34/72'], [1.6, 'sp4 hd10 a160/16 b152/20 t28/56 u-6/40'],
+    [1.7, 'sp2 hd8 a166/10 b160/14 t6/20 u14/30'], [2.0, 'sp2 hd8 a170/8 b164/12 t4/16 u10/24']],
+  R: [[0, 24, 42, -24], [.28, 22, 44, -96], [.66, 17, 66, -180, 'out'], [.92, 16, 68, -180], [1.04, 16, 58, -180], [1.18, 16, 108, -180, 'out'], [1.3, 18, 'g', -180, 'in'], [2.0, 18, 'g', -180]],
+  ik: [[.2, 1.38, 'N', 'pelvis'], [.2, 1.38, 'F', 'chest']],
+  ev: [[.24, 'grunt'], [.58, 'lift'], [1.08, 'whoosh'], [1.3, 'impact', { p: 2.6, d: 1, word: '콰직!!' }], [1.42, 'grunt']],
+};
 for (const id in EVOLUTION_MOVES) MOVES[id] = { ...EVOLUTION_MOVES[id], evo: EVOLVED_FROM[id] };
 for (const id in MOVES) MOVES[id].id = id;
 

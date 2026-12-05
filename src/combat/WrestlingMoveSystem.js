@@ -12,6 +12,20 @@ import { habitReady, habitMark } from './HabitRead.js';
 
 const routeMoves = new WeakMap();
 
+// 심해 낙하 (2026-12-06): px under the mat, s after the head went in (h: the body's height). Through the canvas in a blink, stuck
+// a beat with the legs kicking, then down and gone (all of it below the hole's lip by about .55 s); ABYSS_GONE: the bottom.
+// ABYSS_RISE: how deep they lie when the floor starts to close and lift them back up (a lying body is ~35 px thick and the
+// hole's near lip ~13 px in front of the mat line, so all of them starts out of sight); RISE_PART: the share of the close
+// they take to come up; the hole shrinks under them after that (HoleRenderer.holeShut holds back as long)
+const ABYSS_GONE = .64, ABYSS_RISE = 54, RISE_PART = .6;
+export function abyssDepth(s, h) {
+  if (s <= 0) return 0;
+  if (s < .07) return 34 * s / .07;
+  if (s < .34) return 34 + 10 * (s - .07) / .27;
+  const u = Math.min(1, (s - .34) / .3);
+  return 44 + (h + 50) * u * u;
+}
+
 // How many moves this down may carry (see BALANCE.moveChainByDown) and its index for the other per-down tables.
 // the share of the stun gauge a move takes while the gauge holds (B.stunPhase)
 export function stunShare(move, v) {
@@ -33,7 +47,10 @@ export class WrestlingMoveSystem {
   faceFor(a, v, mv) { if (mv && mv.pos === 'rear' && v.face !== a.face) { v.face = a.face; this.m.emit('spinRound', { a, v }); } }
   // parts: move ids run back to back without letting go.
   begin(a, v, parts, o = {}) {
-    const m = this.m, mv = MOVES[parts[0]];
+    const m = this.m;
+    // 심해 낙하 goes through the mat only in the ring: on the floor outside, or with no ring, it is the plain piledriver
+    if (MOVES[parts[0]] && MOVES[parts[0]].offRing && !(m.arena.hasRing && a.side === 'in')) parts = [MOVES[parts[0]].offRing, ...parts.slice(1)];
+    const mv = MOVES[parts[0]];
     if (!mv || !v.alive || v.link && v.link.kind === 'move') return false;
     const heldTime = m.time - (o.heldAt ?? v.link?.heldAt ?? m.time);
     const remainingDown = (v.strongDown || o.fin && v.stun <= 0) && (v.strongDown || v.st === 'DOWN' || o.fromDown)
@@ -97,6 +114,7 @@ export class WrestlingMoveSystem {
   }
   update(dt) {
     for (const L of this.m.links.slice()) if (L.kind === 'move') this.tick(L, dt);
+    for (const f of this.m.fighters) if (f.abyss) this.abyssTick(f, dt);
   }
   tick(L, dt) {
     const m = this.m, { a } = L;
@@ -108,6 +126,7 @@ export class WrestlingMoveSystem {
     if (L.v && mv.drag) this.drag(L, dt);
     if (L.v && mv.precise && (L.t >= mv.rel || mv.ev[L.evI]?.[0] <= L.t)) m.anim.link(L, 0);
     if (L.v) this.placeVictim(L);
+    if (L.abyss) this.abyssSink(L);
     this.reversal(L, dt);
     if (a.link !== L) return; // reversed or cancelled
     while (L.evI < mv.ev.length && mv.ev[L.evI][0] <= L.t) { const e = mv.ev[L.evI++]; this.event(L, e[0], e[1], e[2] || {}); if (a.link !== L) return; }
@@ -288,6 +307,12 @@ export class WrestlingMoveSystem {
   cancel(L, why) {
     const { a, v } = L;
     this.unlink(L);
+    if (v && L.abyss && !L.released) {   // half through the mat already: they go on down
+      L.released = true; L.relV = v; this.abyssUnder(L, v);
+      if (a.alive && a.st === 'WRESTLING_MOVE') a.set('IDLE', { force: true });
+      this.m.emit('moveCancel', { a, v, why });
+      return;
+    }
     if (v) {
       this.m.anim.freezeBlend(v, .15); v.y = this.m.arena.ground(v.x, v.y, v.side); v.ground = true;
       const rest = v.strongDown ? L.remainingDown - (L.fin ? 0 : this.m.time - L.started) : 0;
@@ -321,7 +346,7 @@ export class WrestlingMoveSystem {
       if (T) { L.tableHit = true; tk *= B.tableK; W.breakTable(T, a, v); }
       if (tide && !L.tideSaid && (hp > 0 || st > 0)) { L.tideSaid = 1; m.emit('tideBite', { a, v, x: v.x, y: v.y - 50, move }); }
       m.combat.damage(v, hp * L.momentum * tk, st * L.momentum * tks, a, { move, pierce: tide, impact: k === 'impact', table: !!T });
-      if (matImpact && m.special && m.special.deck) m.special.deck.impact(L, a, v, move, o);   // the collapsing deck: the plate under the body cracks or breaks
+      if (matImpact && m.special && m.special.deck && !move.abyss) m.special.deck.impact(L, a, v, move, o);   // the collapsing deck: the plate under the body cracks or breaks (심해 낙하 makes its own hole)   // the collapsing deck: the plate under the body cracks or breaks
       if (L.hitPart !== L.part && (hp > 0 || st > 0)) {
         L.hitPart = L.part;
         m.emit('moveLand', { L, a, v, move });
@@ -335,7 +360,64 @@ export class WrestlingMoveSystem {
       m.hitstop(L.fin ? .16 + .03 * o.p : .06 + .04 * o.p);
       m.addHype(2 + o.p * 2);
       if (move.quake) this.quake(L, move.quake);
+      if (move.abyss && !L.abyss && L.v && L.v.alive && a.side === 'in' && m.arena.hasRing) this.abyssBreak(L);
     } else if (k === 'smack') m.hitstop(.07);
+  }
+  // ---- 심해 낙하 through the mat (2026-12-06) ----
+  // the head goes through the canvas: the hole opens where it went in, wide enough for the body to lie in when it comes back up
+  abyssBreak(L) {
+    const m = this.m, ar = m.arena, { a, v } = L, hw = Math.max(B.abyssHoleW, v.dims.height + 16) / 2, head = v.joints.x(J.head);
+    const x = clamp(head + a.face * (hw - 14), ar.ropeL + hw + 6, ar.ropeR - hw - 6);
+    const H = { x, w: hw * 2, t: 0, open: B.abyssHole, close: B.abyssClose, seed: (Math.round(x) * 31 + m.fighters.indexOf(v) * 7 + 3) % 997 };
+    ar.holes.push(H);
+    L.abyss = { t0: L.t, hole: H, bottom: false };
+    ar.slam(x, 2.6);
+    m.emit('abyssBreak', { a, v, H, x: head, y: ar.matY });
+  }
+  // how far under the mat the body is: through the canvas at once, stuck a beat with the legs kicking, then all of it gone
+  abyssSink(L) {
+    const v = L.v, A = L.abyss;
+    if (!v) return;
+    const s = L.t - A.t0;
+    v.sinkY = abyssDepth(s, v.dims.height); v.sinkHole = A.hole;
+    if (!A.bottom && s >= ABYSS_GONE) { A.bottom = true; this.abyssBottom(L, v); }
+  }
+  abyssBottom(L, v) {   // the bottom under the ring: more damage, a boom from under the apron
+    const m = this.m, H = L.abyss.hole;
+    if (v.alive) m.combat.damage(v, B.abyssBottomHp * (L.a.stats.grp || 1), 0, L.a, { src: 'abyss' });
+    m.emit('abyssBottom', { a: L.a, v, H, x: H.x, y: m.arena.floorY });
+  }
+  // the move ends with the body under the ring: nothing to land on and nobody can reach them; they lie down there until the
+  // floor closes and lifts them back up (abyssTick)
+  abyssUnder(L, v) {
+    const m = this.m, ar = m.arena, H = L.abyss.hole;
+    if (!L.abyss.bottom) { L.abyss.bottom = true; this.abyssBottom(L, v); }
+    v.link = null; v.dropRag(); v.side = 'in'; v.x = H.x; v.y = ar.matY; v.ground = true; v.vx = v.vy = 0;
+    if (L.fin && !L.broken && v.stun > 0) v.stun = 0;   // a finisher on a gauge that held: broken outright
+    v.strongDown = true; v.downs++; v.downClock = 0; v.postMove = false; v.moveChain = 0;
+    v.downTime = Math.max(0, H.open - H.t) + H.close + B.abyssLie;
+    v.grabImm = 99; v.inv = 99; v.protect = 0; v.lieClip = 'downProne';
+    v.set('DOWN', { force: true });
+    v.hidden = true; v.sinkY = 0; v.sinkHole = null;
+    v.abyss = { hole: H, phase: 'under', t: 0, by: L.a };
+    v.expr = 'dizzy'; v.exprT = 1.6;
+    m.emit('down', { f: v, a: L.a, n: v.downs, quiet: false, fin: !!L.fin });
+    m.emit('release', { a: L.a, v, move: L.move, L });
+  }
+  abyssTick(f, dt) {
+    const m = this.m, A = f.abyss, H = A.hole;
+    A.t += dt;
+    if (A.phase === 'under') {
+      f.downClock = 0;   // the down counts from when they are back on the mat
+      if (H.t >= H.open || !m.arena.holes.includes(H)) {
+        A.phase = 'rise'; A.t = 0; f.hidden = false; f.x = H.x; f.y = m.arena.matY; f.sinkHole = H; f.sinkY = ABYSS_RISE; f.downTime = H.close + B.abyssLie;
+        m.emit('abyssClose', { f, H });
+      }
+      return;
+    }
+    const k = clamp01(A.t / (H.close * RISE_PART));
+    f.sinkY = ABYSS_RISE * (1 - k * k * (3 - 2 * k));
+    if (A.t >= H.close) { f.abyss = null; f.sinkY = 0; f.sinkHole = null; f.inv = 0; f.grabImm = 0; f.hidden = false; m.emit('abyssShut', { f, H }); }
   }
   contactPoint(L, o) {
     const v = L.v || L.relV || L.a;
@@ -361,6 +443,7 @@ export class WrestlingMoveSystem {
     L.released = true; L.committed = true;
     if (!v) return;
     v.link = null; L.v = null; L.relV = v;
+    if (L.abyss) { this.abyssUnder(L, v); return; }   // 심해 낙하: they went through the mat
     // what is left of a strong down carries on after the move, unless the move stands them up and sends them off (the whip to the
     // ropes, onto the turnbuckle, a stagger): 2026-11-30, a whip from a strong down used to fling them like a doll
     const standsUp = !!(move.whip || move.toSeat || move.stagger);

@@ -20,19 +20,25 @@ export class Fx {
   ring(x, y, r, col = '#ffffff', life = .4) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; this.rings.push({ x, y, r, col, t: 0, life }); }
   sweat(x, y, n = 4) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; for (let i = 0; i < n; i++) this.p.push({ k: 'drop', x, y, vx: (r.next() - .5) * 160, vy: -80 - r.next() * 120, t: 0, life: .5, col: '#bfefff', g: 600 }); }
   confetti(x, y, n = 60) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng, C = ['#ff5fa2', '#49d6ff', '#ffd65a', '#6be38a', '#ffffff', '#c86bff']; for (let i = 0; i < n; i++) this.p.push({ k: 'conf', x: x + (r.next() - .5) * 300, y: y - r.next() * 80, vx: (r.next() - .5) * 60, vy: 20 + r.next() * 60, t: 0, life: 2.5 + r.next(), col: r.pick(C), g: 40, ph: r.next() * 6 }); }
-  smoke(x, y, col = '#2a1a3c', n = 14) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; for (let i = 0; i < n; i++) this.p.push({ k: 'dust', x: x + (r.next() - .5) * 30, y: y - r.next() * 40, vx: (r.next() - .5) * 120, vy: -20 - r.next() * 40, t: 0, life: .8 + r.next() * .6, r: 6 + r.next() * 8, col, g: -10 }); }
+  // push: a drift to one side (px/s), the puffs then spread less (심해 낙하 keeps the middle clear)
+  smoke(x, y, col = '#2a1a3c', n = 14, push = 0) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; for (let i = 0; i < n; i++) this.p.push({ k: 'dust', x: x + (r.next() - .5) * 30, y: y - r.next() * 40, vx: push + (r.next() - .5) * (push ? 50 : 120), vy: -20 - r.next() * 40, t: 0, life: .8 + r.next() * .6, r: 6 + r.next() * 8, col, g: -10 }); }
   weld(x, y) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; for (let i = 0; i < 16; i++) { const a = r.next() * TAU, s = 120 + r.next() * 260; this.p.push({ k: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80, t: 0, life: .3 + r.next() * .3, col: r.pick(['#39e6c0', '#ffffff', '#ffe27a']), g: 500 }); } }
   splash(x, y) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; for (let i = 0; i < 18; i++) this.p.push({ k: 'drop', x: x + (r.next() - .5) * 20, y, vx: (r.next() - .5) * 220, vy: -120 - r.next() * 200, t: 0, life: .7, col: r.next() < .5 ? '#9fe0ff' : '#ffffff', g: 700 }); }
   // a cloak or a coat flung off (고동, 심연): it sails up and back, turns over, drops to the mat and lies there a while
   cloth(x, y, vx, vy, w, h, col, col2, floorY, life = 7) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; this.p.push({ k: 'cloth', x, y, vx, vy, g: 520, t: 0, life, w, h, col, col2: col2 || col, rot: 0, vr: Math.sign(vx || 1) * (3.5 + this.rng.next() * 2), floorY, ph: this.rng.next() * 6 }); }
   // a tongue of fire: it rises, flickers from white-yellow to orange to a dark red and is gone (고동's fists, the 염경일격 ring)
-  flame(x, y, size = 1, vx = 0, vy = -60) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; this.p.push({ k: 'flame', x: x + (r.next() - .5) * 4 * size, y: y + (r.next() - .5) * 4 * size, vx: vx + (r.next() - .5) * 30 * size, vy: vy - r.next() * 50 * size, g: -40, t: 0, life: .28 + r.next() * .3 * size, r: (1.6 + r.next() * 2.4) * size, ph: r.next() * 6 }); }
+  // lifeK: shorter tongues (a burning fist should not hide the face above it)
+  flame(x, y, size = 1, vx = 0, vy = -60, lifeK = 1) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; this.p.push({ k: 'flame', x: x + (r.next() - .5) * 4 * size, y: y + (r.next() - .5) * 4 * size, vx: vx + (r.next() - .5) * 30 * size, vy: vy - r.next() * 50 * size, g: -40, t: 0, life: (.28 + r.next() * .3 * size) * lifeK, r: (1.6 + r.next() * 2.4) * size, ph: r.next() * 6 }); }
   // a soft light this frame only (the fists burning)
   flameGlow(x, y, r, col = '#ff8a2b', a = .35) { if (Number.isFinite(x + y + r)) this.glows.push({ x, y, r, col, a }); }
   // a column of fire out of the mat: it shoots up, sways, burns down
   pillar(x, y, h = 130, life = .9) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; this.p.push({ k: 'pillar', x, y, t: 0, life, h, ph: this.rng.next() * 6 }); }
   // a piece of a broken mask: it flies, turns, drops to the mat and lies there a moment
   shard(x, y, vx, vy, col, size, floorY) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; this.p.push({ k: 'shard', x, y, vx, vy, g: 900, t: 0, life: 3.2, col, s: size, rot: this.rng.next() * 6, vr: (this.rng.next() - .5) * 18, floorY }); }
+  // deep-sea bubbles (심해 낙하's hole): they wobble up and pop
+  bubble(x, y, size = 1) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; this.p.push({ k: 'bubble', x: x + (r.next() - .5) * 6, y, vx: 0, vy: -26 - r.next() * 44, g: -12, t: 0, life: .6 + r.next() * .9, r: Math.max(1, Math.round((1 + r.next() * 1.6) * size)), ph: r.next() * 6 }); }
+  // a broken board: a long splinter tumbling, then lying where it lands
+  plank(x, y, vx, vy, len, col, floorY) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; this.p.push({ k: 'shard', plank: Math.round(len), x, y, vx, vy, g: 900, t: 0, life: 2.8, col, s: len, rot: this.rng.next() * 6, vr: (this.rng.next() - .5) * 22, floorY }); }
   trailDot(x, y, col) { this.p.push({ k: 'dot', x, y, vx: 0, vy: 0, t: 0, life: .3, col, g: 0 }); }
   // Comic onomatopoeia with a pop.
   word(text, x, y, col = '#ffffff', size = 2, rot = 0) { if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -90,8 +96,16 @@ export class Fx {
         }
         case 'shard': {
           g.save(); g.globalAlpha = Math.min(1, (q.life - q.t) / .6); g.translate(x, y); g.rotate(q.rot);
+          if (q.plank) { const L2 = q.plank; g.fillStyle = q.col; g.fillRect(-L2 / 2, -1, L2, 3); g.fillStyle = '#2e1e12'; g.fillRect(-L2 / 2, 1, L2, 1); g.fillStyle = '#9a7a50'; g.fillRect(L2 / 2 - 2, -2, 2, 1); g.fillRect(-L2 / 2, -2, 1, 1); g.restore(); break; }
           g.fillStyle = q.col; g.beginPath(); g.moveTo(-q.s, -q.s * .6); g.lineTo(q.s * .9, -q.s * .3); g.lineTo(q.s * .2, q.s * .8); g.closePath(); g.fill();
           g.fillStyle = '#05060c'; g.fillRect(-q.s * .3, -q.s * .1, 1, 1); g.restore(); break;
+        }
+        case 'bubble': {
+          const bx = x + Math.round(Math.sin(this.time * 7 + q.ph) * 2), R = q.r;
+          g.globalAlpha = .85 * (1 - k * .4);
+          if (k > .9) { rect(g, '#cfefff', bx - R - 1, y, 1, 1); rect(g, '#cfefff', bx + R + 1, y, 1, 1); rect(g, '#cfefff', bx, y - R - 1, 1, 1); }
+          else { g.strokeStyle = '#9fd6ff'; g.lineWidth = 1; g.beginPath(); g.arc(bx + .5, y + .5, R, 0, TAU); g.stroke(); rect(g, '#ffffff', bx - Math.ceil(R / 2), y - Math.ceil(R / 2), 1, 1); }
+          g.globalAlpha = 1; break;
         }
         case 'dot': g.globalAlpha = 1 - k; rect(g, q.col, x - 1, y - 1, 3, 3); g.globalAlpha = 1; break;
       }

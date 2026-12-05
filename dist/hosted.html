@@ -3247,6 +3247,10 @@ const BALANCE = {
   // a leap at yeomLeap px/s, the fist into the mat; fire runs out across the ring at yeomWave px/s and every foe on the ring
   // is caught (hp yeomHp, the stun gauge emptied, a strong down, thrown up yeomLift); yeomRecover s to rise from the mat
   yeomBehind: 3, yeomLateAt: 30, yeomLateBehind: 2, yeomGap: 8, yeomCrouch: .5, yeomLeap: 520, yeomWave: 1100, yeomHp: 12, yeomLift: 330, yeomRecover: .85,
+  // 심연's 심해 낙하 in the ring (2026-12-06): the head goes through the mat and the body after it, under the ring, abyssBottomHp
+  // more when it hits the bottom. The hole (abyssHoleW wide, at least the body's length) stays abyssHole s, then closes clean in
+  // abyssClose s, lifting them back onto the mat, where they lie abyssLie s more (a pin's time)
+  abyssHole: 3, abyssClose: .75, abyssLie: 1.9, abyssBottomHp: 14, abyssHoleW: 104,
   // 고동's geyser (분출): a foe lying outside geyserDown s (standing out there geyserStand s), a geyserLead s glow, then a column
   // geyserHalf px either side, burning geyserLife s: hp, stun, thrown geyserLift px/s up and over the ropes to geyserIn px inside (across x geyserCarry for the drag)
   geyserDown: .9, geyserStand: 6, geyserLead: .75, geyserHalf: 34, geyserLife: .7, geyserHp: 5, geyserStun: 12, geyserLift: 640, geyserIn: 150, geyserCarry: 1.15, geyserCd: 4,
@@ -3766,6 +3770,7 @@ class Arena {
     if (!this.hasRing) { this.matY = this.floorY; this.ropeL = this.x0; this.ropeR = this.x1; }
     this.ropes = { L: { d: 0, v: 0, p: 0 }, R: { d: 0, v: 0, p: 0 } };
     this.shake = 0; this.matWave = [];
+    this.holes = [];   // 심해 낙하's holes in the mat: { x, w, t, open, close } (ArenaRenderer.drawHoles)
     // the wave match: a side whose rope is gone (its apron edge drops into the water), the floor flooded (no apron in the
     // way of those wading round the ring), and the crate lane that gives ground to those riding it
     this.open = { L: false, R: false }; this.flooded = false; this.lane = null;
@@ -3784,6 +3789,7 @@ class Arena {
     this.shake = Math.max(0, this.shake - dt * 3);
     for (const w of this.matWave) w.t += dt;
     if (this.matWave.length && this.matWave[0].t > .6) this.matWave.shift();
+    if (this.holes.length) { for (const H of this.holes) H.t += dt; this.holes = this.holes.filter(H => H.t < H.open + H.close); }
   }
   slam(x, p) { this.shake = Math.min(1.4, this.shake + p * .6); this.matWave.push({ x, t: 0, p }); this.twang('L', 120 * p); this.twang('R', 120 * p); }
   inside(x) { return !this.hasRing || (x > this.ropeL && x < this.ropeR); }
@@ -4640,7 +4646,27 @@ MOVES.fSail = Object.assign({}, MOVES.fTyphoon, { name: '돛새치 창', desc: '
 MOVES.fManta = Object.assign({}, MOVES.airplane, { name: '흑익 활강', pos: 'fin', hp: 37, stun: 62, gain: 0, evo: null, sig: 0, quake: 50, desc: '날개를 펼치듯 어깨에 걸쳐 돌다가 활강하듯 내리꽂는다.' });
 MOVES.fOrca = Object.assign({}, MOVES.german, { name: '범고래 사냥', pos: 'fin', hp: 38, stun: 62, gain: 0, evo: null, sig: 0, quake: 55, desc: '허리를 끌어안아 높이 던져 꽂는다. 먹잇감을 던지는 범고래처럼.' });
 MOVES.fKraken = Object.assign({}, MOVES.giantSwing, { name: '심해 소용돌이', pos: 'fin', hp: 36, stun: 60, gain: 0, evo: null, sig: 0, desc: '다리를 휘감아 소용돌이처럼 돌리다 깊은 곳으로 내던진다.' });
-MOVES.fAbyss = Object.assign({}, MOVES.piledriver, { name: '심해 낙하', pos: 'fin', hp: 40, stun: 64, gain: 0, evo: null, sig: 0, quake: 70, desc: '거꾸로 들어 올린 채 깊은 바다로 가라앉듯 무겁게 꽂는다.' });
+// 심연's 심해 낙하 (2026-12-06): a jumping tombstone onto his knees. In the ring the head goes through the canvas and the boards
+// and the rest of the body after it, under the ring (WrestlingMoveSystem: abyssBreak, abyssDepth, abyssUnder); on the floor
+// outside, or with no ring, it is the old one (fAbyssFloor, a piledriver)
+MOVES.fAbyssFloor = Object.assign({}, MOVES.piledriver, { name: '심해 낙하', pos: 'fin', hp: 40, stun: 64, gain: 0, evo: null, sig: 0, quake: 70, desc: '거꾸로 들어 올린 채 깊은 바다로 가라앉듯 무겁게 꽂는다.' });
+MOVES.fAbyss = {
+  name: '심해 낙하', pos: 'fin', hp: 46, stun: 64, gain: 0, lift: 1.5, self: .6, sig: 0, quake: 90, abyss: 1, offRing: 'fAbyssFloor',
+  desc: '거꾸로 들어 올려 뛰어오른 뒤 무릎으로 내리꽂는다. 링 위라면 매트를 뚫고 링 밑바닥까지 박아 넣는다.',
+  dur: 2.5, rel: 2.0, vf: -1, vel: [0, 0, 0], land: 'sup',
+  A: [[0, HOLD_A], [.28, 'sp54 hd-24 a52/30 b58/28 t46/58 u0/52', 'io'], [.66, 'sp-2 hd-2 a52/66 b58/60 t16/14 u-16/14', 'out'], [.92, 'sp-8 hd-10 a54/70 b60/62 t12/8 u-14/8', 'io'],
+    [1.04, 'sp8 hd-6 a52/66 b58/60 t44/72 u28/78', 'io'], [1.18, 'sp-6 hd-10 a52/66 b58/60 t6/10 u-10/12 lift42', 'out'], [1.3, 'sp10 hd8 a50/70 b56/64 t8/96 u-6/100', 'in'],
+    // he lets go and rears up on his knees with both arms up while the legs kick out of the mat in front of him; as they
+    // slide under he brings the arms down and leans in to look down the hole, then gets up
+    [1.42, 'sp-16 hd-22 a150/30 b160/24 t8/96 u-6/100', 'out'], [1.64, 'sp-12 hd-18 a156/26 b164/20 t8/96 u-6/100'],
+    [1.8, 'sp8 hd10 a80/40 b88/36 t10/96 u-4/100', 'io'], [1.98, 'sp38 hd42 a24/24 b30/22 t12/96 u-2/100'], [2.22, 'sp24 hd30 a20/30 b28/30 t74/86 u-4/100'], [2.5, 'sp14 hd26 a14/26 b22/26 t12/14 u-10/14 ox-10']],
+  V: [[0, HOLD_V], [.28, 'sp70 hd20 a30/20 b20/20 t6/20 u-10/26'], [.66, UPSIDE], [.92, 'sp2 hd-4 a158/14 b148/20 t6/24 u20/40'], [1.18, 'sp4 hd-6 a166/10 b156/14 t4/16 u14/30'],
+    [1.3, 'sp8 hd16 a150/24 b140/28 t12/34 u26/48'], [1.4, 'sp4 hd10 a160/16 b150/20 t34/64 u-12/30'], [1.5, 'sp6 hd10 a156/20 b148/22 t-12/30 u34/72'], [1.6, 'sp4 hd10 a160/16 b152/20 t28/56 u-6/40'],
+    [1.7, 'sp2 hd8 a166/10 b160/14 t6/20 u14/30'], [2.0, 'sp2 hd8 a170/8 b164/12 t4/16 u10/24']],
+  R: [[0, 24, 42, -24], [.28, 22, 44, -96], [.66, 17, 66, -180, 'out'], [.92, 16, 68, -180], [1.04, 16, 58, -180], [1.18, 16, 108, -180, 'out'], [1.3, 18, 'g', -180, 'in'], [2.0, 18, 'g', -180]],
+  ik: [[.2, 1.38, 'N', 'pelvis'], [.2, 1.38, 'F', 'chest']],
+  ev: [[.24, 'grunt'], [.58, 'lift'], [1.08, 'whoosh'], [1.3, 'impact', { p: 2.6, d: 1, word: '콰직!!' }], [1.42, 'grunt']],
+};
 for (const id in EVOLUTION_MOVES) MOVES[id] = { ...EVOLUTION_MOVES[id], evo: EVOLVED_FROM[id] };
 for (const id in MOVES) MOVES[id].id = id;
 
@@ -6707,6 +6733,7 @@ class CombatSystem {
   }
   resolve(a, v, d, hx, hy) {
     const m = this.m, dir = sgn(v.x - a.x) || a.face, facing = v.face === -dir;
+    if (v.abyss) return 'inv';   // under the ring (심해 낙하) until the floor closes
     if (v.unstoppable) { m.emit('immune', { a, v, unstoppable: 1 }); return 'inv'; }   // 고동's 염경일격: no blow, dive or catch stops it
     if (v.inv > 0 && !d.dive) { m.emit('immune', { a, v }); return 'inv'; }
     if (v.st === 'ROPE_HUNG' && d.overRope && m.aux.hungCounter(v, a)) return 'counter';   // L just before the 로프 드롭킥 landed
@@ -7268,7 +7295,7 @@ function yawAt(m, t) { const c = compileMove(m); return c.yaw ? trackVal(c.yaw, 
 const REF_H = 94;
 /* res: {front} front=true when the victim should be drawn over the attacker. Joints come out in attacker-local
    space: attacker feet at (0,0), facing right, y down. */
-function evalPaired(m, t, dA, dV, outA, outV, res, modA, seat) {
+function evalPaired(m, t, dA, dV, outA, outV, res, modA, seat, sink = 0) {
   const c = compileMove(m), kA = dA.height / REF_H;
   trackPose(c.A, t, tmpA);
   if (modA) modA(tmpA);
@@ -7300,7 +7327,7 @@ function evalPaired(m, t, dA, dV, outA, outV, res, modA, seat) {
   let py = lerp(yOf(k0), yOf(k1), u);
   if (py > groundY) py = groundY;
   const px = lerp(k0.x, k1.x, u) * (kA * .75 + .25);
-  for (let j = 0; j < JN; j++) { P[j * 2] += px; P[j * 2 + 1] += py; }
+  for (let j = 0; j < JN; j++) { P[j * 2] += px; P[j * 2 + 1] += py + sink; }   // sink: 심해 낙하, the body going down through the mat (the grip follows)
   res.front = false;
   if (c.yaw) {
     const a = trackVal(c.yaw, t) * DEG, cs = Math.cos(a), sn = Math.sin(a);
@@ -7403,6 +7430,20 @@ const { readsMove } = __m["data/habits.js"];
 const { habitReady, habitMark } = __m["combat/HabitRead.js"];
 const routeMoves = new WeakMap();
 
+// 심해 낙하 (2026-12-06): px under the mat, s after the head went in (h: the body's height). Through the canvas in a blink, stuck
+// a beat with the legs kicking, then down and gone (all of it below the hole's lip by about .55 s); ABYSS_GONE: the bottom.
+// ABYSS_RISE: how deep they lie when the floor starts to close and lift them back up (a lying body is ~35 px thick and the
+// hole's near lip ~13 px in front of the mat line, so all of them starts out of sight); RISE_PART: the share of the close
+// they take to come up; the hole shrinks under them after that (HoleRenderer.holeShut holds back as long)
+const ABYSS_GONE = .64, ABYSS_RISE = 54, RISE_PART = .6;
+function abyssDepth(s, h) {
+  if (s <= 0) return 0;
+  if (s < .07) return 34 * s / .07;
+  if (s < .34) return 34 + 10 * (s - .07) / .27;
+  const u = Math.min(1, (s - .34) / .3);
+  return 44 + (h + 50) * u * u;
+}
+
 // How many moves this down may carry (see BALANCE.moveChainByDown) and its index for the other per-down tables.
 // the share of the stun gauge a move takes while the gauge holds (B.stunPhase)
 function stunShare(move, v) {
@@ -7424,7 +7465,10 @@ class WrestlingMoveSystem {
   faceFor(a, v, mv) { if (mv && mv.pos === 'rear' && v.face !== a.face) { v.face = a.face; this.m.emit('spinRound', { a, v }); } }
   // parts: move ids run back to back without letting go.
   begin(a, v, parts, o = {}) {
-    const m = this.m, mv = MOVES[parts[0]];
+    const m = this.m;
+    // 심해 낙하 goes through the mat only in the ring: on the floor outside, or with no ring, it is the plain piledriver
+    if (MOVES[parts[0]] && MOVES[parts[0]].offRing && !(m.arena.hasRing && a.side === 'in')) parts = [MOVES[parts[0]].offRing, ...parts.slice(1)];
+    const mv = MOVES[parts[0]];
     if (!mv || !v.alive || v.link && v.link.kind === 'move') return false;
     const heldTime = m.time - (o.heldAt ?? v.link?.heldAt ?? m.time);
     const remainingDown = (v.strongDown || o.fin && v.stun <= 0) && (v.strongDown || v.st === 'DOWN' || o.fromDown)
@@ -7488,6 +7532,7 @@ class WrestlingMoveSystem {
   }
   update(dt) {
     for (const L of this.m.links.slice()) if (L.kind === 'move') this.tick(L, dt);
+    for (const f of this.m.fighters) if (f.abyss) this.abyssTick(f, dt);
   }
   tick(L, dt) {
     const m = this.m, { a } = L;
@@ -7499,6 +7544,7 @@ class WrestlingMoveSystem {
     if (L.v && mv.drag) this.drag(L, dt);
     if (L.v && mv.precise && (L.t >= mv.rel || mv.ev[L.evI]?.[0] <= L.t)) m.anim.link(L, 0);
     if (L.v) this.placeVictim(L);
+    if (L.abyss) this.abyssSink(L);
     this.reversal(L, dt);
     if (a.link !== L) return; // reversed or cancelled
     while (L.evI < mv.ev.length && mv.ev[L.evI][0] <= L.t) { const e = mv.ev[L.evI++]; this.event(L, e[0], e[1], e[2] || {}); if (a.link !== L) return; }
@@ -7679,6 +7725,12 @@ class WrestlingMoveSystem {
   cancel(L, why) {
     const { a, v } = L;
     this.unlink(L);
+    if (v && L.abyss && !L.released) {   // half through the mat already: they go on down
+      L.released = true; L.relV = v; this.abyssUnder(L, v);
+      if (a.alive && a.st === 'WRESTLING_MOVE') a.set('IDLE', { force: true });
+      this.m.emit('moveCancel', { a, v, why });
+      return;
+    }
     if (v) {
       this.m.anim.freezeBlend(v, .15); v.y = this.m.arena.ground(v.x, v.y, v.side); v.ground = true;
       const rest = v.strongDown ? L.remainingDown - (L.fin ? 0 : this.m.time - L.started) : 0;
@@ -7712,7 +7764,7 @@ class WrestlingMoveSystem {
       if (T) { L.tableHit = true; tk *= B.tableK; W.breakTable(T, a, v); }
       if (tide && !L.tideSaid && (hp > 0 || st > 0)) { L.tideSaid = 1; m.emit('tideBite', { a, v, x: v.x, y: v.y - 50, move }); }
       m.combat.damage(v, hp * L.momentum * tk, st * L.momentum * tks, a, { move, pierce: tide, impact: k === 'impact', table: !!T });
-      if (matImpact && m.special && m.special.deck) m.special.deck.impact(L, a, v, move, o);   // the collapsing deck: the plate under the body cracks or breaks
+      if (matImpact && m.special && m.special.deck && !move.abyss) m.special.deck.impact(L, a, v, move, o);   // the collapsing deck: the plate under the body cracks or breaks (심해 낙하 makes its own hole)   // the collapsing deck: the plate under the body cracks or breaks
       if (L.hitPart !== L.part && (hp > 0 || st > 0)) {
         L.hitPart = L.part;
         m.emit('moveLand', { L, a, v, move });
@@ -7726,7 +7778,64 @@ class WrestlingMoveSystem {
       m.hitstop(L.fin ? .16 + .03 * o.p : .06 + .04 * o.p);
       m.addHype(2 + o.p * 2);
       if (move.quake) this.quake(L, move.quake);
+      if (move.abyss && !L.abyss && L.v && L.v.alive && a.side === 'in' && m.arena.hasRing) this.abyssBreak(L);
     } else if (k === 'smack') m.hitstop(.07);
+  }
+  // ---- 심해 낙하 through the mat (2026-12-06) ----
+  // the head goes through the canvas: the hole opens where it went in, wide enough for the body to lie in when it comes back up
+  abyssBreak(L) {
+    const m = this.m, ar = m.arena, { a, v } = L, hw = Math.max(B.abyssHoleW, v.dims.height + 16) / 2, head = v.joints.x(J.head);
+    const x = clamp(head + a.face * (hw - 14), ar.ropeL + hw + 6, ar.ropeR - hw - 6);
+    const H = { x, w: hw * 2, t: 0, open: B.abyssHole, close: B.abyssClose, seed: (Math.round(x) * 31 + m.fighters.indexOf(v) * 7 + 3) % 997 };
+    ar.holes.push(H);
+    L.abyss = { t0: L.t, hole: H, bottom: false };
+    ar.slam(x, 2.6);
+    m.emit('abyssBreak', { a, v, H, x: head, y: ar.matY });
+  }
+  // how far under the mat the body is: through the canvas at once, stuck a beat with the legs kicking, then all of it gone
+  abyssSink(L) {
+    const v = L.v, A = L.abyss;
+    if (!v) return;
+    const s = L.t - A.t0;
+    v.sinkY = abyssDepth(s, v.dims.height); v.sinkHole = A.hole;
+    if (!A.bottom && s >= ABYSS_GONE) { A.bottom = true; this.abyssBottom(L, v); }
+  }
+  abyssBottom(L, v) {   // the bottom under the ring: more damage, a boom from under the apron
+    const m = this.m, H = L.abyss.hole;
+    if (v.alive) m.combat.damage(v, B.abyssBottomHp * (L.a.stats.grp || 1), 0, L.a, { src: 'abyss' });
+    m.emit('abyssBottom', { a: L.a, v, H, x: H.x, y: m.arena.floorY });
+  }
+  // the move ends with the body under the ring: nothing to land on and nobody can reach them; they lie down there until the
+  // floor closes and lifts them back up (abyssTick)
+  abyssUnder(L, v) {
+    const m = this.m, ar = m.arena, H = L.abyss.hole;
+    if (!L.abyss.bottom) { L.abyss.bottom = true; this.abyssBottom(L, v); }
+    v.link = null; v.dropRag(); v.side = 'in'; v.x = H.x; v.y = ar.matY; v.ground = true; v.vx = v.vy = 0;
+    if (L.fin && !L.broken && v.stun > 0) v.stun = 0;   // a finisher on a gauge that held: broken outright
+    v.strongDown = true; v.downs++; v.downClock = 0; v.postMove = false; v.moveChain = 0;
+    v.downTime = Math.max(0, H.open - H.t) + H.close + B.abyssLie;
+    v.grabImm = 99; v.inv = 99; v.protect = 0; v.lieClip = 'downProne';
+    v.set('DOWN', { force: true });
+    v.hidden = true; v.sinkY = 0; v.sinkHole = null;
+    v.abyss = { hole: H, phase: 'under', t: 0, by: L.a };
+    v.expr = 'dizzy'; v.exprT = 1.6;
+    m.emit('down', { f: v, a: L.a, n: v.downs, quiet: false, fin: !!L.fin });
+    m.emit('release', { a: L.a, v, move: L.move, L });
+  }
+  abyssTick(f, dt) {
+    const m = this.m, A = f.abyss, H = A.hole;
+    A.t += dt;
+    if (A.phase === 'under') {
+      f.downClock = 0;   // the down counts from when they are back on the mat
+      if (H.t >= H.open || !m.arena.holes.includes(H)) {
+        A.phase = 'rise'; A.t = 0; f.hidden = false; f.x = H.x; f.y = m.arena.matY; f.sinkHole = H; f.sinkY = ABYSS_RISE; f.downTime = H.close + B.abyssLie;
+        m.emit('abyssClose', { f, H });
+      }
+      return;
+    }
+    const k = clamp01(A.t / (H.close * RISE_PART));
+    f.sinkY = ABYSS_RISE * (1 - k * k * (3 - 2 * k));
+    if (A.t >= H.close) { f.abyss = null; f.sinkY = 0; f.sinkHole = null; f.inv = 0; f.grabImm = 0; f.hidden = false; m.emit('abyssShut', { f, H }); }
   }
   contactPoint(L, o) {
     const v = L.v || L.relV || L.a;
@@ -7752,6 +7861,7 @@ class WrestlingMoveSystem {
     L.released = true; L.committed = true;
     if (!v) return;
     v.link = null; L.v = null; L.relV = v;
+    if (L.abyss) { this.abyssUnder(L, v); return; }   // 심해 낙하: they went through the mat
     // what is left of a strong down carries on after the move, unless the move stands them up and sends them off (the whip to the
     // ropes, onto the turnbuckle, a stagger): 2026-11-30, a whip from a strong down used to fling them like a doll
     const standsUp = !!(move.whip || move.toSeat || move.stagger);
@@ -7845,7 +7955,7 @@ class WrestlingMoveSystem {
   }
 }
 
-return { stunShare, chainAllow, WrestlingMoveSystem };
+return { abyssDepth, stunShare, chainAllow, WrestlingMoveSystem };
 })();
 // ---- combat/FinisherSystem.js
 __m["combat/FinisherSystem.js"] = (function () {
@@ -7899,7 +8009,7 @@ class FinisherSystem {
   }
   catchable(v, type) {
     const dive = type === 'dive';
-    if (!v.alive || v.link || v.ropeRecovery || v.unstoppable || (!dive && v.inv > 0) || (v.st === 'DODGE' && v.invDodge) || v.st === 'PERCH') return false;
+    if (!v.alive || v.link || v.ropeRecovery || v.unstoppable || v.abyss || (!dive && v.inv > 0) || (v.st === 'DODGE' && v.invDodge) || v.st === 'PERCH') return false;
     if (dive && v.fsm.is('GET_UP', 'DOWN', 'PINNED')) return !v.rag || v.rag.ground;
     if (v.rag && type !== 'strike' && !dive) return false;
     return STATES[v.st].hit || v.st === 'STAGGER' || (v.st === 'DOWN' && !v.rag && v.grabImm <= 0);
@@ -8084,7 +8194,7 @@ class AnimationSystem {
       const ar = this.m.arena, rx = a.face > 0 ? ar.ropeR : ar.ropeL;
       seat = { x: (rx - a.x) * a.face - 7, y: ar.matY - ar.ropeH - 5 - a.y };
     }
-    evalPaired(mv, t, a.dims, v ? v.dims : L.dV, a.joints, jV, B2.res, modA, seat);
+    evalPaired(mv, t, a.dims, v ? v.dims : L.dV, a.joints, jV, B2.res, modA, seat, v && v.sinkY || 0);
     L.front = B2.res.front;
     if (L.kind === 'hold' && L.strikeT > 0) { // knee strike over the hold pose
       sampleClip(clip('knee'), .26 - L.strikeT, P1); solveFK(P1, a.dims, a.joints, {});
@@ -8233,6 +8343,7 @@ class AnimationSystem {
         f.joints.S = b.from.S + wrap(f.joints.S - b.from.S) * s; f.joints.H = b.from.H + wrap(f.joints.H - b.from.H) * s;
       }
     }
+    if (f.sinkY > 0 && !f.link) { const P = f.joints.p; for (let i = 0; i < JN; i++) P[i * 2 + 1] += f.sinkY; }   // 심해 낙하: coming back up with the floor
     this.face(f, dt);
     updateTails(f, dt, this.m.arena ? this.m.arena.ground(f.x, f.y, f.side) : f.y);
   }
@@ -10095,6 +10206,7 @@ class AIController {
     if (f.st === 'GRAB') { this.holdThink(dt); return; }
     if (f.st === 'PIN') { return; }
     if (f.entering) { this.enterRing(); return; }
+    if (f.fsm.is('IDLE', 'MOVE', 'GUARD') && this.abyssWait()) return;
     // defence reads the delayed picture
     if (m.special && m.special.wave && m.special.wave.aiReact(this)) return;   // the wave match: rushed at by the open edge, step aside late
     if (this.auxReact(dt)) return;   // 역습 커터 on somebody running in, timed like a person would
@@ -10107,6 +10219,27 @@ class AIController {
     this.execute(dt);
   }
   tap(k) { this.f.intent[k] = true; }
+  // the cage: can f be over the top before t (down, staggered or standing) is up the wall under him with a hand on his leg?
+  cageOutInTime(t) {
+    const f = this.f, ar = f.match.arena, dir = ar.nearRope(f.x).dir, wx = dir < 0 ? ar.ropeL + 16 : ar.ropeR - 16, sp = 180;
+    const mine = Math.abs(f.x - wx) / sp + B.cageClimb / (.85 + .15 * f.stats.spd) + B.cageOver;
+    const left = t.st === 'DOWN' ? Math.max(0, (t.downTime || 0) - (t.downClock || 0)) + .5 : t.st === 'STAGGER' ? .6 : t.st === 'GET_UP' ? .3 : 0;
+    const theirs = left + Math.abs(t.x - wx) / sp + (1 - B.climbReach - .1) * B.cageClimb / (.85 + .15 * t.stats.spd);
+    return theirs > mine;
+  }
+  // 심해 낙하 (2026-12-06): the foe is under the ring until the floor closes; stand at the edge of the hole and look down into
+  // it (unless another foe is on them), then the pin the moment they are back on the mat
+  abyssWait() {
+    const f = this.f, m = f.match, ar = m.arena, o = m.fighters.find(q => f.isFoe(q) && q.abyss);
+    if (!o || f.side !== 'in') return false;
+    if (m.fighters.some(q => f.isFoe(q) && !q.abyss && q.alive && !q.eliminated && q.st !== 'TAGWAIT' && q.side === f.side && Math.abs(q.x - f.x) < 200)) return false;
+    const H = o.abyss.hole;
+    let side = sgn(f.x - H.x), edge = H.x + side * (H.w / 2 + 14);
+    if (edge < ar.ropeL + 18 || edge > ar.ropeR - 18) { side = -side; edge = H.x + side * (H.w / 2 + 14); }
+    if (Math.abs(f.x - edge) > 6) this.move(edge, 4); else f.face = sgn(H.x - f.x);
+    this.note = '구멍 내려다보기'; this.planT = 0;
+    return true;
+  }
   // ---- defence ----
   defend(dt) {
     const f = this.f, D = this.D;
@@ -10309,7 +10442,9 @@ class AIController {
     if (SP && m.rules.cage && f.side === 'in') {
       const cl = m.fighters.find(o => f.isFoe(o) && o.st === 'CAGE_CLIMB');
       if (cl) { if (cl.climb.p <= pullMax(f, cl) && !cl.climb.out) add('pullClimber', 14 * KI, cl); add('chaseClimb', (cl.climb.p > .4 ? 12 : 4) * (1.4 - KI), cl); }
-      else { const worn = 1 - t.hp / t.maxHp; add('cageEscape', (tDown ? 2 + worn * 6 : 0) + (t.st === 'STAGGER' ? 1 + worn * 3 : 0) + (f.hp > t.hp * 1.3 && worn > .35 && this.rng.chance(.3) ? 2 : 0), null); }
+      // a calm one (심연) climbs out only when the foe cannot be up the wall under him, in reach of his leg, before he is over
+      // the top (2026-12-06: pulled off his own climbs, he lay there while the player climbed out: most of the wins against him)
+      else if (!(f.char.ai && f.char.ai.calm) || this.cageOutInTime(t)) { const worn = 1 - t.hp / t.maxHp; add('cageEscape', (tDown ? 2 + worn * 6 : 0) + (t.st === 'STAGGER' ? 1 + worn * 3 : 0) + (f.hp > t.hp * 1.3 && worn > .35 && this.rng.chance(.3) ? 2 : 0), null); }
     }
     const sf = f.side === 'in' && ar.hasRing ? m.fighters.find(o => f.isFoe(o) && o.st === 'SEATED' && o.seat && Math.abs(o.x - f.x) < 280) : null;
     if (sf) add('seated', 10, sf);
@@ -11523,7 +11658,7 @@ class MatchManager extends Emitter {
     if (this.phase === 'fight' && this.rules.ko && !this.practice) {
       for (const f of this.fighters) {
         if (this.phase !== 'fight') break;
-        if (f.alive && f.hp <= 0 && !f.link) this.onZeroHp(f, f.koPending || f.lastHitBy);
+        if (f.alive && f.hp <= 0 && !f.link && !f.abyss) this.onZeroHp(f, f.koPending || f.lastHitBy);
       }
     }
     this.rulesTick(dt);
@@ -11598,6 +11733,7 @@ class MatchManager extends Emitter {
   }
   // ---- pinfall ----
   startPin(a, v, o = {}) {
+    if (v.abyss) return;   // under the ring until the floor closes (심해 낙하)
     if (!a.set('PIN', { force: !!o.follow && a.fsm.is('IDLE', 'MOVE', 'GUARD', 'GET_UP', 'WRESTLING_MOVE', 'COUNTER', 'HITSTUN') })) return;
     a.gettingUp = null;
     v.set('PINNED', { force: true });
@@ -14476,6 +14612,124 @@ const titleFade = fade;
 
 return { Mannequin, TitleScene, QuickScene, titleDamp, titleJN, titleTW, titleWin, titleFade };
 })();
+// ---- render/HoleRenderer.js
+__m["render/HoleRenderer.js"] = (function () {
+// 심연's 심해 낙하 (2026-12-06): the hole a body was driven through, in the mat at the fighters' depth (WrestlingMoveSystem
+// abyssBreak). Torn canvas round a black pit, the padding and the broken boards in its far wall, cracks running out over the
+// mat and the apron split below it, a deep-sea glow far down. After H.open s it closes clean in H.close s: the dark shrinks
+// to nothing under new canvas behind a white seam that fades, and nothing of it is left. Whoever is going down through it
+// (or coming back up) is cut off at its near lip, darkened inside it, and the lip is drawn again over them (FighterRenderer).
+const { rect, line, poly } = __m["render/painter.js"];
+const { RNG, clamp01 } = __m["core/util.js"];
+const HD = 12;   // half the hole's depth on screen: the mat is seen from a little above
+const N = 24;
+function holeGeom(H) {
+  if (H.pts) return H.pts;
+  const r = new RNG(H.seed + 1), hw = H.w / 2, pts = [];
+  for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, j = i === 0 || i === N / 2 ? 1 : .86 + r.next() * .2, k = .8 + r.next() * .32; pts.push([Math.cos(a) * hw * j, Math.sin(a) * HD * k]); }
+  H.pts = pts;
+  H.cracks = Array.from({ length: 10 }, (_, i) => ({ side: i % 2 ? 1 : -1, a: (r.next() - .5) * .9, len: 12 + r.next() * 34, y0: (r.next() - .5) * HD * 1.2, br: r.next() }));
+  H.boards = Array.from({ length: Math.ceil(H.w / 3) + 2 }, () => 2 + Math.floor(r.next() * 5));
+  H.flaps = Array.from({ length: N }, () => r.next());
+  return pts;
+}
+const holeY = ar => ar.matY + 1;
+// the dark holds while the body comes back up out of it (WrestlingMoveSystem RISE_PART), then shrinks to nothing under them
+const LAG = .35;
+function holeShut(H) { return H.t <= H.open ? 0 : clamp01((H.t - H.open - H.close * LAG) / (H.close * (1 - LAG))); }
+const smooth = k => k * k * (3 - 2 * k);
+// the back arc's height at x (relative to the centre), for the far wall
+function backY(pts, x) {
+  let best = 0, bd = 1e9;
+  for (const [px, py] of pts) if (py <= 0) { const d = Math.abs(px - x); if (d < bd) { bd = d; best = py; } }
+  return best;
+}
+function drawHole(g, ar, H, camX, M, apron) {
+  const pts = holeGeom(H), cx = Math.round(H.x - camX), cy = holeY(ar), k = holeShut(H), e = smooth(k), fade = 1 - e, hw = H.w / 2, t = H.t;
+  const at = s => pts.map(([px, py]) => [cx + px * s, cy + py * s]);
+  const C = M || ['#0b1630', '#2f4f8f', '#1f3a7a', '#162a58', '#0c1838'];
+  // the apron split below it (a ring with a skirt): the blow went right through to the floor
+  if (apron && fade > 0) {
+    const r = new RNG(H.seed + 5), front = ar.matY + 16;
+    g.globalAlpha = fade;
+    for (const dx of [-hw * .35, hw * .2]) {
+      let x = cx + dx, y = front + 1;
+      for (let i = 0; i < 6; i++) { const nx = x + (r.next() - .5) * 8, ny = y + 3 + r.next() * 4; line(g, '#020306', x, y, nx, ny, 2); line(g, '#5a6684', x + 1, y, nx + 1, ny, 1); x = nx; y = ny; }
+    }
+    g.globalAlpha = 1;
+  }
+  // cracks running out over the mat
+  if (fade > 0) {
+    g.globalAlpha = fade;
+    for (const c of H.cracks) {
+      const x0 = cx + c.side * hw * .92, y0 = cy + c.y0 * .5, x1 = x0 + c.side * Math.cos(c.a) * c.len, y1 = y0 + Math.sin(c.a) * c.len * .28;
+      line(g, '#05060c', x0, y0, x1, y1, 1); line(g, C[1], x0, y0 - 1, x1, y1 - 1, 1);
+      if (c.br > .45) { const bx = (x0 + x1) / 2, by = (y0 + y1) / 2; line(g, '#05060c', bx, by, bx + c.side * 7, by + (c.br - .7) * 10, 1); }
+    }
+    g.globalAlpha = 1;
+  }
+  // closing: new canvas comes in under the dark as it shrinks
+  if (k > 0) poly(g, C[2], at(1.02));
+  const s = 1 - e;
+  if (s > .02) {
+    poly(g, '#05060c', at(s * 1.06));   // the torn edge's shadow
+    poly(g, '#010205', at(s));
+    // the far wall: canvas, the padding under it, the boards broken off with their splinters hanging
+    if (fade > .05) {
+      for (let x = -hw * s + 2, i = 0; x < hw * s - 2; x += 3, i++) {
+        const y = cy + backY(pts, x / s) * s, n = H.boards[i % H.boards.length];
+        rect(g, C[3], cx + x, y + 1, 3, 1);
+        rect(g, '#252b3a', cx + x, y + 2, 3, 2);
+        rect(g, (i & 1) ? '#5a3c22' : '#4a3020', cx + x, y + 4, 3, Math.min(n, HD * s));
+        if (n >= 5) rect(g, '#2e1e12', cx + x + 1, y + 4 + n, 1, 2);
+      }
+      // far down: the deep sea's glow, breathing
+      const a = (.22 + Math.sin(t * 3.1) * .06) * fade;
+      g.globalAlpha = a; poly(g, '#0e2a6a', at(s * .5).map(([x, y]) => [x, y + 3])); g.globalAlpha = a * .6; poly(g, '#3a7ad8', at(s * .2).map(([x, y]) => [x, y + 4])); g.globalAlpha = 1;
+    }
+    // the torn rim: flaps of canvas bent in over the edge
+    for (let i = 0; i < N; i++) {
+      if (H.flaps[i] < .35) continue;
+      const [px, py] = pts[i], x = cx + px * s, y = cy + py * s, inx = -px / hw, iny = -py / HD;
+      rect(g, C[1], x, y, 2, 1); rect(g, C[2], x + inx * 2, y + iny * 1.5, 2, 1);
+    }
+  }
+  // the seam of the new canvas, white, fading
+  if (k > 0 && k < 1) {
+    g.globalAlpha = 1 - k; g.strokeStyle = '#e8f6ff'; g.lineWidth = 1; g.beginPath(); at(1.02).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke(); g.globalAlpha = 1;
+  }
+}
+// the near lip again, over a body going down through the hole
+function drawHoleLip(g, ar, H, camX, M) {
+  const pts = holeGeom(H), cx = Math.round(H.x - camX), cy = holeY(ar), s = 1 - smooth(holeShut(H));
+  if (s <= .02) return;
+  const C = M || ['#0b1630', '#2f4f8f', '#1f3a7a', '#162a58', '#0c1838'];
+  for (let i = 0; i <= N / 2; i++) {
+    const [px, py] = pts[i], [qx, qy] = pts[(i + 1) % N], x0 = cx + px * s, y0 = cy + py * s, x1 = cx + qx * s, y1 = cy + qy * s;
+    line(g, C[2], x0, y0 + 1, x1, y1 + 1, 2); line(g, C[1], x0, y0, x1, y1, 1);
+    if (H.flaps[i] > .5) rect(g, C[1], x0, y0 - 1, 2, 1);
+  }
+}
+// a body going through it is cut off at the near lip: above the mat everywhere, and inside the pit down to its front edge
+function clipAboveHole(g, ar, H, camX) {
+  const pts = holeGeom(H), cx = H.x - camX, cy = holeY(ar), mat = ar.matY + 1, s = Math.max(.02, 1 - smooth(holeShut(H)));
+  g.beginPath(); g.moveTo(-4000, -4000); g.lineTo(4000, -4000); g.lineTo(4000, mat); g.lineTo(cx + pts[0][0] * s, mat);
+  for (let i = 0; i <= N / 2; i++) g.lineTo(cx + pts[i][0] * s, cy + pts[i][1] * s);
+  g.lineTo(-4000, mat); g.closePath(); g.clip();
+}
+// darkness inside the pit, on the body canvas (source-atop): deeper is darker
+function darkenInHole(bg, ox, oy, ar, H, camX) {
+  const cx = H.x - camX, cy = holeY(ar), s = 1 - smooth(holeShut(H)), hw = H.w / 2 * s, top = cy - HD * .7 * s;
+  if (s <= .02) return;
+  bg.save(); bg.globalCompositeOperation = 'source-atop'; bg.fillStyle = '#010205';
+  const steps = [.3, .5, .7, .88], bh = (cy + HD * s - top) / steps.length;
+  steps.forEach((a, i) => { bg.globalAlpha = a; bg.fillRect(Math.round(cx - hw - ox), Math.round(top + i * bh - oy), Math.round(hw * 2), Math.ceil(bh)); });
+  bg.globalAlpha = .96; bg.fillRect(Math.round(cx - hw - ox), Math.round(cy + HD * s - oy), Math.round(hw * 2), 400);
+  bg.restore();
+}
+
+return { holeGeom, holeShut, drawHole, drawHoleLip, clipAboveHole, darkenInHole, holeY };
+})();
 // ---- render/shipArt.js
 __m["render/shipArt.js"] = (function () {
 // The LEVIATHAN's look, shared by the floors you walk (world/leviathan.js), the rings on board (ArenaRenderer) and the
@@ -14643,6 +14897,7 @@ __m["render/ArenaRenderer.js"] = (function () {
 // Arena drawing: baked background layers, a living crowd, the ring with elastic ropes, and a light pass.
 const { VIEW_W, VIEW_H, RNG, clamp } = __m["core/util.js"];
 const { rampHex, mixHex, shade } = __m["render/palette.js"];
+const { drawHole } = __m["render/HoleRenderer.js"];
 const { drawText } = __m["render/pixelfont.js"];
 const { canvas, rect, bands, dither, line, ellipse, poly, glow, cone, neon, truss, lamp, poster, brick, planks, windowPane, box, tiles, sofa, plant } = __m["render/painter.js"];
 const { SHIP_THEME, drawEmblem, chandelier, drawCage } = __m["render/shipArt.js"];
@@ -14866,6 +15121,7 @@ class ArenaRenderer {
     const a = this.ar, L = a.ropeL, R = a.ropeR, my = a.matY, back = my - 22, front = my + 16;
     const dome = this.def.id === 'dome', pier = this.def.id === 'pier', gym = this.def.id === 'gym', base = this.def.id === 'basement', ship = this.def.id === 'ship', ST = ship ? SHIP_THEME[this.def.floor] || SHIP_THEME[1] : null;
     const matCol = ship ? (this.def.floor === 10 ? '#1f3a7a' : this.def.floor === 7 ? '#2a2e3a' : this.def.floor >= 8 ? '#1a2a5a' : '#1f4a7a') : dome ? '#2a3f8c' : gym ? '#7a2f3a' : pier ? '#2a5f86' : base ? '#4a2626' : '#1f6f7a', M = rampHex(matCol);
+    this.matRamp = M;   // the canvas's colours, for 심해 낙하's holes
     // shadow under the ring
     ellipse(g, 'rgba(0,0,0,.35)', (L + R) / 2, front + 40, (R - L) / 2 + 40, 8);
     // apron face
@@ -14986,6 +15242,12 @@ class ArenaRenderer {
       }
     }
   }
+  // 심해 낙하's holes (2026-12-06), over the mat and the collapsing deck's plates, under the bodies (MatchScene.draw)
+  drawHoles(g, camX) {
+    const a = this.ar;
+    if (!a.holes || !a.holes.length) return;
+    for (const H of a.holes) { H.M = this.matRamp; drawHole(g, a, H, camX, this.matRamp, !this.def.deckHold); }
+  }
   drawFront(g, camX) { if (this.ar.hasRing) this.sideRopes(g, camX, true); }
   drawScreen(g, camX) {
     if (this.def.id === 'gym' || this.def.id === 'alley' || this.def.id === 'pier' || this.def.id === 'lobby' || this.def.id === 'basement' || this.def.id === 'deck') return;
@@ -15044,6 +15306,7 @@ const { packHex } = __m["render/palette.js"];
 const { LOOKS } = __m["data/looks.js"];
 const { makeCanvas, ctxOf, TAU } = __m["core/util.js"];
 const { ellipse, rect, poly } = __m["render/painter.js"];
+const { clipAboveHole, drawHoleLip, darkenInHole } = __m["render/HoleRenderer.js"];
 const tmp = new Joints();
 const WHITE = packHex('#ffffff');
 const P = new Float32Array(16);
@@ -15105,7 +15368,13 @@ class FighterRenderer {
     drawBody(bc, jt, f.dims, look, { expr: f.faceExpr || 'neutral', layer, hand: f.handOpen ? 'open' : 'fist', tails, cape: f.st === 'INTRO' || f.st === 'WIN' || !!f.look.capeAlways, sway: Math.sin((f.poseT || 0) * 2) * 2 });
     bc.finish({ flat: f.flash > .05 ? WHITE : extra.flat });
     const blink = f.inv > 0 && f.protect > 0 && (this.frame >> 2) & 1;
-    bc.drawTo(g, 0, 0, extra.alpha != null ? extra.alpha : blink ? .55 : 1);
+    const alpha = extra.alpha != null ? extra.alpha : blink ? .55 : 1, H = f.sinkY > 0 && f.sinkHole && f.match ? f.sinkHole : null;
+    if (H) {   // 심해 낙하: going down through the hole, or coming back up: darker inside the pit, cut off at its near lip
+      const ar = f.match.arena;
+      darkenInHole(bc.g, bc.ox, bc.oy, ar, H, camX);
+      g.save(); clipAboveHole(g, ar, H, camX); bc.drawTo(g, 0, 0, alpha); g.restore();
+      drawHoleLip(g, ar, H, camX, H.M);
+    } else bc.drawTo(g, 0, 0, alpha);
     if (wear && f.st === 'WIN' && layer !== 'back') drawBelt(g, jt, 'up');   // the winner holds it up
     return bc;
   }
@@ -15133,7 +15402,7 @@ class FighterRenderer {
     for (const t of this.trails) if (t.t >= t.life) t.slot.used = false;
     this.trails = this.trails.filter(t => t.t < t.life);
     // shadows
-    for (const f of m.fighters) if (!f.gone && !f.hidden) this.shadow(g, f, camX, ar.ground(f.joints.x(0), f.y, f.side) + (f.side === 'in' ? f.lane : 0));
+    for (const f of m.fighters) if (!f.gone && !f.hidden && !(f.sinkY > 0)) this.shadow(g, f, camX, ar.ground(f.joints.x(0), f.y, f.side) + (f.side === 'in' ? f.lane : 0));
     if (ar.hasRing && m.ref) this.refShadow(g, m, camX);
     // depth order: back row first. Linked pairs are drawn together.
     const items = [];
@@ -15164,7 +15433,7 @@ class FighterRenderer {
       if (f.hidden) continue;
       this.body(g, f, camX, 'all');
       this.fxFor(f, opts);
-      this.overlays(g, f, camX, m);
+      if (!(f.sinkY > 0)) this.overlays(g, f, camX, m);
     }
   }
   fxFor(f, opts) {
@@ -15225,19 +15494,25 @@ class Fx {
   ring(x, y, r, col = '#ffffff', life = .4) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; this.rings.push({ x, y, r, col, t: 0, life }); }
   sweat(x, y, n = 4) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; for (let i = 0; i < n; i++) this.p.push({ k: 'drop', x, y, vx: (r.next() - .5) * 160, vy: -80 - r.next() * 120, t: 0, life: .5, col: '#bfefff', g: 600 }); }
   confetti(x, y, n = 60) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng, C = ['#ff5fa2', '#49d6ff', '#ffd65a', '#6be38a', '#ffffff', '#c86bff']; for (let i = 0; i < n; i++) this.p.push({ k: 'conf', x: x + (r.next() - .5) * 300, y: y - r.next() * 80, vx: (r.next() - .5) * 60, vy: 20 + r.next() * 60, t: 0, life: 2.5 + r.next(), col: r.pick(C), g: 40, ph: r.next() * 6 }); }
-  smoke(x, y, col = '#2a1a3c', n = 14) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; for (let i = 0; i < n; i++) this.p.push({ k: 'dust', x: x + (r.next() - .5) * 30, y: y - r.next() * 40, vx: (r.next() - .5) * 120, vy: -20 - r.next() * 40, t: 0, life: .8 + r.next() * .6, r: 6 + r.next() * 8, col, g: -10 }); }
+  // push: a drift to one side (px/s), the puffs then spread less (심해 낙하 keeps the middle clear)
+  smoke(x, y, col = '#2a1a3c', n = 14, push = 0) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; for (let i = 0; i < n; i++) this.p.push({ k: 'dust', x: x + (r.next() - .5) * 30, y: y - r.next() * 40, vx: push + (r.next() - .5) * (push ? 50 : 120), vy: -20 - r.next() * 40, t: 0, life: .8 + r.next() * .6, r: 6 + r.next() * 8, col, g: -10 }); }
   weld(x, y) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; for (let i = 0; i < 16; i++) { const a = r.next() * TAU, s = 120 + r.next() * 260; this.p.push({ k: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80, t: 0, life: .3 + r.next() * .3, col: r.pick(['#39e6c0', '#ffffff', '#ffe27a']), g: 500 }); } }
   splash(x, y) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; for (let i = 0; i < 18; i++) this.p.push({ k: 'drop', x: x + (r.next() - .5) * 20, y, vx: (r.next() - .5) * 220, vy: -120 - r.next() * 200, t: 0, life: .7, col: r.next() < .5 ? '#9fe0ff' : '#ffffff', g: 700 }); }
   // a cloak or a coat flung off (고동, 심연): it sails up and back, turns over, drops to the mat and lies there a while
   cloth(x, y, vx, vy, w, h, col, col2, floorY, life = 7) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; this.p.push({ k: 'cloth', x, y, vx, vy, g: 520, t: 0, life, w, h, col, col2: col2 || col, rot: 0, vr: Math.sign(vx || 1) * (3.5 + this.rng.next() * 2), floorY, ph: this.rng.next() * 6 }); }
   // a tongue of fire: it rises, flickers from white-yellow to orange to a dark red and is gone (고동's fists, the 염경일격 ring)
-  flame(x, y, size = 1, vx = 0, vy = -60) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; this.p.push({ k: 'flame', x: x + (r.next() - .5) * 4 * size, y: y + (r.next() - .5) * 4 * size, vx: vx + (r.next() - .5) * 30 * size, vy: vy - r.next() * 50 * size, g: -40, t: 0, life: .28 + r.next() * .3 * size, r: (1.6 + r.next() * 2.4) * size, ph: r.next() * 6 }); }
+  // lifeK: shorter tongues (a burning fist should not hide the face above it)
+  flame(x, y, size = 1, vx = 0, vy = -60, lifeK = 1) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; this.p.push({ k: 'flame', x: x + (r.next() - .5) * 4 * size, y: y + (r.next() - .5) * 4 * size, vx: vx + (r.next() - .5) * 30 * size, vy: vy - r.next() * 50 * size, g: -40, t: 0, life: (.28 + r.next() * .3 * size) * lifeK, r: (1.6 + r.next() * 2.4) * size, ph: r.next() * 6 }); }
   // a soft light this frame only (the fists burning)
   flameGlow(x, y, r, col = '#ff8a2b', a = .35) { if (Number.isFinite(x + y + r)) this.glows.push({ x, y, r, col, a }); }
   // a column of fire out of the mat: it shoots up, sways, burns down
   pillar(x, y, h = 130, life = .9) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; this.p.push({ k: 'pillar', x, y, t: 0, life, h, ph: this.rng.next() * 6 }); }
   // a piece of a broken mask: it flies, turns, drops to the mat and lies there a moment
   shard(x, y, vx, vy, col, size, floorY) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; this.p.push({ k: 'shard', x, y, vx, vy, g: 900, t: 0, life: 3.2, col, s: size, rot: this.rng.next() * 6, vr: (this.rng.next() - .5) * 18, floorY }); }
+  // deep-sea bubbles (심해 낙하's hole): they wobble up and pop
+  bubble(x, y, size = 1) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; const r = this.rng; this.p.push({ k: 'bubble', x: x + (r.next() - .5) * 6, y, vx: 0, vy: -26 - r.next() * 44, g: -12, t: 0, life: .6 + r.next() * .9, r: Math.max(1, Math.round((1 + r.next() * 1.6) * size)), ph: r.next() * 6 }); }
+  // a broken board: a long splinter tumbling, then lying where it lands
+  plank(x, y, vx, vy, len, col, floorY) { if (!Number.isFinite(x) || !Number.isFinite(y)) return; this.p.push({ k: 'shard', plank: Math.round(len), x, y, vx, vy, g: 900, t: 0, life: 2.8, col, s: len, rot: this.rng.next() * 6, vr: (this.rng.next() - .5) * 22, floorY }); }
   trailDot(x, y, col) { this.p.push({ k: 'dot', x, y, vx: 0, vy: 0, t: 0, life: .3, col, g: 0 }); }
   // Comic onomatopoeia with a pop.
   word(text, x, y, col = '#ffffff', size = 2, rot = 0) { if (!Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -15295,8 +15570,16 @@ class Fx {
         }
         case 'shard': {
           g.save(); g.globalAlpha = Math.min(1, (q.life - q.t) / .6); g.translate(x, y); g.rotate(q.rot);
+          if (q.plank) { const L2 = q.plank; g.fillStyle = q.col; g.fillRect(-L2 / 2, -1, L2, 3); g.fillStyle = '#2e1e12'; g.fillRect(-L2 / 2, 1, L2, 1); g.fillStyle = '#9a7a50'; g.fillRect(L2 / 2 - 2, -2, 2, 1); g.fillRect(-L2 / 2, -2, 1, 1); g.restore(); break; }
           g.fillStyle = q.col; g.beginPath(); g.moveTo(-q.s, -q.s * .6); g.lineTo(q.s * .9, -q.s * .3); g.lineTo(q.s * .2, q.s * .8); g.closePath(); g.fill();
           g.fillStyle = '#05060c'; g.fillRect(-q.s * .3, -q.s * .1, 1, 1); g.restore(); break;
+        }
+        case 'bubble': {
+          const bx = x + Math.round(Math.sin(this.time * 7 + q.ph) * 2), R = q.r;
+          g.globalAlpha = .85 * (1 - k * .4);
+          if (k > .9) { rect(g, '#cfefff', bx - R - 1, y, 1, 1); rect(g, '#cfefff', bx + R + 1, y, 1, 1); rect(g, '#cfefff', bx, y - R - 1, 1, 1); }
+          else { g.strokeStyle = '#9fd6ff'; g.lineWidth = 1; g.beginPath(); g.arc(bx + .5, y + .5, R, 0, TAU); g.stroke(); rect(g, '#ffffff', bx - Math.ceil(R / 2), y - Math.ceil(R / 2), 1, 1); }
+          g.globalAlpha = 1; break;
         }
         case 'dot': g.globalAlpha = 1 - k; rect(g, q.col, x - 1, y - 1, 3, 3); g.globalAlpha = 1; break;
       }
@@ -15805,7 +16088,7 @@ class HUD {
     rect(g, '#05060f', 34, y - 10, 58, 58); rect(g, mixHex(col, '#0b0f22', .5), 36, y - 8, 54, 54);
     drawPortrait(g, c.f.look, 'shout', 36, y - 8, 54, { px: 2, dy: 6 });
     drawText(g, c.F.name, 110, y + 5, { scale: 2, color: '#ffffff', bold: true, outline: '#05060f' });
-    drawText(g, c.f.name + ' — ' + c.F.line, 112, y + 32, { size: 11, color: mixHex(col, '#ffffff', .6), outline: '#05060f' });
+    drawText(g, c.f.name + (c.F.line ? ' — ' + c.F.line : ''), 112, y + 32, { size: 11, color: mixHex(col, '#ffffff', .6), outline: '#05060f' });
     g.restore();
     g.globalAlpha = 1;
   }
@@ -19366,10 +19649,45 @@ class MatchScene {
     m.on('bossStage', e => this.bossStage(e));
     // 염경일격: the name as a finisher's card, the leap, the fist into the mat, the ring on fire, everyone on it down
     m.on('yeomDue', e => { A.sfx('horn', { p: .6 }); this.fx.flameGlow(e.f.x, e.f.y - 60, 60, '#ff6a1a', .5); });
-    m.on('yeomWind', e => { A.sfx('charge', { pitch: .6 }); A.sfx('horn'); hud.finisherCard(e.f, { name: '염경일격', color: '#ff6a1a' }); this.ar.setScreen('염경일격', e.f.name, '#ff6a1a', true, 'whale'); S.flash(1, .45, .15, .3); S.shake(.4); cheer(1.2); this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.6; });
+    m.on('yeomWind', e => { A.sfx('charge', { pitch: .6 }); A.sfx('horn'); hud.finisherCard(e.f, { name: '염경일격', color: '#ff6a1a', line: '바다를 불태운다!' }); this.ar.setScreen('염경일격', e.f.name, '#ff6a1a', true, 'whale'); S.flash(1, .45, .15, .3); S.shake(.4); cheer(1.2); this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.6; });
     m.on('yeomLeap', e => { A.sfx('whoosh', { pitch: .5 }); fx.dust(e.f.x, e.f.y, 1.8, '#ffb347'); fx.ring(e.f.x, e.f.y, 70, '#ff8a2b', .5); });
     m.on('yeomSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: 1 }); A.sfx('thud', { p: 2.6 }); A.sfx('crowdBoom'); S.shake(1.2); S.flash(1, .5, .15, .55); fx.ring(e.x, e.y, 260, '#ff6a1a', .7); fx.ring(e.x, e.y, 160, '#ffd65a', .5); fx.dust(e.x, e.y, 2.4, '#ffb347'); fx.word('염경일격!!', e.f.x, e.f.y - 150, '#ff6a1a', 3); cheer(2); });
     m.on('yeomPillar', e => { fx.pillar(e.x, e.y, 118 + Math.random() * 46, .95); for (let i = 0; i < 5; i++) fx.flame(e.x + (Math.random() - .5) * 16, e.y - Math.random() * 30, 1.4, 0, -140); if (e.i % 4 === 0) A.sfx('pyro', { p: .35 }); });
+    // 심해 낙하 (2026-12-06): the mat bursts (canvas, padding, boards), dark water and dust come up out of the hole, rings run out
+    // over the mat, the screen goes white-blue; a boom under the ring; the hole breathes bubbles, then closes clean
+    m.on('abyssBreak', e => {
+      const H = e.H, ar2 = m.arena, y = ar2.matY, x = H.x, R = Math.random, M = this.ar.matRamp || ['#0b1630', '#2f4f8f', '#1f3a7a', '#162a58', '#0c1838'];
+      A.sfx('slam'); A.sfx('crack', { pitch: .5 }); A.sfx('thud', { p: 2.4 }); A.sfx('crowdBoom', { p: 1.4 });
+      S.shake(1.4); S.flash(.75, .88, 1, .6); cheer(2);
+      fx.ring(x, y, 260, '#e8f6ff', .6); fx.ring(x, y, 190, '#3a7ad8', .85); fx.ring(x, y, 120, '#0e2a6a', 1.1);
+      for (let i = 0; i < 28; i++) fx.shard(x + (R() - .5) * H.w * .6, y - R() * 8, (R() - .5) * 440, -180 - R() * 400, M[1 + i % 3], 2 + R() * 3.5, y + (R() - .5) * 14);
+      for (let i = 0; i < 14; i++) fx.plank(x + (R() - .5) * H.w * .5, y + 2, (R() - .5) * 380, -220 - R() * 320, 6 + R() * 10, i % 2 ? '#5a3c22' : '#7a5634', y + (R() - .5) * 14);
+      for (let i = 0; i < 5; i++) fx.cloth(x + (R() - .5) * 30, y - 6, (R() - .5) * 280, -200 - R() * 220, 8 + R() * 8, 5 + R() * 4, M[1], M[2], y + (R() - .5) * 12, 4);
+      // dust kicked out low and fast; the smoke goes up either side of where the head went in and drifts away from it, so the
+      // legs sticking up out of the hole are seen
+      const hx = e.x;
+      fx.dust(hx, y, 3, '#c9d2e6'); fx.dust(hx, y - 12, 2.4, '#8a96b8');
+      for (const s of [-1, 1]) { fx.smoke(hx + s * 50, y, '#0a1022', 9, s * 75); fx.smoke(hx + s * 44, y - 24, '#0e1a3a', 5, s * 60); }
+      for (let i = 0; i < 18; i++) fx.spark(x + (R() - .5) * 20, y - 6, 1.7, i % 3 ? '#e8f6ff' : '#3a7ad8');
+      for (let i = 0; i < 14; i++) fx.bubble(x + (R() - .5) * H.w * .6, y + 2, 1.6);
+      this.ar.setScreen('심해 낙하', e.a.name, '#3a7ad8', true, 'whale');
+      this.focusPair = { a: e.a, v: e.a }; this.focusT = 1.2;
+    });
+    m.on('abyssBottom', e => {
+      const ar2 = m.arena, hw = e.H.w / 2;
+      A.sfx('thud', { pitch: .45, p: 2 }); A.sfx('slam', { pitch: .55 }); S.shake(.9);
+      for (const s of [-1, 1]) { fx.dust(e.H.x + s * (hw + 22), ar2.floorY - 2, 2.2, '#8a96b8'); fx.smoke(e.H.x + s * (hw + 16), ar2.floorY - 4, '#141a2c', 8); }
+      for (let i = 0; i < 12; i++) fx.bubble(e.H.x + (Math.random() - .5) * hw, ar2.matY + 3, 1.5);
+      fx.word('쿠웅—', e.H.x, ar2.floorY - 4, '#9fb4e8', 2);
+    });
+    m.on('abyssClose', () => { A.sfx('whoosh', { pitch: .6 }); });
+    m.on('abyssShut', e => {
+      const ar2 = m.arena;
+      A.sfx('thud', { pitch: 1.3, p: .5 });
+      fx.ring(e.H.x, ar2.matY + 1, e.H.w * .75, '#e8f6ff', .45);
+      for (let i = 0; i < 14; i++) fx.spark(e.H.x + (Math.random() - .5) * e.H.w, ar2.matY + (Math.random() - .5) * 10, .5, i % 2 ? '#ffffff' : '#9fd6ff');
+      fx.dust(e.H.x, ar2.matY, 1, '#c9d2e6');
+    });
     m.on('yeomBurn', e => { fx.word('강한 기절!', e.x, e.y - 40, '#ffd65a', 2); fx.spark(e.x, e.y, 1.6, '#ff8a2b'); });
     m.on('runBrace', e => { fx.word('버텼다!', e.x, e.y - 24, '#c9d4e6', 2); fx.dust(e.v.x, e.v.y, 1.2); A.sfx('belly', { pitch: .7 }); S.shake(.25); });
     m.on('runRead', e => { fx.word('읽혔다!', e.f.x, e.f.y - 110, '#ff5b5b', 2); A.sfx('parry', { pitch: .8 }); S.flash(1, .4, .4, .2); cheer(.8); });
@@ -19432,14 +19750,28 @@ class MatchScene {
     if (f.yeomBurn > 0) f.yeomBurn -= dt;
     const lv = f.yeom ? 4 : f.alive && f.st !== 'KO' ? f.burn || 0 : 0, hit = f.yeomBurn > 0 ? f.yeomBurn / 2.2 : 0;
     if (!lv && !hit) return;
-    const fx = this.fx, jt = f.joints, R = Math.random;
-    const at = (j, rate, size, vy = -70) => { let n = rate * dt; while (n > 0) { if (n >= 1 || R() < n) fx.flame(jt.x(j) + (R() - .5) * 6 * size, jt.y(j) + (R() - .5) * 6 * size, size, f.vx * .3, vy); n -= 1; } };
+    const fx = this.fx, jt = f.joints, R = Math.random, back = -(f.face || 1) * 5;
+    // flames at a point on a joint (or somewhere between two), per second
+    const emit = (rate, size, vy, lifeK, where) => { let n = rate * dt; while (n > 0) { if (n >= 1 || R() < n) { const [x, y] = where(); fx.flame(x + (R() - .5) * 6 * size, y + (R() - .5) * 6 * size, size, f.vx * .3, vy, lifeK); } n -= 1; } };
+    const at = (j, rate, size, vy = -70, lifeK = 1, dx = 0) => emit(rate, size, vy, lifeK, () => [jt.x(j) + dx, jt.y(j)]);
+    const along = (j1, j2, rate, size, vy = -70, lifeK = 1, dx = 0) => emit(rate, size, vy, lifeK, () => { const u = R(); return [jt.x(j1) + (jt.x(j2) - jt.x(j1)) * u + dx, jt.y(j1) + (jt.y(j2) - jt.y(j1)) * u]; });
     if (lv) {
-      const hand = [0, 7, 26, 34, 44][lv], arm = [0, 0, 9, 16, 26][lv], body = [0, 0, 0, 10, 24][lv], sz = .7 + lv * .12;
-      for (const j of [J.hN, J.hF]) { at(j, hand, sz); if (lv >= 2) fx.flameGlow(jt.x(j), jt.y(j), 10 + lv * 3, '#ff8a2b', .22 + lv * .05); }
-      if (arm) for (const j of [J.eN, J.eF]) at(j, arm, sz * .85);
-      if (body) { for (const j of [J.sN, J.sF]) at(j, body, sz * .9, -90); at(J.chest, body * .7, sz, -90); }
-      if (lv >= 4) { for (const j of [J.pelvis, J.kN, J.kF, J.head]) at(j, 18, 1.1, -110); fx.flameGlow(jt.x(J.chest), jt.y(J.chest), 46, '#ff6a1a', .3); }
+      // 1 embers on the fists; 2 the fists and the forearms aflame; 3 the arms, the shoulders and the back too, the whole of
+      // him lit from inside; 4 (염경일격) all of him. The tongues on the fists are kept short so the face (the mask) is seen
+      const P = [null,
+        { hand: 10, fore: 0, sh: 0, back: 0, sz: 1, glow: [12, .22] },
+        { hand: 30, fore: 18, sh: 0, back: 0, sz: 1.35, glow: [18, .34] },
+        { hand: 40, fore: 26, sh: 20, back: 18, sz: 1.7, glow: [22, .4], body: [32, .22] },
+        { hand: 48, fore: 30, sh: 26, back: 26, sz: 1.9, glow: [24, .44], body: [46, .32] }][lv];
+      for (const [h, e] of [[J.hN, J.eN], [J.hF, J.eF]]) {
+        at(h, P.hand, P.sz, -40, .75);
+        fx.flameGlow(jt.x(h), jt.y(h), P.glow[0], '#ff8a2b', P.glow[1]);
+        if (P.fore) along(h, e, P.fore, P.sz * .8, -45, .75);
+      }
+      if (P.sh) for (const j of [J.sN, J.sF]) at(j, P.sh, P.sz * .85, -80, .85, back);
+      if (P.back) { along(J.chest, J.neck, P.back, P.sz * .9, -90, .9, back); along(J.pelvis, J.chest, P.back * .5, P.sz * .75, -80, .8, back); }
+      if (P.body) fx.flameGlow(jt.x(J.chest), jt.y(J.chest), P.body[0], '#ff6a1a', P.body[1]);
+      if (lv >= 4) for (const j of [J.pelvis, J.kN, J.kF, J.head]) at(j, 18, 1.2, -110);
     }
     if (hit) for (const j of [J.chest, J.pelvis, J.head, J.kN]) at(j, 20 * hit, .9, -80);
   }
@@ -19495,6 +19827,7 @@ class MatchScene {
     if (h && m.phase === 'fight' && !this.online && !m.quake && !m.storyHold) inp.fillIntent(h.intent);
     for (const f of m.fighters) if (f.bossPhase > 1 && f.alive && f.burn == null && Math.random() < dt * (f.bossPhase === 3 ? 9 : 4)) this.fx.spark(f.x + (Math.random() - .5) * 30, f.y - 20 - Math.random() * 70, .5, f.bossPhase === 3 ? '#ff5b5b' : '#ff8a2b');
     for (const f of m.fighters) this.burnFx(f, dt);
+    for (const H of m.arena.holes) if (H.t < H.open && Math.random() < dt * 10) this.fx.bubble(H.x + (Math.random() - .5) * H.w * .55, m.arena.matY + 3, 1);   // 심해 낙하: the deep breathing out of the hole
     if (m.phase === 'intro' && !this.online && (inp.menuPressed('confirm') || inp.pressed('atk'))) { if (m.entrance && !m.entrance.done) m.entrance.skipAll(); else m.introT = 99; }
     if (this.ent) this.entranceFx(dt);
     if (this.online) this.onlineTick(dt); else m.update(dt);
@@ -19653,6 +19986,7 @@ class MatchScene {
     if (lean) { rect(w, '#05060f', 0, 0, VIEW_W, VIEW_H); w.save(); const px = m.arena.mid - cam, py = m.arena.matY; w.translate(px, py); w.rotate(lean); w.scale(1.1, 1.1); w.translate(-px, -py); }
     this.ar.drawBack(w, cam);
     drawSpecialBack(w, m, cam);
+    this.ar.drawHoles(w, cam);
     this.drawCameos(w, cam);
     this.fr.drawAll(w, m, cam, { dt: 1 / 60 });
     const holder = m.cashInShow?.f || (m.cfg.claimPlayerCashIn && this.human);

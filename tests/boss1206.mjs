@@ -15,11 +15,11 @@ const check = (ok, what, extra = '') => { if (ok) console.log('ok  ', what); els
 const step = (m, n = 1) => { for (let i = 0; i < n; i++) m.update(1 / 60); };
 
 // the floor's real match config, the player human
-function ship(key, stepN = 0, seed = 5) {
+function ship(key, stepN = 0, seed = 5, keepSpecial = false) {
   const c = Career.create(1, { name: '등대', style: 'all', look: LOOKS.rookie }); c.d.level = 16;
   const W = Object.assign(Object.create(WorldScene.prototype), { c, game: { settings: { entrance: 0 }, input: { label: a => a } }, player: { x: 600 }, npcs: [] });
   const cfg = W.matchConfig('ship', { key, step: stepN, kind: 'ship', opp: SHIP_MATCH[key].opp });
-  Object.assign(cfg, { seed, skipIntro: true, entrances: { short: 0, only: [] }, special: null, cageDrop: 0 });
+  Object.assign(cfg, { seed, skipIntro: true, entrances: { short: 0, only: [] }, cageDrop: 0 }, keepSpecial ? {} : { special: null });
   const m = new MatchManager(cfg);
   step(m, 30);
   return { m, me: m.fighters[0], b: m.fighters[1], ar: m.arena };
@@ -105,6 +105,26 @@ function runAt(m, me, b, ar) {
   }
   const { b } = ship('simyeon', 0);
   check(b.aiBoost >= .15 && ship('simyeon', 1).b.aiBoost > ship('mukhae').b.aiBoost, '심연 is sharper than 묵해 below him (AI boost)', `${b.aiBoost}`);
+}
+{ // 심연 in the cage starts no climb out he cannot finish: the player would be up the wall with a hand on his leg before he
+  // is over the top (pulled off, he lay there while they climbed out: nearly every win against him)
+  const lay = (m, me, b, ar) => {
+    for (const f of [me, b]) { if (f.rag) f.dropRag(); f.side = 'in'; f.y = ar.matY; f.vx = f.vy = 0; f.ground = true; f.inv = 0; }
+    b.x = ar.ropeR - 30; me.x = ar.ropeL + 50; b.face = -1; b.set('IDLE', { force: true });
+    me.hp = me.maxHp * .4; me.set('DOWN', { force: true }); me.downClock = 0; me.downTime = 2;
+  };
+  const { m, me, b, ar } = ship('simyeon', 0, 21, true);
+  lay(m, me, b, ar);
+  check(m.rules.cage && b.ai && b.char.ai.calm && !b.ai.cageOutInTime(me), '심연 by the wall, the worn-out player across the cage down 2 more seconds: not time enough to climb out');
+  me.downTime = 12;
+  check(b.ai.cageOutInTime(me), 'down 12 more seconds: he would be over first');
+  let climbs = 0;   // in play, eight times over (before this, he went up the wall in 3 of these 8)
+  for (let seed = 21; seed < 29; seed++) {
+    const r = ship('simyeon', 0, seed, true);
+    lay(r.m, r.me, r.b, r.ar);
+    for (let i = 0; i < 240; i++) { step(r.m); if (r.b.st === 'CAGE_CLIMB') { climbs++; break; } }
+  }
+  check(climbs === 0, `in play: he stays in and goes after them (${climbs} of 8 up the wall)`);
 }
 
 console.log(fails ? `${fails} FAIL` : 'ALL OK');

@@ -38,7 +38,7 @@ export function yawAt(m, t) { const c = compileMove(m); return c.yaw ? trackVal(
 const REF_H = 94;
 /* res: {front} front=true when the victim should be drawn over the attacker. Joints come out in attacker-local
    space: attacker feet at (0,0), facing right, y down. */
-export function evalPaired(m, t, dA, dV, outA, outV, res, modA, seat) {
+export function evalPaired(m, t, dA, dV, outA, outV, res, modA, seat, sink = 0) {
   const c = compileMove(m), kA = dA.height / REF_H;
   trackPose(c.A, t, tmpA);
   if (modA) modA(tmpA);
@@ -70,7 +70,7 @@ export function evalPaired(m, t, dA, dV, outA, outV, res, modA, seat) {
   let py = lerp(yOf(k0), yOf(k1), u);
   if (py > groundY) py = groundY;
   const px = lerp(k0.x, k1.x, u) * (kA * .75 + .25);
-  for (let j = 0; j < JN; j++) { P[j * 2] += px; P[j * 2 + 1] += py; }
+  for (let j = 0; j < JN; j++) { P[j * 2] += px; P[j * 2 + 1] += py + sink; }   // sink: 심해 낙하, the body going down through the mat (the grip follows)
   res.front = false;
   if (c.yaw) {
     const a = trackVal(c.yaw, t) * DEG, cs = Math.cos(a), sn = Math.sin(a);

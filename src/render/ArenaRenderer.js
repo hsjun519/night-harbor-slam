@@ -1,6 +1,7 @@
 // Arena drawing: baked background layers, a living crowd, the ring with elastic ropes, and a light pass.
 import { VIEW_W, VIEW_H, RNG, clamp } from '../core/util.js';
 import { rampHex, mixHex, shade } from './palette.js';
+import { drawHole } from './HoleRenderer.js';
 import { drawText } from './pixelfont.js';
 import { canvas, rect, bands, dither, line, ellipse, poly, glow, cone, neon, truss, lamp, poster, brick, planks, windowPane, box, tiles, sofa, plant } from './painter.js';
 import { SHIP_THEME, drawEmblem, chandelier, drawCage } from './shipArt.js';
@@ -225,6 +226,7 @@ export class ArenaRenderer {
     const a = this.ar, L = a.ropeL, R = a.ropeR, my = a.matY, back = my - 22, front = my + 16;
     const dome = this.def.id === 'dome', pier = this.def.id === 'pier', gym = this.def.id === 'gym', base = this.def.id === 'basement', ship = this.def.id === 'ship', ST = ship ? SHIP_THEME[this.def.floor] || SHIP_THEME[1] : null;
     const matCol = ship ? (this.def.floor === 10 ? '#1f3a7a' : this.def.floor === 7 ? '#2a2e3a' : this.def.floor >= 8 ? '#1a2a5a' : '#1f4a7a') : dome ? '#2a3f8c' : gym ? '#7a2f3a' : pier ? '#2a5f86' : base ? '#4a2626' : '#1f6f7a', M = rampHex(matCol);
+    this.matRamp = M;   // the canvas's colours, for 심해 낙하's holes
     // shadow under the ring
     ellipse(g, 'rgba(0,0,0,.35)', (L + R) / 2, front + 40, (R - L) / 2 + 40, 8);
     // apron face
@@ -344,6 +346,12 @@ export class ArenaRenderer {
         for (let i = 0; i < 3; i++) { const y = fr - [18, 34, 50][i] - 2; rect(g, '#06070e', xf - 4, y - 3, 9, 7); rect(g, this.def.id === 'dome' ? '#c2333f' : '#3a59b8', xf - 3, y - 2, 7, 5); rect(g, '#8aa4ff', xf - 3, y - 2, 7, 1); }
       }
     }
+  }
+  // 심해 낙하's holes (2026-12-06), over the mat and the collapsing deck's plates, under the bodies (MatchScene.draw)
+  drawHoles(g, camX) {
+    const a = this.ar;
+    if (!a.holes || !a.holes.length) return;
+    for (const H of a.holes) { H.M = this.matRamp; drawHole(g, a, H, camX, this.matRamp, !this.def.deckHold); }
   }
   drawFront(g, camX) { if (this.ar.hasRing) this.sideRopes(g, camX, true); }
   drawScreen(g, camX) {

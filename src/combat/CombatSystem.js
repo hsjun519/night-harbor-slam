@@ -63,6 +63,7 @@ export class CombatSystem {
   }
   resolve(a, v, d, hx, hy) {
     const m = this.m, dir = sgn(v.x - a.x) || a.face, facing = v.face === -dir;
+    if (v.abyss) return 'inv';   // under the ring (심해 낙하) until the floor closes
     if (v.unstoppable) { m.emit('immune', { a, v, unstoppable: 1 }); return 'inv'; }   // 고동's 염경일격: no blow, dive or catch stops it
     if (v.inv > 0 && !d.dive) { m.emit('immune', { a, v }); return 'inv'; }
     if (v.st === 'ROPE_HUNG' && d.overRope && m.aux.hungCounter(v, a)) return 'counter';   // L just before the 로프 드롭킥 landed

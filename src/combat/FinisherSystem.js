@@ -49,7 +49,7 @@ export class FinisherSystem {
   }
   catchable(v, type) {
     const dive = type === 'dive';
-    if (!v.alive || v.link || v.ropeRecovery || v.unstoppable || (!dive && v.inv > 0) || (v.st === 'DODGE' && v.invDodge) || v.st === 'PERCH') return false;
+    if (!v.alive || v.link || v.ropeRecovery || v.unstoppable || v.abyss || (!dive && v.inv > 0) || (v.st === 'DODGE' && v.invDodge) || v.st === 'PERCH') return false;
     if (dive && v.fsm.is('GET_UP', 'DOWN', 'PINNED')) return !v.rag || v.rag.ground;
     if (v.rag && type !== 'strike' && !dive) return false;
     return STATES[v.st].hit || v.st === 'STAGGER' || (v.st === 'DOWN' && !v.rag && v.grabImm <= 0);

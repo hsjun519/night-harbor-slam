@@ -12,6 +12,7 @@ export class Arena {
     if (!this.hasRing) { this.matY = this.floorY; this.ropeL = this.x0; this.ropeR = this.x1; }
     this.ropes = { L: { d: 0, v: 0, p: 0 }, R: { d: 0, v: 0, p: 0 } };
     this.shake = 0; this.matWave = [];
+    this.holes = [];   // 심해 낙하's holes in the mat: { x, w, t, open, close } (ArenaRenderer.drawHoles)
     // the wave match: a side whose rope is gone (its apron edge drops into the water), the floor flooded (no apron in the
     // way of those wading round the ring), and the crate lane that gives ground to those riding it
     this.open = { L: false, R: false }; this.flooded = false; this.lane = null;
@@ -30,6 +31,7 @@ export class Arena {
     this.shake = Math.max(0, this.shake - dt * 3);
     for (const w of this.matWave) w.t += dt;
     if (this.matWave.length && this.matWave[0].t > .6) this.matWave.shift();
+    if (this.holes.length) { for (const H of this.holes) H.t += dt; this.holes = this.holes.filter(H => H.t < H.open + H.close); }
   }
   slam(x, p) { this.shake = Math.min(1.4, this.shake + p * .6); this.matWave.push({ x, t: 0, p }); this.twang('L', 120 * p); this.twang('R', 120 * p); }
   inside(x) { return !this.hasRing || (x > this.ropeL && x < this.ropeR); }

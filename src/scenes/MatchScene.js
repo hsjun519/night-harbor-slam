@@ -394,10 +394,45 @@ export class MatchScene {
     m.on('bossStage', e => this.bossStage(e));
     // 염경일격: the name as a finisher's card, the leap, the fist into the mat, the ring on fire, everyone on it down
     m.on('yeomDue', e => { A.sfx('horn', { p: .6 }); this.fx.flameGlow(e.f.x, e.f.y - 60, 60, '#ff6a1a', .5); });
-    m.on('yeomWind', e => { A.sfx('charge', { pitch: .6 }); A.sfx('horn'); hud.finisherCard(e.f, { name: '염경일격', color: '#ff6a1a' }); this.ar.setScreen('염경일격', e.f.name, '#ff6a1a', true, 'whale'); S.flash(1, .45, .15, .3); S.shake(.4); cheer(1.2); this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.6; });
+    m.on('yeomWind', e => { A.sfx('charge', { pitch: .6 }); A.sfx('horn'); hud.finisherCard(e.f, { name: '염경일격', color: '#ff6a1a', line: '바다를 불태운다!' }); this.ar.setScreen('염경일격', e.f.name, '#ff6a1a', true, 'whale'); S.flash(1, .45, .15, .3); S.shake(.4); cheer(1.2); this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.6; });
     m.on('yeomLeap', e => { A.sfx('whoosh', { pitch: .5 }); fx.dust(e.f.x, e.f.y, 1.8, '#ffb347'); fx.ring(e.f.x, e.f.y, 70, '#ff8a2b', .5); });
     m.on('yeomSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: 1 }); A.sfx('thud', { p: 2.6 }); A.sfx('crowdBoom'); S.shake(1.2); S.flash(1, .5, .15, .55); fx.ring(e.x, e.y, 260, '#ff6a1a', .7); fx.ring(e.x, e.y, 160, '#ffd65a', .5); fx.dust(e.x, e.y, 2.4, '#ffb347'); fx.word('염경일격!!', e.f.x, e.f.y - 150, '#ff6a1a', 3); cheer(2); });
     m.on('yeomPillar', e => { fx.pillar(e.x, e.y, 118 + Math.random() * 46, .95); for (let i = 0; i < 5; i++) fx.flame(e.x + (Math.random() - .5) * 16, e.y - Math.random() * 30, 1.4, 0, -140); if (e.i % 4 === 0) A.sfx('pyro', { p: .35 }); });
+    // 심해 낙하 (2026-12-06): the mat bursts (canvas, padding, boards), dark water and dust come up out of the hole, rings run out
+    // over the mat, the screen goes white-blue; a boom under the ring; the hole breathes bubbles, then closes clean
+    m.on('abyssBreak', e => {
+      const H = e.H, ar2 = m.arena, y = ar2.matY, x = H.x, R = Math.random, M = this.ar.matRamp || ['#0b1630', '#2f4f8f', '#1f3a7a', '#162a58', '#0c1838'];
+      A.sfx('slam'); A.sfx('crack', { pitch: .5 }); A.sfx('thud', { p: 2.4 }); A.sfx('crowdBoom', { p: 1.4 });
+      S.shake(1.4); S.flash(.75, .88, 1, .6); cheer(2);
+      fx.ring(x, y, 260, '#e8f6ff', .6); fx.ring(x, y, 190, '#3a7ad8', .85); fx.ring(x, y, 120, '#0e2a6a', 1.1);
+      for (let i = 0; i < 28; i++) fx.shard(x + (R() - .5) * H.w * .6, y - R() * 8, (R() - .5) * 440, -180 - R() * 400, M[1 + i % 3], 2 + R() * 3.5, y + (R() - .5) * 14);
+      for (let i = 0; i < 14; i++) fx.plank(x + (R() - .5) * H.w * .5, y + 2, (R() - .5) * 380, -220 - R() * 320, 6 + R() * 10, i % 2 ? '#5a3c22' : '#7a5634', y + (R() - .5) * 14);
+      for (let i = 0; i < 5; i++) fx.cloth(x + (R() - .5) * 30, y - 6, (R() - .5) * 280, -200 - R() * 220, 8 + R() * 8, 5 + R() * 4, M[1], M[2], y + (R() - .5) * 12, 4);
+      // dust kicked out low and fast; the smoke goes up either side of where the head went in and drifts away from it, so the
+      // legs sticking up out of the hole are seen
+      const hx = e.x;
+      fx.dust(hx, y, 3, '#c9d2e6'); fx.dust(hx, y - 12, 2.4, '#8a96b8');
+      for (const s of [-1, 1]) { fx.smoke(hx + s * 50, y, '#0a1022', 9, s * 75); fx.smoke(hx + s * 44, y - 24, '#0e1a3a', 5, s * 60); }
+      for (let i = 0; i < 18; i++) fx.spark(x + (R() - .5) * 20, y - 6, 1.7, i % 3 ? '#e8f6ff' : '#3a7ad8');
+      for (let i = 0; i < 14; i++) fx.bubble(x + (R() - .5) * H.w * .6, y + 2, 1.6);
+      this.ar.setScreen('심해 낙하', e.a.name, '#3a7ad8', true, 'whale');
+      this.focusPair = { a: e.a, v: e.a }; this.focusT = 1.2;
+    });
+    m.on('abyssBottom', e => {
+      const ar2 = m.arena, hw = e.H.w / 2;
+      A.sfx('thud', { pitch: .45, p: 2 }); A.sfx('slam', { pitch: .55 }); S.shake(.9);
+      for (const s of [-1, 1]) { fx.dust(e.H.x + s * (hw + 22), ar2.floorY - 2, 2.2, '#8a96b8'); fx.smoke(e.H.x + s * (hw + 16), ar2.floorY - 4, '#141a2c', 8); }
+      for (let i = 0; i < 12; i++) fx.bubble(e.H.x + (Math.random() - .5) * hw, ar2.matY + 3, 1.5);
+      fx.word('쿠웅—', e.H.x, ar2.floorY - 4, '#9fb4e8', 2);
+    });
+    m.on('abyssClose', () => { A.sfx('whoosh', { pitch: .6 }); });
+    m.on('abyssShut', e => {
+      const ar2 = m.arena;
+      A.sfx('thud', { pitch: 1.3, p: .5 });
+      fx.ring(e.H.x, ar2.matY + 1, e.H.w * .75, '#e8f6ff', .45);
+      for (let i = 0; i < 14; i++) fx.spark(e.H.x + (Math.random() - .5) * e.H.w, ar2.matY + (Math.random() - .5) * 10, .5, i % 2 ? '#ffffff' : '#9fd6ff');
+      fx.dust(e.H.x, ar2.matY, 1, '#c9d2e6');
+    });
     m.on('yeomBurn', e => { fx.word('강한 기절!', e.x, e.y - 40, '#ffd65a', 2); fx.spark(e.x, e.y, 1.6, '#ff8a2b'); });
     m.on('runBrace', e => { fx.word('버텼다!', e.x, e.y - 24, '#c9d4e6', 2); fx.dust(e.v.x, e.v.y, 1.2); A.sfx('belly', { pitch: .7 }); S.shake(.25); });
     m.on('runRead', e => { fx.word('읽혔다!', e.f.x, e.f.y - 110, '#ff5b5b', 2); A.sfx('parry', { pitch: .8 }); S.flash(1, .4, .4, .2); cheer(.8); });
@@ -460,14 +495,28 @@ export class MatchScene {
     if (f.yeomBurn > 0) f.yeomBurn -= dt;
     const lv = f.yeom ? 4 : f.alive && f.st !== 'KO' ? f.burn || 0 : 0, hit = f.yeomBurn > 0 ? f.yeomBurn / 2.2 : 0;
     if (!lv && !hit) return;
-    const fx = this.fx, jt = f.joints, R = Math.random;
-    const at = (j, rate, size, vy = -70) => { let n = rate * dt; while (n > 0) { if (n >= 1 || R() < n) fx.flame(jt.x(j) + (R() - .5) * 6 * size, jt.y(j) + (R() - .5) * 6 * size, size, f.vx * .3, vy); n -= 1; } };
+    const fx = this.fx, jt = f.joints, R = Math.random, back = -(f.face || 1) * 5;
+    // flames at a point on a joint (or somewhere between two), per second
+    const emit = (rate, size, vy, lifeK, where) => { let n = rate * dt; while (n > 0) { if (n >= 1 || R() < n) { const [x, y] = where(); fx.flame(x + (R() - .5) * 6 * size, y + (R() - .5) * 6 * size, size, f.vx * .3, vy, lifeK); } n -= 1; } };
+    const at = (j, rate, size, vy = -70, lifeK = 1, dx = 0) => emit(rate, size, vy, lifeK, () => [jt.x(j) + dx, jt.y(j)]);
+    const along = (j1, j2, rate, size, vy = -70, lifeK = 1, dx = 0) => emit(rate, size, vy, lifeK, () => { const u = R(); return [jt.x(j1) + (jt.x(j2) - jt.x(j1)) * u + dx, jt.y(j1) + (jt.y(j2) - jt.y(j1)) * u]; });
     if (lv) {
-      const hand = [0, 7, 26, 34, 44][lv], arm = [0, 0, 9, 16, 26][lv], body = [0, 0, 0, 10, 24][lv], sz = .7 + lv * .12;
-      for (const j of [J.hN, J.hF]) { at(j, hand, sz); if (lv >= 2) fx.flameGlow(jt.x(j), jt.y(j), 10 + lv * 3, '#ff8a2b', .22 + lv * .05); }
-      if (arm) for (const j of [J.eN, J.eF]) at(j, arm, sz * .85);
-      if (body) { for (const j of [J.sN, J.sF]) at(j, body, sz * .9, -90); at(J.chest, body * .7, sz, -90); }
-      if (lv >= 4) { for (const j of [J.pelvis, J.kN, J.kF, J.head]) at(j, 18, 1.1, -110); fx.flameGlow(jt.x(J.chest), jt.y(J.chest), 46, '#ff6a1a', .3); }
+      // 1 embers on the fists; 2 the fists and the forearms aflame; 3 the arms, the shoulders and the back too, the whole of
+      // him lit from inside; 4 (염경일격) all of him. The tongues on the fists are kept short so the face (the mask) is seen
+      const P = [null,
+        { hand: 10, fore: 0, sh: 0, back: 0, sz: 1, glow: [12, .22] },
+        { hand: 30, fore: 18, sh: 0, back: 0, sz: 1.35, glow: [18, .34] },
+        { hand: 40, fore: 26, sh: 20, back: 18, sz: 1.7, glow: [22, .4], body: [32, .22] },
+        { hand: 48, fore: 30, sh: 26, back: 26, sz: 1.9, glow: [24, .44], body: [46, .32] }][lv];
+      for (const [h, e] of [[J.hN, J.eN], [J.hF, J.eF]]) {
+        at(h, P.hand, P.sz, -40, .75);
+        fx.flameGlow(jt.x(h), jt.y(h), P.glow[0], '#ff8a2b', P.glow[1]);
+        if (P.fore) along(h, e, P.fore, P.sz * .8, -45, .75);
+      }
+      if (P.sh) for (const j of [J.sN, J.sF]) at(j, P.sh, P.sz * .85, -80, .85, back);
+      if (P.back) { along(J.chest, J.neck, P.back, P.sz * .9, -90, .9, back); along(J.pelvis, J.chest, P.back * .5, P.sz * .75, -80, .8, back); }
+      if (P.body) fx.flameGlow(jt.x(J.chest), jt.y(J.chest), P.body[0], '#ff6a1a', P.body[1]);
+      if (lv >= 4) for (const j of [J.pelvis, J.kN, J.kF, J.head]) at(j, 18, 1.2, -110);
     }
     if (hit) for (const j of [J.chest, J.pelvis, J.head, J.kN]) at(j, 20 * hit, .9, -80);
   }
@@ -523,6 +572,7 @@ export class MatchScene {
     if (h && m.phase === 'fight' && !this.online && !m.quake && !m.storyHold) inp.fillIntent(h.intent);
     for (const f of m.fighters) if (f.bossPhase > 1 && f.alive && f.burn == null && Math.random() < dt * (f.bossPhase === 3 ? 9 : 4)) this.fx.spark(f.x + (Math.random() - .5) * 30, f.y - 20 - Math.random() * 70, .5, f.bossPhase === 3 ? '#ff5b5b' : '#ff8a2b');
     for (const f of m.fighters) this.burnFx(f, dt);
+    for (const H of m.arena.holes) if (H.t < H.open && Math.random() < dt * 10) this.fx.bubble(H.x + (Math.random() - .5) * H.w * .55, m.arena.matY + 3, 1);   // 심해 낙하: the deep breathing out of the hole
     if (m.phase === 'intro' && !this.online && (inp.menuPressed('confirm') || inp.pressed('atk'))) { if (m.entrance && !m.entrance.done) m.entrance.skipAll(); else m.introT = 99; }
     if (this.ent) this.entranceFx(dt);
     if (this.online) this.onlineTick(dt); else m.update(dt);
@@ -681,6 +731,7 @@ export class MatchScene {
     if (lean) { rect(w, '#05060f', 0, 0, VIEW_W, VIEW_H); w.save(); const px = m.arena.mid - cam, py = m.arena.matY; w.translate(px, py); w.rotate(lean); w.scale(1.1, 1.1); w.translate(-px, -py); }
     this.ar.drawBack(w, cam);
     drawSpecialBack(w, m, cam);
+    this.ar.drawHoles(w, cam);
     this.drawCameos(w, cam);
     this.fr.drawAll(w, m, cam, { dt: 1 / 60 });
     const holder = m.cashInShow?.f || (m.cfg.claimPlayerCashIn && this.human);

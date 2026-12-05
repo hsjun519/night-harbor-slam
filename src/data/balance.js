@@ -153,6 +153,10 @@ export const BALANCE = {
   // a leap at yeomLeap px/s, the fist into the mat; fire runs out across the ring at yeomWave px/s and every foe on the ring
   // is caught (hp yeomHp, the stun gauge emptied, a strong down, thrown up yeomLift); yeomRecover s to rise from the mat
   yeomBehind: 3, yeomLateAt: 30, yeomLateBehind: 2, yeomGap: 8, yeomCrouch: .5, yeomLeap: 520, yeomWave: 1100, yeomHp: 12, yeomLift: 330, yeomRecover: .85,
+  // 심연's 심해 낙하 in the ring (2026-12-06): the head goes through the mat and the body after it, under the ring, abyssBottomHp
+  // more when it hits the bottom. The hole (abyssHoleW wide, at least the body's length) stays abyssHole s, then closes clean in
+  // abyssClose s, lifting them back onto the mat, where they lie abyssLie s more (a pin's time)
+  abyssHole: 3, abyssClose: .75, abyssLie: 1.9, abyssBottomHp: 14, abyssHoleW: 104,
   // 고동's geyser (분출): a foe lying outside geyserDown s (standing out there geyserStand s), a geyserLead s glow, then a column
   // geyserHalf px either side, burning geyserLife s: hp, stun, thrown geyserLift px/s up and over the ropes to geyserIn px inside (across x geyserCarry for the drag)
   geyserDown: .9, geyserStand: 6, geyserLead: .75, geyserHalf: 34, geyserLife: .7, geyserHp: 5, geyserStun: 12, geyserLift: 640, geyserIn: 150, geyserCarry: 1.15, geyserCd: 4,
