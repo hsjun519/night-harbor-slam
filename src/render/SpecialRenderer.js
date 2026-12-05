@@ -109,10 +109,33 @@ function drawFire(g, U, ar, camX) {
     for (let j = 0; j < 4; j++) { const yy = base - h - 6 - ((L.t * 120 + j * 17 + i * 9) % 26); rect(g, j % 2 ? '#ffb347' : '#ff8a2b', x - 8 + ((j * 7 + i * 5) % 16), yy, 3, 3); }
   }
 }
+// 고동's geyser: a widening glow on the floor under the one outside, then one giant column of fire
+function drawGeyser(g, U, ar, camX) {
+  for (const G of U.geysers) {
+    const x = Math.round(G.x - camX), base = ar.floorY, w = B.geyserHalf;
+    if (!G.burst) {
+      const k = Math.min(1, G.t / B.geyserLead), p = (Math.sin(G.t * 26) + 1) / 2;
+      glow(g, x, base - 2, 12 + k * 26, '#ff8a2b', .3 + k * .45);
+      rect(g, '#ff5b1a', x - Math.round(w * k), base - 2, Math.round(w * 2 * k), 3);
+      for (let j = 0; j < 3; j++) rect(g, '#ffb347', x - 14 + ((j * 13 + Math.floor(G.t * 30)) % 28), base - 4 - Math.round(p * 4 * k), 2, 2);
+      continue;
+    }
+    const t = G.t - B.geyserLead, k = Math.min(1, t / .1) * (t > B.geyserLife - .2 ? Math.max(0, (B.geyserLife - t) / .2) : 1);
+    const h = Math.round(260 * k), fl = Math.round(Math.sin(G.t * 38) * 3);
+    if (h <= 0) continue;
+    glow(g, x, base - h * .5, 60, '#ff5b1a', .55 * k);
+    rect(g, '#8a1a10', x - w - 4, base - h, w * 2 + 8, h);
+    rect(g, '#c2331a', x - w, base - h + 4, w * 2, h - 4);
+    rect(g, '#ff5b1a', x - w + 6 + fl, base - h + 12, w * 2 - 12, h - 12);
+    rect(g, '#ffb347', x - w + 14 - fl, base - h + 24, w * 2 - 28, h - 24);
+    rect(g, '#fff3b0', x - 5, base - h + 40, 10, Math.max(0, h - 40));
+    for (let j = 0; j < 8; j++) { const yy = base - h - 8 - ((G.t * 160 + j * 19) % 40); rect(g, j % 2 ? '#ffb347' : '#ff8a2b', x - w + ((j * 11 + Math.floor(G.t * 20)) % (w * 2)), yy, 4, 4); }
+  }
+}
 // over the wrestlers
 export function drawSpecialFront(g, m, camX) {
   const S = m.special, ar = m.arena;
-  if (S && S.unyield) drawFire(g, S.unyield, ar, camX);
+  if (S && S.unyield) { drawFire(g, S.unyield, ar, camX); drawGeyser(g, S.unyield, ar, camX); }
   if (S && S.wave) drawWaveFront(g, S.wave, m, camX);
   if (!S || !S.type) return;
   if (S.type === 'cage' || S.type === 'cell') g.drawImage(bake(ar, S.type, S.barbed).fr, -Math.round(camX), 0);

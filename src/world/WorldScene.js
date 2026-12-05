@@ -1143,11 +1143,16 @@ export class WorldScene {
     if (kind === 'ship' || kind === 'shipEx') {
       const M = kind === 'shipEx' ? matchStep('simyeonEx', 0) : matchStep(o.key, o.step || 0), n = M.floor, key = kind === 'shipEx' ? 'simyeonEx' : o.key;
       const F = Object.assign(foe(M.opp), { boss: true, difficulty: (M.lv || [])[d.season >= 2 ? 1 : 0] || lv, aiBoost: M.aiBoost || 0 });
+      if (M.foeStats) F.stats = Object.assign({}, F.stats || {}, ...Object.entries(M.foeStats).map(([k, v]) => ({ [k]: F.stats && F.stats[k] ? F.stats[k] * v / CHARACTERS[M.opp].stats[k] : v })));   // this match's boss, toned (the band's raise kept in proportion)
       if (M.opp === 'godong') Object.assign(F, { look: LOOKS.godongMask, unmask: LOOKS.godong, name: '가면을 쓴 사내' });
       if (key === 'simyeon' && (o.step || 0) === 1) F.aiBoost = .2;
-      const late = (M.late || []).map((id, i) => Object.assign(foe(id), { team: 1, late: 72 + i * 5, lateHp: .55, waitTurn: 3.6, difficulty: 'normal', stats: scaled(id, .6) }));
+      // the crew that runs in (해무's two sailors): after crew.at s (crew.gap apart), the first one also once the boss is under
+      // crew.hp of his health (the second keeps to the clock), at crew.k of their strength, taking crew.wait s turns (2026-12-05: 72 s, .55, .6, 3.6 made 3F the hardest floor of wave 1)
+      const C = Object.assign({ at: 72, gap: 5, hp: .55, k: .6, wait: 3.6 }, M.crew || {});
+      const late = (M.late || []).map((id, i) => Object.assign(foe(id), { team: 1, late: C.at + i * C.gap, lateHp: i ? 0 : C.hp, waitTurn: C.wait, difficulty: 'normal', stats: scaled(id, C.k) }));
       const cfg = { mode: M.mode || 'single', special: M.special || null, barbed: M.barbed || 0, falls: M.falls || 0, iron: M.iron || 0, rules: Object.assign({}, M.rules || {}, M.downs ? { downs: M.downs } : {}), arena: M.arena || 'ship' + n, entrants: [me, F, ...late], career: 1, boss: true, title: M.title, ruleText: M.rule, music: 'boss', introTime: 4.2, prize: M.prize || null,
         arenaOver: { watcher: M.watcher && !stateAtLeast(d, 'FLOOR_9_CLEARED') ? M.watcher : null, bossCage: n === 7 && bossMissing(d) ? 1 : 0 }, entrances: c.entranceOpt(kind, o, this.game.settings), talk: (SHIP_TALK[key] || (() => null))(), preTalk: (SHIP_PRE[key] || (() => null))(d, o.step || 0), events: [] };
+      if (M.bossDownWins) cfg.bossDownWins = 1;
       if (key === 'haemu') cfg.events.push({ kind: 'coachChair', when: 'foeLosing', below: .45, coachName: '선항 선원' });
       if (M.blackout) cfg.events.push({ kind: 'lightsOut', at: 34 }, { kind: 'lightsOut', at: 82 });
       if (M.exhibition) Object.assign(cfg, { exhibition: Object.assign({ foe: M.opp }, M.exhibition), entrances: { short: 0, only: [M.opp] }, blackIn: 2.2 });

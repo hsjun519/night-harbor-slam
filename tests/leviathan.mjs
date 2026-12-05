@@ -515,10 +515,19 @@ function whip(m, h, v, dir = 1) {
     const { m, h, g } = iron();
     m.special.score[h.team] = 1;
     outside(m, h, m.arena.ropeL - 140);
+    h.geyCd = 1e9;   // (the count itself: 고동's geyser, which throws a lingerer back in first since 2026-12-05, held off here)
     let fell = null, gIn = 0, n = 0; m.on('fall', e => { if (!fell) fell = e; });
     for (; n < 60 * 16 && !fell; n++) { h.intent.mx = 0; step(m); if (g.side === 'in') gIn++; }
     check(fell && fell.winner === g && m.phase !== 'end' && m.special.score[g.team] === 1 && m.special.score[h.team] === 1, `1:0 up and out of the ring: counted out at 10 (${(n / 60).toFixed(1)} s), 고동 takes the fall, 1:1, the match goes on`, JSON.stringify({ fell: !!fell, w: fell && fell.winner.name, ph: m.phase, sc: m.special.score }));
     check(gIn / n > .9, `고동 waits for the count in the ring (inside ${Math.round(100 * gIn / n)}% of it)`);
+  }
+  { // 2026-12-05: waiting out there for the count is cut short: 고동's geyser throws them back over the ropes before ten
+    const { m, h } = iron();
+    m.special.score[h.team] = 1;
+    outside(m, h, m.arena.ropeL - 140);
+    let fell = null, thrown = null, n = 0; m.on('fall', e => { if (!fell) fell = e; }); m.on('geyserThrow', e => { if (e.v === h && thrown == null) thrown = n / 60; });
+    for (; n < 60 * 16 && !fell && h.side !== 'in'; n++) { h.intent.mx = 0; step(m); }
+    check(thrown != null && !fell && h.outCount < B.countMax, `1:0 and out of the ring: 고동's geyser throws them back in at ${thrown && thrown.toFixed(1)} s, before the count of ten`, JSON.stringify({ thrown, fell: !!fell, c: h.outCount }));
   }
   { // in and out again does not wait out the clock: back in the ring the count goes down a second a second
     const { m, h } = iron('dummy');

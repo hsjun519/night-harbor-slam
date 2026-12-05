@@ -7,6 +7,7 @@ import { diveHitMul, diveToRopes, diveFloor } from './Dives.js';
 import { readRun } from './HabitRead.js';
 import { dropFromTopRope } from './RopeRecovery.js';
 
+const WAY_IN = ['APRON', 'ENTER_RING', 'EXIT_RING', 'HANG'];
 export class CombatSystem {
   constructor(match) { this.m = match; }
   addFin(f, v) { if (!f.alive) return; const before = f.fin; f.fin = clamp(f.fin + v * f.stats.fin * (1 + B.hypeBonus * (this.m.hype / 100)), 0, B.finMax); if (before < B.finMax && f.fin >= B.finMax) this.m.emit('finReady', { f }); }
@@ -47,6 +48,10 @@ export class CombatSystem {
         if (v.st === 'HITSTUN' && v.hsKind === 'lie' && !d.ground && !d.lowHit && !d.air) continue;
         // a flying body can be juggled only twice, and not at all once it lies on the mat
         if (v.st === 'HITSTUN' && v.hsKind === 'launch' && ((v.juggle || 0) >= 2 || (v.rag && v.rag.ground && !d.ground))) continue;
+        // the wave match's flood: the crates and the water lie in front of the ring, not level with it. Nobody out there reaches
+        // anybody on the mat, nor the other way (only by the aprons, on the way in or out) (2026-12-05: from the crates one could
+        // punch 쇄파 in the ring, and he could not answer)
+        if (this.m.arena.flooded && (a.side === 'in') !== (v.side === 'in') && !a.fsm.is(...WAY_IN) && !v.fsm.is(...WAY_IN)) continue;
         const b = this.hurtbox(v);
         if (hb.x1 < b.x0 || hb.x0 > b.x1 || hb.y1 < b.y0 || hb.y0 > b.y1) continue;
         a.atk.hit.add(v);

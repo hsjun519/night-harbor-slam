@@ -12,7 +12,7 @@ export const pillarX = (L, i) => L.x0 + L.dir * (B.unyieldFirst + i * B.unyieldG
 export const pillarAt = i => B.unyieldLead + i * B.unyieldStep;
 
 export class Unyielding {
-  constructor(m, iron) { this.m = m; this.iron = iron; this.lines = []; }
+  constructor(m, iron) { this.m = m; this.iron = iron; this.lines = []; this.geysers = []; }
   // the clock: at 1:30 left the boss wakes; then, apart from the foe, energy and the cooldown willing, the strike
   update(dt) {
     const m = this.m;
@@ -25,6 +25,9 @@ export class Unyielding {
       if (a && a.def.id === 'unyieldSlam' && !a.fired && a.t >= a.def.startup) { a.fired = true; this.fire(f); }
       if (f.ai && m.phase === 'fight') this.think(f, dt);
     }
+    this.geyserWatch(dt);
+    for (const G of this.geysers) this.geyserTick(G, dt);
+    if (this.geysers.some(G => G.done)) this.geysers = this.geysers.filter(G => !G.done);
     for (const L of this.lines) this.tick(L, dt);
     if (this.lines.some(L => L.done)) this.lines = this.lines.filter(L => !L.done);
   }
@@ -56,6 +59,63 @@ export class Unyielding {
     m.arena.slam(f.x + f.face * 20, 1.1);
     m.hitstop(.06);
     m.emit('unyieldSlam', { f, x: f.x + f.face * 24, y: m.arena.matY });
+  }
+  // ---- the geyser (분출, 2026-12-05): from the first bell, not only once awake. A foe of 고동 lying on the floor outside the
+  // ring for geyserDown s (or standing about out there for geyserStand s: one fall up, then out of the ring to the bell) gets a
+  // glow under them, and geyserLead s later a giant column of fire bursts up there and throws them back over the ropes onto
+  // the mat (geyserHp, geyserStun). The same one again only after geyserCd s.
+  geyserWatch(dt) {
+    const m = this.m, ar = m.arena;
+    const boss = m.fighters.find(f => f.boss && f.charId === 'godong' && f.alive && !f.eliminated);
+    if (!boss || m.phase !== 'fight' || !ar.hasRing) return;
+    for (const v of m.fighters) {
+      if (!boss.isFoe(v) || !v.alive || v.st === 'KO') continue;
+      if (v.geyCd > 0) v.geyCd -= dt;
+      const floor = v.side === 'out' && !v.link && v.y >= ar.floorY - 6 && v.st !== 'ENTER_RING' && v.st !== 'APRON' && v.st !== 'HANG';
+      const lying = floor && (v.st === 'DOWN' || v.st === 'GET_UP' || (v.st === 'HITSTUN' && (v.hsKind === 'lie' || (v.rag && v.rag.ground))));
+      v.geyDown = lying ? (v.geyDown || 0) + dt : 0;
+      v.geyOut = floor ? (v.geyOut || 0) + dt : 0;
+      if (v.geyCd > 0 || this.geysers.some(G => G.v === v)) continue;
+      if (v.geyDown >= B.geyserDown || v.geyOut >= B.geyserStand) this.geyser(boss, v);
+    }
+  }
+  geyser(by, v) {
+    const G = { by, v, x: v.x, t: 0, burst: false, done: false };
+    this.geysers.push(G); v.geyCd = B.geyserCd; v.geyDown = v.geyOut = 0;
+    this.m.emit('geyserWarn', { f: by, v, x: G.x, y: this.m.arena.floorY });
+    return G;
+  }
+  geyserTick(G, dt) {
+    const m = this.m, ar = m.arena, v = G.v;
+    G.t += dt;
+    if (!G.burst && v.side === 'out' && !v.link && v.alive && v.st !== 'ENTER_RING') G.x += (v.x - G.x) * Math.min(1, dt * 3);   // it finds them as they crawl
+    if (!G.burst && G.t >= B.geyserLead) {
+      G.burst = true;
+      m.arena.slam(G.x, 1.2); m.hitstop(.07);
+      m.emit('geyserBurst', { f: G.by, v, x: G.x, y: ar.floorY });
+      if (v.alive && v.st !== 'KO' && v.side === 'out' && !v.link && Math.abs(v.x - G.x) < B.geyserHalf && v.y >= ar.floorY - 40) {
+        m.combat.damage(v, B.geyserHp, B.geyserStun, G.by, { src: 'fire' });
+        if (v.alive && v.st !== 'KO') {
+          // up and over the ropes, down a little way inside them. A body lying on the floor starts its flight lifted clear of it
+          // and off the apron's face (else the floor eats the push, or the apron throws it back out); the arc is how long the
+          // flight takes from the floor to the mat at that lift, a little faster across for the air's drag
+          m.combat.launch(v, 0, -B.geyserLift, 0, G.by);
+          const r = v.rag, dirIn = v.x < ar.mid ? 1 : -1, face = dirIn > 0 ? ar.ropeL - ar.apron : ar.ropeR + ar.apron;
+          if (r) {
+            let lo = -1e9, near = 1e9;
+            for (let i = 0; i < r.y.length; i++) { lo = Math.max(lo, r.y[i] + r.r[i]); near = Math.min(near, dirIn * (face - r.x[i]) - r.r[i]); }
+            const up = Math.max(0, lo - (ar.floorY - 6)), back = Math.max(0, 14 - near) * -dirIn;
+            for (let i = 0; i < r.y.length; i++) { r.y[i] -= up; r.py[i] -= up; r.x[i] += back; r.px[i] += back; }
+            const cx = (r.x[0] + r.x[1]) / 2, tx = dirIn > 0 ? ar.ropeL + B.geyserIn : ar.ropeR - B.geyserIn, vy = -B.geyserLift, rise = ar.floorY - ar.matY;
+            const t = (-vy + Math.sqrt(vy * vy - 2 * B.gravity * rise)) / B.gravity;
+            r.kick((tx - cx) / t * B.geyserCarry, vy, dirIn * .5);
+            v.x = r.cx;
+          }
+          m.emit('geyserThrow', { f: G.by, v, x: v.x, y: v.y - 60 });
+        }
+      }
+    }
+    if (G.t > B.geyserLead + B.geyserLife) G.done = true;
   }
   live(L, i) { const t = L.t - pillarAt(i); return t >= 0 && t < B.unyieldBite; }   // it bites as it bursts up; the rest is flame
   tick(L, dt) {

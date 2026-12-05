@@ -212,6 +212,9 @@ export class MatchScene {
     m.on('unyieldWind', e => { A.sfx('charge', { p: .7 }); fx.word('불굴!', e.f.x, e.f.y - 110, '#ff8a2b', 2); });
     m.on('unyieldSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: .7 }); S.shake(.5); fx.dust(e.x, e.y, 1.6, '#ffb347'); });
     m.on('unyieldPillar', e => { A.sfx('pyro', { p: .45 }); fx.spark(e.x, e.y - 30, .6, '#ffb347'); });
+    m.on('geyserWarn', e => { A.sfx('charge', { p: .55 }); fx.word('쿠구구…', e.x, e.y - 40, '#ff8a2b', 1.6); if (e.v === this.human && !this.geyHint) { this.geyHint = 1; hud.push('고동 — 분출!', { col: '#ff8a2b', sub: '링 밖에 쓰러져 있거나 오래 머물면 불기둥이 링 안으로 튕겨 올린다' }); } });
+    m.on('geyserBurst', e => { A.sfx('slam'); A.sfx('pyro'); S.shake(.7); S.flash(1, .5, .15, .25); fx.dust(e.x, e.y, 2, '#ffb347'); });
+    m.on('geyserThrow', e => { fx.word('분출!', e.x, e.y - 30, '#ff8a2b', 2.2); cheer(1); });
     m.on('unyieldBurn', e => { A.sfx('punch3'); fx.spark(e.x, e.y, 1.5, '#ff5b1a'); fx.word('화염!', e.x, e.y - 30, '#ff8a2b', 1.6); });
     // the weapon war
     m.on('storeSel', e => { if (isH(e.f)) A.sfx('ui'); });
@@ -232,6 +235,7 @@ export class MatchScene {
     m.on('waveBreak', e => { A.sfx('wave', { p: 1.5 }); A.sfx('splash'); A.sfx('crowdBoom'); S.shake(1.1); S.flash(.7, .85, 1, .4); for (let i = 0; i < 6; i++) fx.splash(e.x + (e.side === 'L' ? -1 : 1) * (i * 14 - 20), e.y - 10 - i * 6); fx.word('로프가 끊어졌다!', e.x - (e.side === 'L' ? -1 : 1) * 60, e.y - 120, '#9fd6ff', 3); cheer(1.5); if (this.human) setTimeout(() => hud.toast('끊어진 쪽은 낭떠러지: 달리거나 밀리면 물로 떨어진다 · 물속 체력 -4%/초 · 링 앞 상자 위는 젖지 않는다', '#9fd6ff'), 900); });
     m.on('waveHit', e => { fx.word('쏴아!', e.x, e.y - 20, '#bfe6ff', 2); fx.splash(e.x, e.y + 30); });
     m.on('waterIn', e => { fx.splash(e.x, e.y); A.sfx('splash', { p: .7 }); if (isH(e.f) && !this.waterTip) { this.waterTip = 1; hud.toast('물에 빠졌다! 체력 -4%/초 · 링 가장자리에서 W: 링으로 · 링 앞에서 W: 나무 상자 위로 (젖지 않는다)', '#9fd6ff'); } });
+    m.on('waveSwing', e => { fx.word('휘돌리기!', e.f.x, e.f.y - 110, '#e6f2ff', 1.8); A.sfx('whoosh'); });
     m.on('overEdge', e => { fx.word('풍덩!', e.f.x, e.f.y - 90, '#9fd6ff', 2.4); A.sfx('crowdBoom'); cheer(1.2); });
     m.on('tiltWarn', e => { A.sfx('horn'); hud.push('큰 파도!', { col: '#9fd6ff', scale: 2, y: 96, life: 2, sub: `갑판이 ${e.dir < 0 ? '왼쪽' : '오른쪽'}으로 기운다 — 그쪽으로는 빨라지고 멈추기 어렵다` }); });
     m.on('tiltHit', () => { A.sfx('wave'); S.shake(.7); });

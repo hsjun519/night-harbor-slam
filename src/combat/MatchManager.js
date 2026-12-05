@@ -549,6 +549,8 @@ export class MatchManager extends Emitter {
     const alive = this.alive();
     if (this.mode === 'rumble' && this.queue.length) return;
     const teams = new Set(alive.map(f => f.team));
+    // a boss whose crew only came to help (해무): the boss down is the end, whoever of the crew is still up or still to come
+    if (this.cfg.bossDownWins) { const b = this.fighters.find(f => f.boss && f.st === 'KO'), w = b && alive.find(f => f.team !== b.team); if (w) { this.end({ winner: w, loser: b, how: 'ko', team: w.team }); return; } }
     if (teams.size <= 1 && this.lateQ && this.lateQ.some(e => !teams.has(e.team))) { this.lateEntry(); return; }   // their last hope runs in
     if (teams.size <= 1) {
       const w = alive[0] || null, loser = this.fighters.filter(f => f !== w).sort((a, b) => (b.outAt || 9999) - (a.outAt || 9999))[0];

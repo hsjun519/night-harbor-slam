@@ -162,6 +162,8 @@ export class WaveMatch {
     if (t.side === 'out' && this.state === 'broken' && t.alive && t.st !== 'KO') return set({ name: 'waveGuard', data: t, note: '복귀 막기' });
     // the other one by the open edge with me further in: in close and hit them over it
     if (this.open && t.side === 'in' && !t.link && Math.abs(this.edgeX() - t.x) < 130 && Math.abs(this.edgeX() - f.x) > Math.abs(this.edgeX() - t.x) && Math.abs(t.x - f.x) < 220) add('waveShove', 7 * (.6 + ai.D.pick), t);
+    // 쇄파 himself: whatever lies or reels in reach is taken up, to be swung round and sent into the sea (aiHold)
+    if (this.open && this.shark(f) && t.side === 'in' && t.grabbable && Math.abs(t.x - f.x) < 200) add('grab', B.waveSharkGrab * (.6 + ai.D.pick), t);
     return false;
   }
   // every frame, before the usual defence: the one rushing at me at the open edge (a run, a running blow): step aside late
@@ -248,11 +250,27 @@ export class WaveMatch {
       }
     }
   }
-  // holding the other one: with the open edge ahead (them between me and it), send them into it with the whip
+  shark(f) { return !!(f.boss && f.charId === 'whiteivory'); }
+  // holding the other one: with the open edge ahead (them between me and it), send them into it with the whip. 쇄파 turns
+  // a front hold round to face the water first (휘돌리기, once a hold), then whips them; from behind, he throws them at it
   aiHold(ai, L) {
     const f = ai.f, m = this.m;
-    if (!this.open || f.side !== 'in' || f.face !== this.dir || !L.v) return false;
-    if (Math.abs(this.edgeX() - f.x) > 360) return false;
+    if (!this.open || f.side !== 'in' || !L.v) return false;
+    const shark = this.shark(f), toEdge = Math.abs(this.edgeX() - f.x);
+    if (f.face !== this.dir) {
+      if (!shark || L.pos !== 'front' || L.swingTried || L.t < .12 || toEdge > B.waveSwingFar) return false;
+      L.swingTried = true;
+      if (!ai.rng.chance(B.waveSwing)) return false;
+      f.face = this.dir; L.switchT = B.waveSwingTime; ai.holdPlan = null;
+      m.anim.freezeBlend(f, .14); m.anim.freezeBlend(L.v, .14);
+      m.emit('waveSwing', { f, v: L.v });
+      return true;
+    }
+    if (toEdge > (shark ? B.waveSwingFar : 360)) return false;
+    if (shark && L.pos === 'rear' && toEdge < B.liftThrowRange + 60) {   // from behind: 들어 던지기 at the water
+      const s = GRAB_SLOTS.find(k => MOVES[f.moves.rear[k]]?.tags?.includes('ringout'));
+      if (s && m.grapple.check(f, L.v, MOVES[f.moves.rear[s]]).ok) { if (!ai.holdPlan || ai.holdPlan.id !== f.moves.rear[s]) ai.holdPlan = { s, id: f.moves.rear[s], w: 1, at: L.t, strikes: 0 }; ai.note = '물로 던지기!'; return false; }
+    }
     for (const s of GRAB_SLOTS) {
       const id = f.moves.front[s], mv = MOVES[id];
       if (!mv || !(mv.tags && mv.tags.includes('whip')) || mv.chooseRope || !m.grapple.check(f, L.v, mv).ok) continue;

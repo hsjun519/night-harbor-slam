@@ -303,7 +303,7 @@ export class AIController {
       if (stK < .4 || hpK < .25) add('retreat', (1 - stK) * 2.5 * (tr.def || .5) * (D.plan > .4 ? .6 : 1), t);
       const byApron = ar.hasRing && f.side === 'out' && Math.min(Math.abs(f.x - (ar.ropeL - ar.apron)), Math.abs(f.x - (ar.ropeR + ar.apron))) < 64;   // W there climbs back in
       if (dist > 70 && dist < 170 && !byApron) add('jumpAttack', (tr.air || .3) * 1.4, t);
-      if (ar.hasRing && f.side === 'in' && dist > 110 && (tr.rope || .3) > .2) add('ropeRun', (tr.rope || .3) * 1.6, t);
+      if (ar.hasRing && f.side === 'in' && dist > 110 && (tr.rope || .3) > .2 && !(ar.open && ar.open[t.x > f.x ? 'L' : 'R'])) add('ropeRun', (tr.rope || .3) * 1.6, t);   // (not off a rope the wave tore away: that run ends in the sea)
       if (t.st === 'GUARD' && dist < 70) add('shove', 3 * D.pick, t);
     }
     if (m.mode === 'tag' && f.legal && f.partner && f.partner.st === 'TAGWAIT' && (hpK < .62 || stK < .3 || m.time - (f.legalAt || 0) > 22)) add('tagOut', 6 * (1.25 - hpK) + (m.time - (f.legalAt || 0) > 22 ? 3 : 0), null);
@@ -566,6 +566,7 @@ export class AIController {
         const away = -dir, rx = away < 0 ? ar.ropeL + 12 : ar.ropeR - 12;
         // out to the ropes and back takes longer than one plan: held to the end (2026-12-03, it was always cut off on the way out)
         if (g.t < 3) this.planT = Math.max(this.planT, .1);
+        if (!g.go && ar.open && ar.open[away < 0 ? 'L' : 'R']) { this.planT = 0; this.goal = null; break; }
         if (!g.go) { f.intent.mx = away; f.running = true; if (f.st === 'ROPE') g.go = 1; if (g.t > 2) this.planT = 0; }
         else {
           f.intent.mx = dir;

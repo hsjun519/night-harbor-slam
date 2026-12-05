@@ -5,7 +5,11 @@ export const BALANCE = {
   ropeBoost: 1.55, ropeBoostTime: .75, ropeLean: .22,   // off the ropes: running speed x1.55 (2026-12-01: back from x1.1 at the user's word)
   moveRunHit: 1.08, moveDashHit: 1.15, moveRopeHit: 1.28,
   diveHp: .8, diveOutHp: 1.5, diveDownHp: 1.25, diveHpCap: 1.8,
-  finWait: 9, finWaitReach: 14, finWaitDodge: 1.6,   // a readied finisher: how long it waits, how far past its reach it still catches the foe getting up, the computer's roll away (x its dodge)
+  finWait: 9, finWaitReach: 24, finWaitDodge: 1.6,
+  // the finisher's catch (2026-12-05, wider: a grab lunge whiffed 30% of the time, a dive crashed 40%): the lunge takes a foe from
+  // finLungeBack px behind to finLungeFront px ahead (finLungeDy up or down; a strike finLungeDyStrike) for finLungeT s; a dive lands on one
+  // within finLeapHalf px; a stance reads one finStancePad px past its reach; a foe held or helpless is taken finDirectPad px past grab range
+  finLungeBack: 22, finLungeFront: 54, finLungeDy: 40, finLungeDyStrike: 54, finLungeT: .36, finLeapHalf: 52, finStancePad: 14, finDirectPad: 12,   // a readied finisher: how long it waits, how far past its reach it still catches the foe getting up, the computer's roll away (x its dodge)
   // tap a direction twice and keep holding: dash (faster than running). K while dashing into a standing foe: the dash move
   dash: 272, dashSigCost: 15, dashSigCd: 6,
   // 로프에 걸기 (I, 2026-12-03): hung 3 s (J mashing takes up to 1 s off), 8 s between hangs, 5 s before the same foe can be
@@ -104,6 +108,10 @@ export const BALANCE = {
   // the cargo crates afloat in front of the ring (from laneOut px beyond one apron to the other): their tops crateH px over
   // the water, ridden at crateSpeed of the pace; wading is waterSpeed of the pace
   laneOut: 70, crateH: 6, crateSpeed: .8, waterSpeed: .72,
+  // 쇄파 at the open edge (2026-12-05): grabs what lies or reels near him (goal weight waveSharkGrab), and holding someone with
+  // his back to the water swings them round to face it (waveSwing of the time, within waveSwingFar px of the edge, a waveSwingTime s
+  // turn) before the whip; from behind he throws them at it
+  waveSharkGrab: 14, waveSwing: 1, waveSwingFar: 470, waveSwingTime: .3,
   // 9F 심연's collapsing deck (붕괴 갑판전): deckTiles plates deckTileW px wide, deckTileGap px of whole floor between them, in
   // the middle of the mat; a slam whose impact is
   // deckCrackP or more (a body slam and up) on one cracks it, a second breaks it out. Through it: deckFallHp, deckFallStun and
@@ -127,6 +135,9 @@ export const BALANCE = {
   unyieldAt: 90, unyieldWakeFin: 30, unyieldCost: 10, unyieldCd: 4.5, unyieldNear: 96, unyieldFar: 330, unyieldRate: .9,
   unyieldPillars: 8, unyieldFirst: 54, unyieldGap: 42, unyieldStep: .085, unyieldLead: .2, unyieldLife: .42, unyieldBite: .22, unyieldHalf: 18,
   unyieldHp: 9, unyieldStun: 22, unyieldLift: 300,
+  // 고동's geyser (분출): a foe lying outside geyserDown s (standing out there geyserStand s), a geyserLead s glow, then a column
+  // geyserHalf px either side, burning geyserLife s: hp, stun, thrown geyserLift px/s up and over the ropes to geyserIn px inside (across x geyserCarry for the drag)
+  geyserDown: .9, geyserStand: 6, geyserLead: .75, geyserHalf: 34, geyserLife: .7, geyserHp: 5, geyserStun: 12, geyserLift: 640, geyserIn: 150, geyserCarry: 1.15, geyserCd: 4,
   // 흑린's barbed cage: thrown or knocked into the wall, whipped or run into it (hp, stun), the speed that counts as a
   // knock into it, and what climbing it scratches off each second (share of health; it never knocks you out by itself)
   barbThrownHp: 8, barbThrownStun: 16, barbRopeHp: 5, barbRopeStun: 12, barbKnockHp: 5, barbKnockStun: 10, barbSpeed: 120, barbClimb: .016,
