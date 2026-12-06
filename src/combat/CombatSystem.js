@@ -63,6 +63,7 @@ export class CombatSystem {
   }
   resolve(a, v, d, hx, hy) {
     const m = this.m, dir = sgn(v.x - a.x) || a.face, facing = v.face === -dir;
+    const chainK = a.atk && a.atk.chain != null && a.atk.chain >= 0 && a.char.chainStunK || 1;   // char.chainStunK: the stun of his J strikes (고동 .75, 2026-12-06)
     if (v.abyss) return 'inv';   // under the ring (심해 낙하) until the floor closes
     if (v.unstoppable) { m.emit('immune', { a, v, unstoppable: 1 }); return 'inv'; }   // 고동's 염경일격: no blow, dive or catch stops it
     if (v.inv > 0 && !d.dive) { m.emit('immune', { a, v }); return 'inv'; }
@@ -102,7 +103,7 @@ export class CombatSystem {
         m.hitstop(.11); m.emit('parry', { a, v, x: hx, y: hy });
         return 'parry';
       }
-      const chip = Math.max(0, d.hp * B.guardHp * a.stats.atk), st = d.stun * B.guardStun * boost * (d.lv >= 3 ? 1.25 : 1) * (a.stats.brk || 1);
+      const chip = Math.max(0, d.hp * B.guardHp * a.stats.atk), st = d.stun * B.guardStun * boost * (d.lv >= 3 ? 1.25 : 1) * (a.stats.brk || 1) * chainK;
       this.damage(v, Math.min(chip, Math.max(0, v.hp - B.chipMin)), 0, a, { chip: true });
       v.stun -= st; v.regenDelay = B.stunRegenDelay;
       a.atk.connected = true; a.atk.blocked = true;
@@ -130,7 +131,7 @@ export class CombatSystem {
     // A normal dive trades health damage for stun compared with a same-level strike.
     const peer = d.dive && !a.atk?.highDive ? [ATTACKS[a.char.air], ATTACKS[a.char.run]].find(hit => hit?.lv === d.lv) || ATTACKS.dropkick : d;
     const dm = d.dive ? diveHitMul(a, v, d) : null;   // a dive's own trait: the splash by weight, the diving kick on a foe getting up
-    const hp = peer.hp * a.stats.atk * scale * k * hpBoost * (dm ? dm.hp : 1), st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * boost * (a.stats.brk || 1) * (dm ? dm.st : 1);
+    const hp = peer.hp * a.stats.atk * scale * k * hpBoost * (dm ? dm.hp : 1), st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * boost * (a.stats.brk || 1) * (dm ? dm.st : 1) * chainK;
     a.atk.connected = true; a.atk.hitVictim = v; a.hitsLanded++; v.combo.dmg += hp;
     a.atk.brace = !!d.run && braces(v);
     // super armour

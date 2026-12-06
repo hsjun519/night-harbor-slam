@@ -94,13 +94,29 @@ export class SpecialRules {
   showStage(f) {
     const k = f.stagePending, S = f.stages && f.stages[k];
     f.stagePending = 0;
-    if (!S) return;
+    if (!S || k <= (f.stageShown || 1)) return;   // already worn (unveiled at 불굴's awakening): the phase is stats only
+    f.stageShown = k;
     const was = f.look;
     if (S.look) f.look = S.look;
     if (S.name) f.name = S.name;
     if (S.burn != null) f.burn = S.burn;   // drawn by MatchScene: his fists, then his arms and back, on fire
     f.inv = Math.max(f.inv || 0, B.bossStageInv);   // a beat to see it: nothing lands on him while the cloak comes off
     this.m.emit('bossStage', { f, phase: k, S, was });
+  }
+  // 고동 at 불굴's awakening (2026-12-06, 'he never takes the mask off': it came off only with the falls he lost): every stage
+  // not yet worn at once, down to his own face. The look only; his phase (the stats) still goes with the falls. No line of
+  // words: the awakening's banner is up.
+  unveil(f) {
+    const keys = Object.keys(f.stages || {}).map(Number).filter(k => k > (f.stageShown || 1)).sort((a, b) => a - b);
+    if (!keys.length) return;
+    const S = {};
+    for (const k of keys) { const s = f.stages[k]; for (const x of ['look', 'name', 'burn', 'throw', 'crack', 'shards', 'reveal']) if (s[x] != null) S[x] = s[x]; }
+    f.stageShown = keys[keys.length - 1]; f.stagePending = 0;
+    const was = f.look;
+    if (S.look) f.look = S.look;
+    if (S.name) f.name = S.name;
+    if (S.burn != null) f.burn = S.burn;
+    this.m.emit('bossStage', { f, phase: f.stageShown, S, was, unveil: true });
   }
   win(f, how) {
     const m = this.m, loser = m.fighters.find(o => o.isFoe(f) && !o.eliminated) || null;

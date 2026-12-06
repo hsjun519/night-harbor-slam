@@ -48,6 +48,7 @@ export class Unyielding {
   wake(f) {
     f.unyield = true; f.unyieldCd = B.unyieldWakeCd; f.wokeAt = this.m.time;   // the first pillars after the banner
     f.fin = Math.min(B.finMax, f.fin + B.unyieldWakeFin);
+    if (this.m.special && f.stages) this.m.special.unveil(f);   // the mask comes off, all of it, before the banner names him
     this.m.emit('unyieldAwake', { f });
   }
   // ---- 염경일격 (2026-12-06). At yeomLeft s left (drawn for the match between 1:40 and 1:10, whatever the score): due once;

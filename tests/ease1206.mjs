@@ -80,5 +80,40 @@ function jabAt(key, seed, s = 20) {
   check(out >= N * .6, `고동's pin after a big move, 70% of health gone: out ${out}/${N} (before this: none at this pace)`);
 }
 
+{ // (later the same day) 'he never takes the mask off': at 불굴's awakening every stage not yet worn comes off at once
+  const c = Career.create(1, { name: '등대', style: 'all', look: LOOKS.rookie }); c.d.level = 16;
+  const W = Object.assign(Object.create(WorldScene.prototype), { c, game: { settings: { entrance: 0 }, input: { label: a => a } }, player: { x: 600 }, npcs: [] });
+  const cfg = W.matchConfig('ship', { key: 'godong', step: 0, kind: 'ship', opp: SHIP_MATCH.godong.opp });
+  Object.assign(cfg, { seed: 5, skipIntro: true, entrances: { short: 0, only: [] } });
+  cfg.entrants[1] = Object.assign({}, cfg.entrants[1], { ctrl: 'dummy' });
+  const m = new MatchManager(cfg); step(m, 30);
+  const g = m.fighters[1], st = [], banner = []; m.on('bossStage', e => st.push(e)); m.on('unyieldAwake', e => banner.push(e.f.name));
+  m.special.unyield.yeomLeft = -1;
+  check(g.look === LOOKS.godongMask && g.name === '가면을 쓴 사내', 'masked from the bell');
+  m.clock = m.special.iron - 90.1; step(m, 20);
+  check(g.unyield && g.look === LOOKS.godongBlaze && g.name === '고동' && g.burn === 3 && st.length === 1 && st[0].S.reveal && st[0].S.throw && !st[0].S.line, 'awake at 1:30 with no fall lost: the mask, the cloak, down to his own face and his name, in one go', JSON.stringify({ look: Object.keys(LOOKS).find(k => LOOKS[k] === g.look), n: st.length }));
+  check(banner[0] === '고동' && (g.bossPhase || 1) === 1, `the awakening's banner names him (${banner[0]}); his phase (the stats) is still the falls'`);
+  m.special.bossUp(g, 'fall'); g.set('IDLE', { force: true }); step(m, 3);
+  check(g.bossPhase === 2 && g.look === LOOKS.godongBlaze && st.length === 1, 'a fall after that: phase 2, the face stays (no cracked mask again)');
+}
+{ // 고동's J strikes take 25% less of the stun gauge (blocked or landed)
+  const run = (k, guard) => {
+    const m = ship('godong', 7, { dummy: true }), [h, g] = m.fighters, ar = m.arena;
+    g.char.chainStunK = k; g.ctrl = 'human'; g.ai = null;   // his J pressed by the test
+    for (const f of [h, g]) { if (f.rag) f.dropRag(); f.side = 'in'; f.y = ar.matY; f.ground = true; f.set('IDLE', { force: true }); }
+    g.x = ar.mid; h.x = ar.mid - 40; g.face = -1; h.face = 1; h.stun = h.maxStun; h.inv = 0;
+    if (guard) { h.intent.down = true; step(m, 20); }
+    g.intent.atk = true; step(m); g.intent.atk = false;
+    const s0 = h.maxStun; let lost = 0;
+    for (let i = 0; i < 40; i++) { if (guard) h.intent.down = true; step(m); lost = Math.max(lost, s0 - h.stun); }
+    return { lost, chain: g.atk ? g.atk.chain : 'done' };
+  };
+  const k0 = CHARACTERS.godong.chainStunK;
+  const A = run(1, false), Bq = run(k0, false), G1 = run(1, true), G2 = run(k0, true);
+  check(k0 === .75 && A.lost > 0 && Math.abs(Bq.lost / A.lost - .75) < .03, `his first J strike: ${Bq.lost.toFixed(1)} of the stun gauge (it was ${A.lost.toFixed(1)})`);
+  check(G1.lost > 0 && Math.abs(G2.lost / G1.lost - .75) < .03, `blocked: ${G2.lost.toFixed(1)} (it was ${G1.lost.toFixed(1)})`);
+  CHARACTERS.godong.chainStunK = k0;
+}
+
 console.log(fails ? `${fails} FAIL` : 'ALL OK');
 process.exit(fails ? 1 : 0);

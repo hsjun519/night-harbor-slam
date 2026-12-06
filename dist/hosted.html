@@ -3027,7 +3027,7 @@ const CHARACTERS = {
   godong: {
     name: '고동', nick: '흰긴수염고래 · 선장', style: 'power', look: LOOKS.godong, stance: 'power', color: '#9fd6ff', thug: 1, ow: 1, rank: '선장',
     stats: { hp: 175, stun: 165, atk: 1.28, grp: 1.3, spd: .96, jump: .9, rec: 1.12, down: 1.2, fin: 1.15, weight: 175, lift: 2.8, kbr: 1.8 },
-    chain: ['palm', 'overhand', 'uppercut'], run: 'lariat', air: 'flyingElbow', dive: 'diveQuake', ground: 'elbowdrop',
+    chain: ['palm', 'overhand', 'uppercut'], chainStunK: .75, run: 'lariat', air: 'flyingElbow', dive: 'diveQuake', ground: 'elbowdrop',   // chainStunK: his J strikes take 25% less of the stun gauge (2026-12-06)
     moves: { front: front('chokeslam', 'irishWhip', 'powerSlam', 'powerbomb', 'airplane'), rear: front('backdropDriver', 'ringOut', 'giantSwing', 'atomic', 'german'), catch: 'spinebuster', counter: 'hipToss' },
     finisher: 'godong', taunt: 'tauntCall', win: 'win', brace: 1, ai: { aggr: .6, air: .05, grab: .75, def: .7, rope: .1, taunt: .2, dirty: .1, runRead: .25, runCounter: .35, chainCounter: 0 }, voice: .45,   // 2026-12-06: he blocks the J strikes and does not counter them; reads a running J far less (was .65)
     lines: { intro: '처음부터 정의도 악도 없다. 승리가 정할 뿐이다.', win: '패배함으로써 악이, 승리함으로써 정의가 발현되는 법이지.', lose: '…좋은 파도였다.' },
@@ -6737,6 +6737,7 @@ class CombatSystem {
   }
   resolve(a, v, d, hx, hy) {
     const m = this.m, dir = sgn(v.x - a.x) || a.face, facing = v.face === -dir;
+    const chainK = a.atk && a.atk.chain != null && a.atk.chain >= 0 && a.char.chainStunK || 1;   // char.chainStunK: the stun of his J strikes (고동 .75, 2026-12-06)
     if (v.abyss) return 'inv';   // under the ring (심해 낙하) until the floor closes
     if (v.unstoppable) { m.emit('immune', { a, v, unstoppable: 1 }); return 'inv'; }   // 고동's 염경일격: no blow, dive or catch stops it
     if (v.inv > 0 && !d.dive) { m.emit('immune', { a, v }); return 'inv'; }
@@ -6776,7 +6777,7 @@ class CombatSystem {
         m.hitstop(.11); m.emit('parry', { a, v, x: hx, y: hy });
         return 'parry';
       }
-      const chip = Math.max(0, d.hp * B.guardHp * a.stats.atk), st = d.stun * B.guardStun * boost * (d.lv >= 3 ? 1.25 : 1) * (a.stats.brk || 1);
+      const chip = Math.max(0, d.hp * B.guardHp * a.stats.atk), st = d.stun * B.guardStun * boost * (d.lv >= 3 ? 1.25 : 1) * (a.stats.brk || 1) * chainK;
       this.damage(v, Math.min(chip, Math.max(0, v.hp - B.chipMin)), 0, a, { chip: true });
       v.stun -= st; v.regenDelay = B.stunRegenDelay;
       a.atk.connected = true; a.atk.blocked = true;
@@ -6804,7 +6805,7 @@ class CombatSystem {
     // A normal dive trades health damage for stun compared with a same-level strike.
     const peer = d.dive && !a.atk?.highDive ? [ATTACKS[a.char.air], ATTACKS[a.char.run]].find(hit => hit?.lv === d.lv) || ATTACKS.dropkick : d;
     const dm = d.dive ? diveHitMul(a, v, d) : null;   // a dive's own trait: the splash by weight, the diving kick on a foe getting up
-    const hp = peer.hp * a.stats.atk * scale * k * hpBoost * (dm ? dm.hp : 1), st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * boost * (a.stats.brk || 1) * (dm ? dm.st : 1);
+    const hp = peer.hp * a.stats.atk * scale * k * hpBoost * (dm ? dm.hp : 1), st = d.stun * B.strikeStun * (.5 + .5 * a.stats.atk) * stunScale * k * boost * (a.stats.brk || 1) * (dm ? dm.st : 1) * chainK;
     a.atk.connected = true; a.atk.hitVictim = v; a.hitsLanded++; v.combo.dmg += hp;
     a.atk.brace = !!d.run && braces(v);
     // super armour
@@ -8458,6 +8459,7 @@ class Unyielding {
   wake(f) {
     f.unyield = true; f.unyieldCd = B.unyieldWakeCd; f.wokeAt = this.m.time;   // the first pillars after the banner
     f.fin = Math.min(B.finMax, f.fin + B.unyieldWakeFin);
+    if (this.m.special && f.stages) this.m.special.unveil(f);   // the mask comes off, all of it, before the banner names him
     this.m.emit('unyieldAwake', { f });
   }
   // ---- 염경일격 (2026-12-06). At yeomLeft s left (drawn for the match between 1:40 and 1:10, whatever the score): due once;
@@ -9687,13 +9689,29 @@ class SpecialRules {
   showStage(f) {
     const k = f.stagePending, S = f.stages && f.stages[k];
     f.stagePending = 0;
-    if (!S) return;
+    if (!S || k <= (f.stageShown || 1)) return;   // already worn (unveiled at 불굴's awakening): the phase is stats only
+    f.stageShown = k;
     const was = f.look;
     if (S.look) f.look = S.look;
     if (S.name) f.name = S.name;
     if (S.burn != null) f.burn = S.burn;   // drawn by MatchScene: his fists, then his arms and back, on fire
     f.inv = Math.max(f.inv || 0, B.bossStageInv);   // a beat to see it: nothing lands on him while the cloak comes off
     this.m.emit('bossStage', { f, phase: k, S, was });
+  }
+  // 고동 at 불굴's awakening (2026-12-06, 'he never takes the mask off': it came off only with the falls he lost): every stage
+  // not yet worn at once, down to his own face. The look only; his phase (the stats) still goes with the falls. No line of
+  // words: the awakening's banner is up.
+  unveil(f) {
+    const keys = Object.keys(f.stages || {}).map(Number).filter(k => k > (f.stageShown || 1)).sort((a, b) => a - b);
+    if (!keys.length) return;
+    const S = {};
+    for (const k of keys) { const s = f.stages[k]; for (const x of ['look', 'name', 'burn', 'throw', 'crack', 'shards', 'reveal']) if (s[x] != null) S[x] = s[x]; }
+    f.stageShown = keys[keys.length - 1]; f.stagePending = 0;
+    const was = f.look;
+    if (S.look) f.look = S.look;
+    if (S.name) f.name = S.name;
+    if (S.burn != null) f.burn = S.burn;
+    this.m.emit('bossStage', { f, phase: f.stageShown, S, was, unveil: true });
   }
   win(f, how) {
     const m = this.m, loser = m.fighters.find(o => o.isFoe(f) && !o.eliminated) || null;
