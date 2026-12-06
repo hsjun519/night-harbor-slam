@@ -5,7 +5,9 @@ import { SHIP_MATCH } from '../src/world/leviathan.js';
 import { STYLE_BASE, STAT_GROWTH } from '../src/world/CareerManager.js';
 import { Save } from '../src/core/SaveManager.js';
 import { BALANCE as B } from '../src/data/balance.js';
-import { devMatches, devConfig, devCareer, devDefaults, devArrival, devZero, devStatText, devResultText } from '../src/scenes/DevLab.js';
+import { devMatches, devConfig, devCareer, devDefaults, devArrival, devZero, devStatText, devResultText, devKit, devPools } from '../src/scenes/DevLab.js';
+import { AUX_DEFAULT } from '../src/data/auxMoves.js';
+import { SYNERGY } from '../src/data/synergy.js';
 
 let fails = 0;
 const check = (ok, what, extra = '') => { if (ok) console.log('ok  ', what); else { fails++; console.log('FAIL', what, extra); } };
@@ -57,6 +59,28 @@ const S0 = () => Object.assign(devDefaults(), { talk: 0, entrance: 0 });
   check(!quiet.preTalk && !quiet.entrances && loud.entrances, 'the talk and the entrances only when asked for');
   const ex = devConfig(Object.assign(S0(), { match: 'simyeonEx' }), game);
   check(ex.exhibition && ex.entrances && ex.entrances.only[0] === 'simyeon', '심연\'s exhibition keeps his walk out');
+}
+{ // the moves: the style's own kit by default, every slot can be set, the I slots and the 시너지
+  const def = devConfig(Object.assign(S0(), { style: 'tech', level: 16 }), game).entrants[0];
+  check(def.aux.join() === AUX_DEFAULT.tech.join() && def.synergies.length === Object.keys(SYNERGY).length && def.char.finisher === 'anchor', "by default: the style's two 보조 기술, every 시너지, its finisher", JSON.stringify({ aux: def.aux, syn: def.synergies.length, fin: def.char.finisher }));
+  const kit = devKit('all');
+  Object.assign(kit, { catch: 'spinebuster', counter: 'armDrag', fin: 'blackwave', topStand: 'topCrossbody', topDown: 'diveMoon', aux: ['wavePop', 'cutterCounter', 'ropeHang'], syn: ['whipBomb', 'suplex2'] });
+  Object.assign(kit.front, { n: 'piledriver', q: 'dragonSuplex', r: 'giantSwing', fk: null });
+  const hi = devConfig(Object.assign(S0(), { level: 12, kit }), game).entrants[0], ch = hi.char;
+  check(ch.moves.front.n === 'piledriver' && ch.moves.front.q === 'dragonSuplex' && ch.moves.front.r === 'giantSwing' && ch.moves.front.fk === null && ch.moves.catch === 'spinebuster' && ch.moves.counter === 'armDrag', 'the grab slots, the catch and the counter as chosen', JSON.stringify(ch.moves.front));
+  check(ch.finisher === 'blackwave' && ch.dive === 'diveMoon' && ch.topStand === 'topCrossbody', 'the finisher and both corner moves');
+  check(hi.aux.join() === 'wavePop,cutterCounter,ropeHang' && hi.synergies.join() === 'whipBomb,suplex2', 'level 12: three I slots; the 시너지 picked');
+  const lo = devConfig(Object.assign(S0(), { level: 8, kit }), game).entrants[0];
+  check(lo.aux.length === 2 && lo.char.moves.front.r === null && lo.char.moves.front.q === 'dragonSuplex', 'level 8: two I slots, R + K still closed');
+  const none = devConfig(Object.assign(S0(), { kit: Object.assign(devKit('all'), { aux: [null, null, null], syn: [] }) }), game).entrants[0];
+  check(!none.aux.length && Array.isArray(none.synergies) && !none.synergies.length, 'none at all, if asked');
+  const bad = devConfig(Object.assign(S0(), { style: 'power', kit: { front: { n: 'nope' }, fin: 'abyss', catch: 'hipToss', aux: ['ropeHang', 'ropeHang'] } }), game).entrants[0];
+  check(bad.char.moves.front.n === devKit('power').front.n && bad.char.finisher === devKit("power").fin && bad.char.moves.catch === devKit('power').catch && bad.aux.join() === 'ropeHang', "a move that does not fit its slot, a ship officer's finisher, one I move twice: put right", JSON.stringify({ n: bad.char.moves.front.n, fin: bad.char.finisher, aux: bad.aux }));
+  const P = devPools();
+  check(P.front.includes('f5') && P.front.includes('german') && !P.fin.includes('godong') && P.fin.includes('blackwave') && P.aux.length === 4, "the lists: evolved and rear grabs in the grab slots, no officer's finisher, all four I moves");
+  const M = new MatchManager(devConfig(Object.assign(S0(), { match: 'jeokgap', level: 12, kit }), game)); for (let i = 0; i < 300; i++) M.update(1 / 60);
+  const me = M.fighters[0];
+  check(me.char.finisher === 'blackwave' && me.auxSet && me.auxSet.has('wavePop') && me.auxSet.size === 3, 'and in the match', JSON.stringify({ fin: me.char.finisher, aux: me.auxSet && [...me.auxSet] }));
 }
 { // the arrival guess, the result line, nothing saved
   const A = devArrival(10), B1 = devArrival(2);
