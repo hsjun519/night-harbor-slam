@@ -4,6 +4,20 @@ import { drawText, textWidth } from './pixelfont.js';
 import { mixHex } from './palette.js';
 import { rect, ellipse, line, glow } from './painter.js';
 
+// a column of fire (염경일격's; since 2026-12-06 고동's 불굴 and 분출 columns too): H tall, w0 px either side at the foot,
+// narrowing and swaying as it climbs, red tongues at the top, orange, gold, a white-hot core low down; down 0..1 burning down
+export function flameColumn(g, x, y, H, w0 = 15, time = 0, ph = 0, down = 0) {
+  if (!(H > 0)) return;
+  const s = w0 / 15;
+  glow(g, x, y - H * .4, (26 + H * .25) * Math.max(1, s * .7), '#ff6a1a', .5 * (1 - down));
+  for (let yy = 0; yy < H; yy += 3) {
+    const kk = yy / Math.max(1, H), w = Math.max(2, Math.round(w0 * (1 - kk * .6) * (1 - down * .5) + Math.sin(time * 24 + ph + yy * .2 / s) * 2.4 * s)), sway = Math.round(Math.sin(time * 9 + ph + kk * 4) * kk * 5 * s);
+    rect(g, kk > .78 ? '#c8321e' : '#ff6a1a', x - w + sway, y - yy - 3, w * 2, 3);
+    if (kk < .78) rect(g, kk > .5 ? '#ff9a3c' : '#ffd65a', x - Math.round(w * .55) + sway, y - yy - 3, Math.round(w * 1.1), 3);
+    if (kk < .45) rect(g, '#fff4c8', x - Math.round(w * .22) + sway, y - yy - 3, Math.max(1, Math.round(w * .44)), 3);
+  }
+  rect(g, '#ffd65a', x - Math.round(w0 + 1), y - 2, Math.round(w0 * 2 + 2), 3);
+}
 export class Fx {
   constructor() { this.glows = []; this.p = []; this.words = []; this.rings = []; this.rng = new RNG(77); this.screenLines = 0; this.lineCol = '#ffffff'; this.time = 0; this.ink = 0; this.dark = 0; this.wordCache = new Map(); }
   clear() { this.p.length = 0; this.words.length = 0; this.rings.length = 0; this.screenLines = 0; this.ink = 0; this.dark = 0; }
@@ -83,16 +97,9 @@ export class Fx {
           const c = k < .18 ? '#fff4c8' : k < .4 ? '#ffd65a' : k < .66 ? '#ff8a2b' : '#c8321e', s = Math.max(1, Math.round(q.r * (1 - k * .55)));
           g.globalAlpha = k < .66 ? 1 : (1 - k) * 2.6; rect(g, c, x - (s >> 1) + Math.round(Math.sin(this.time * 30 + q.ph) * .8), y - s, s, Math.max(1, Math.round(s * 1.5))); g.globalAlpha = 1; break;
         }
-        case 'pillar': {   // white core, gold, orange, red tongues at the top; it shoots up in a tenth, burns, sinks
-          const up = Math.min(1, q.t / .1), down = Math.max(0, (q.t - q.life * .55) / (q.life * .45)), H = Math.round(q.h * up * (1 - down * .85));
-          glow(g, x, y - H * .4, 26 + H * .25, '#ff6a1a', .5 * (1 - down));
-          for (let yy = 0; yy < H; yy += 3) {
-            const kk = yy / Math.max(1, H), w = Math.max(2, Math.round((15 - kk * 9) * (1 - down * .5) + Math.sin(this.time * 24 + q.ph + yy * .2) * 2.4)), sway = Math.round(Math.sin(this.time * 9 + q.ph + kk * 4) * kk * 5);
-            rect(g, kk > .78 ? '#c8321e' : '#ff6a1a', x - w + sway, y - yy - 3, w * 2, 3);
-            if (kk < .78) rect(g, kk > .5 ? '#ff9a3c' : '#ffd65a', x - Math.round(w * .55) + sway, y - yy - 3, Math.round(w * 1.1), 3);
-            if (kk < .45) rect(g, '#fff4c8', x - Math.round(w * .22) + sway, y - yy - 3, Math.max(1, Math.round(w * .44)), 3);
-          }
-          rect(g, '#ffd65a', x - 16, y - 2, 32, 3); break;
+        case 'pillar': {   // it shoots up in a tenth, burns, sinks
+          const up = Math.min(1, q.t / .1), down = Math.max(0, (q.t - q.life * .55) / (q.life * .45));
+          flameColumn(g, x, y, Math.round(q.h * up * (1 - down * .85)), 15, this.time, q.ph, down); break;
         }
         case 'shard': {
           g.save(); g.globalAlpha = Math.min(1, (q.life - q.t) / .6); g.translate(x, y); g.rotate(q.rot);

@@ -58,7 +58,7 @@ export class SpecialRules {
     if (this.type === 'wave') this.wave = new WaveMatch(m, cfg);
     if (this.type === 'deck') this.deck = new CollapseDeck(m);
     if (this.type === 'cell') m.on('wall', e => this.wallHit(e.f, 4, 10, 'cellHit'));
-    if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron);   // 고동's 불굴 at 1:30 left
+    if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron, m.seed);   // 고동's 불굴 at 1:30 left
     if (this.boss) m.on('kickout', e => { if (this.boss.by.includes('kickout') && e.v.boss) this.bossUp(e.v, 'kickout'); });
   }
   get multi() { return this.falls > 0 || this.iron > 0; }

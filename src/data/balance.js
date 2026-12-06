@@ -142,17 +142,20 @@ export const BALANCE = {
   // climber (up to +.45), and deckHaulAiPer more for each climb it has knocked back already.
   deckHaulR: 46, deckHaulAi: .3, deckHaulAiPer: .25,
   // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
-  // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
+  // comes again after unyieldCd s (the first one not before unyieldWakeCd s, the awakening's banner gone), used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
   // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a
   // unyieldLead s glow, each burning unyieldLife s (biting the first unyieldBite s) over unyieldHalf px either side; a hit: hp, stun, thrown up
-  unyieldAt: 90, unyieldWakeFin: 30, unyieldCost: 10, unyieldCd: 4.5, unyieldNear: 96, unyieldFar: 330, unyieldRate: .9,
+  unyieldAt: 90, unyieldWakeFin: 30, unyieldCost: 10, unyieldCd: 4.5, unyieldWakeCd: 2.6, unyieldNear: 96, unyieldFar: 330, unyieldRate: .9,
   unyieldPillars: 8, unyieldFirst: 54, unyieldGap: 42, unyieldStep: .085, unyieldLead: .2, unyieldLife: .42, unyieldBite: .22, unyieldHalf: 18,
   unyieldHp: 9, unyieldStun: 22, unyieldLift: 300,
-  // 고동's 염경일격 (2026-12-06): due once he has ever been yeomBehind falls behind, and once more inside the last yeomLateAt s
-  // when he is yeomLateBehind or more behind (yeomGap s apart at least). All his energy goes into it. A crouch of yeomCrouch s,
+  // 고동's 염경일격 (2026-12-06): due once at a moment drawn for the match between yeomClockMax and yeomClockMin s left on
+  // the iron man's clock (1:40 to 1:10, whatever the score; later the same day, was once he had been 3 falls behind), and once
+  // more inside the last yeomLateAt s when he is yeomLateBehind or more behind (yeomGap s apart at least). Coming together
+  // with 불굴's awakening (unyieldAt): mid-strike, the awakening once he is up; woken first, 염경일격 waits yeomAfterWake s
+  // (the awakening's banner), so the two never share the screen. All his energy goes into it. A crouch of yeomCrouch s,
   // a leap at yeomLeap px/s, the fist into the mat; fire runs out across the ring at yeomWave px/s and every foe on the ring
   // is caught (hp yeomHp, the stun gauge emptied, a strong down, thrown up yeomLift); yeomRecover s to rise from the mat
-  yeomBehind: 3, yeomLateAt: 30, yeomLateBehind: 2, yeomGap: 8, yeomCrouch: .5, yeomLeap: 520, yeomWave: 1100, yeomHp: 12, yeomLift: 330, yeomRecover: .85,
+  yeomClockMax: 100, yeomClockMin: 70, yeomAfterWake: 2.6, yeomLateAt: 30, yeomLateBehind: 2, yeomGap: 8, yeomCrouch: .5, yeomLeap: 520, yeomWave: 1100, yeomHp: 12, yeomLift: 330, yeomRecover: .85,
   // 심연's 심해 낙하 in the ring (2026-12-06): the head goes through the mat and the body after it, under the ring, abyssBottomHp
   // more when it hits the bottom. The hole (abyssHoleW wide, at least the body's length) stays abyssHole s, then closes clean in
   // abyssClose s, lifting them back onto the mat, where they lie abyssLie s more (a pin's time)

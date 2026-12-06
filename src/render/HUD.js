@@ -19,13 +19,38 @@ import { SPECIAL } from '../combat/SpecialRules.js';
 import { WEAPON_NAMES } from '../combat/WeaponWar.js';
 
 const SLOT_NAMES = { n: '', f: '→', b: '←', u: '↑', d: '↓' };
+// the rows a banner takes on the 640x360 UI (ui.js banner: the text 14 x scale tall, the sub under it, the band round it)
+export function bannerBox(b, y = b.y) { const th = 14 * (b.scale || 3); return [y - (b.band ? 9 : 0), y + th + (b.sub ? 19 : 2) + (b.band && !b.sub ? 8 : 0)]; }
+const BANNER_TOP = 54, BANNER_BOTTOM = 240;   // under the player panels (and the lines under the clock); over the finisher card (y 242..298)
+// how far down the lines under the clock go (the match's name; the score, the time left in an iron man; the downs)
+export function topLinesBottom(m) { const SP = m && m.special; return SP && SP.iron ? 70 : m && (m.rules && m.rules.downs || SP && SP.multi || m.mode === 'rumble') ? 57 : 44; }
 export class HUD {
-  constructor(input) { this.input = input; this.trail = new Map(); this.banners = []; this.t = 0; this.toastList = []; this.card = null; }
-  push(text, o = {}) { this.banners.push(Object.assign({ text, t: 0, life: o.life || 1.2, col: o.col || '#ffd65a', scale: o.scale || 3, y: o.y || 120 }, o)); if (this.banners.length > 3) this.banners.shift(); }
+  constructor(input) { this.input = input; this.trail = new Map(); this.banners = []; this.t = 0; this.toastList = []; this.card = null; this.top = 44; this.toastY = 66; }
+  // banners never sit on one another (2026-12-06, '불굴 각성!' over a fall or a combo name): a new one goes under the ones
+  // still up where it would land, or above them if there is no room down to the finisher card's strip, under the player
+  // panels; with no room either way the ones in its way fade out now. One already fading (its last fifth) where the new one
+  // lands goes at once. bannerBox: the rows a banner takes (its band, its sub)
+  push(text, o = {}) {
+    const b = Object.assign({ text, t: 0, life: o.life || 1.2, col: o.col || '#ffd65a', scale: o.scale || 3, y: o.y || 120 }, o);
+    const TOP = Math.max(BANNER_TOP, this.top + 4);
+    const up = this.banners.filter(x => x.t < x.life * .8), box = (x, y) => bannerBox(x, y), hit = y => { const B0 = box(b, y); return up.find(x => { const X = box(x, x.y); return B0[0] < X[1] + 3 && X[0] < B0[1] + 3; }); };
+    let y = b.y, x;
+    for (let i = 0; i < 4 && (x = hit(y)); i++) y += box(x, x.y)[1] + 4 - box(b, y)[0];
+    if (box(b, y)[1] > BANNER_BOTTOM) {
+      y = b.y;
+      for (let i = 0; i < 4 && (x = hit(y)); i++) y -= box(b, y)[1] + 4 - box(x, x.y)[0];
+      if (box(b, y)[0] < TOP) { y = b.y; for (const x2 of up) { const X = box(x2, x2.y), B0 = box(b, y); if (B0[0] < X[1] + 3 && X[0] < B0[1] + 3) x2.t = Math.max(x2.t, x2.life - .1); } }
+    }
+    const B1 = box(b, y);
+    for (const x2 of this.banners) if (x2.t >= x2.life * .8) { const X = box(x2, x2.y); if (B1[0] < X[1] + 3 && X[0] < B1[1] + 3) x2.t = x2.life; }
+    b.y = y; this.banners = this.banners.filter(x2 => x2.t < x2.life); this.banners.push(b); if (this.banners.length > 4) this.banners.shift();
+  }
   toast(text, col = '#eef2ff') { this.toastList.push({ text, col, t: 0 }); if (this.toastList.length > 4) this.toastList.shift(); }
   finisherCard(f, F) { this.card = { f, F, t: 0 }; }
   update(dt, m) {
     this.t += dt;
+    // banners moved out of the way stay under the lines under the clock; toasts go under them and under a tag partner's panel
+    this.top = topLinesBottom(m); this.toastY = Math.max(66, this.top + 5, m.fighters.some(f => f.team === 1 && f.partner) ? 88 : 0);
     for (const b of this.banners) b.t += dt;
     this.banners = this.banners.filter(b => b.t < b.life);
     for (const t of this.toastList) t.t += dt;
@@ -127,11 +152,13 @@ export class HUD {
     const SP = m.special;
     if (SP && SP.type) rule = SPECIAL[SP.type].name;
     if (m.cfg.title) { rule = m.cfg.title + (SP && SP.type ? ' · ' + SPECIAL[SP.type].short : ''); if (textWidth(rule, 11) > 150) rule = m.cfg.title; }   // a long title (a rival's chapter) keeps clear of the health bars
-    drawText(g, rule, x, y + 28, { size: 11, align: 'c', color: '#c9d4ff', outline: '#05060f' });
-    if (SP && SP.iron) { const h = m.human, ht = h ? h.team : 0, foe = m.fighters.find(f => f.team !== ht) || null, a = SP.score[ht] || 0, b = foe ? SP.score[foe.team] || 0 : 0; drawText(g, `${h ? h.name : 'PLAYER'}  ${a} : ${b}  ${foe ? foe.name : ''}`, x, y + 41, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' }); drawText(g, SP.sudden ? 'SUDDEN DEATH — 다음 핀폴이 결승' : `${fmtTime(left)} REMAINING`, x, y + 54, { size: 11, align: 'c', color: SP.sudden || left < 60 ? '#ff8a8a' : '#c9d4ff', outline: '#05060f' }); }
-    else if (m.rules.downs) { const h = m.human, foe = h && m.fighters.find(f => f.isFoe(h)); if (h && foe) drawText(g, `다운 ${foe.downs} : ${h.downs} · 먼저 ${m.rules.downs}번`, x, y + 41, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' }); }
-    else if (SP && SP.multi) { const s0 = SP.score[0] || 0, s1 = SP.score[1] || 0; drawText(g, (SP.sudden ? '서든 데스 · ' : SP.iron ? '아이언맨 · 폴 ' : SP.falls === 2 ? '3판 2선승 · ' : `${SP.falls}폴 선승 · `) + `${s0} : ${s1}`, x, y + 41, { size: 11, align: 'c', color: SP.sudden ? '#ff5b5b' : '#ffd65a', outline: '#05060f' }); }
-    if (m.mode === 'rumble' && m.queue.length && m.phase === 'fight') { const s = Math.ceil(m.nextEntry); drawText(g, `다음 입장 ${s}초`, x, y + 41, { size: 11, align: 'c', color: s <= 5 ? '#ffd65a' : UI.dim, outline: '#05060f' }); }
+    // a dark strip behind each line under the clock: the arena's screen and signs behind them never show through the letters
+    const line = (text, yy, col) => { const w = textWidth(text, 11); rect(g, 'rgba(5,6,15,.62)', x - (w >> 1) - 5, yy - 2, w + 10, 13); drawText(g, text, x, yy, { size: 11, align: 'c', color: col, outline: '#05060f' }); };
+    line(rule, y + 28, '#c9d4ff');
+    if (SP && SP.iron) { const h = m.human, ht = h ? h.team : 0, foe = m.fighters.find(f => f.team !== ht) || null, a = SP.score[ht] || 0, b = foe ? SP.score[foe.team] || 0 : 0; line(`${h ? h.name : 'PLAYER'}  ${a} : ${b}  ${foe ? foe.name : ''}`, y + 41, '#ffd65a'); line(SP.sudden ? 'SUDDEN DEATH — 다음 핀폴이 결승' : `${fmtTime(left)} REMAINING`, y + 54, SP.sudden || left < 60 ? '#ff8a8a' : '#c9d4ff'); }
+    else if (m.rules.downs) { const h = m.human, foe = h && m.fighters.find(f => f.isFoe(h)); if (h && foe) line(`다운 ${foe.downs} : ${h.downs} · 먼저 ${m.rules.downs}번`, y + 41, '#ffd65a'); }
+    else if (SP && SP.multi) { const s0 = SP.score[0] || 0, s1 = SP.score[1] || 0; line((SP.sudden ? '서든 데스 · ' : SP.iron ? '아이언맨 · 폴 ' : SP.falls === 2 ? '3판 2선승 · ' : `${SP.falls}폴 선승 · `) + `${s0} : ${s1}`, y + 41, SP.sudden ? '#ff5b5b' : '#ffd65a'); }
+    if (m.mode === 'rumble' && m.queue.length && m.phase === 'fight') { const s = Math.ceil(m.nextEntry); line(`다음 입장 ${s}초`, y + 41, s <= 5 ? '#ffd65a' : UI.dim); }
   }
   worldMarks(g, m, camX) {
     const h = m.human;
@@ -173,7 +200,7 @@ export class HUD {
       }
       if (f.st === 'ROPE_HUNG' && f.ropeHung) { const h = f.ropeHung; drawText(g, '로프에 걸림!', hx, hy - 10, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' }); gauge(g, hx - 18, hy + 4, 36, 3, h.pause ? 1 : 1 - h.t / B.ropeHangTime, 'fin', { col: '#ff8a2b', colD: '#3a2010' }); }
       if (m.props.threat(f) && Math.floor(this.t * 8) % 2) drawText(g, '!', hx, hy - 30, { scale: 2, align: 'c', color: '#ff5b5b', bold: true, outline: '#05060f' });
-      if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount >= 1 && m.phase === 'fight') drawText(g, String(Math.floor(f.outCount)), hx, hy - 16, { scale: 2, align: 'c', color: f.outCount > 7 ? '#ff5b5b' : '#ffd65a', bold: true, outline: '#05060f' });
+      if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount >= 1 && m.phase === 'fight' && f.ground && !f.rag) drawText(g, String(Math.floor(f.outCount)), hx, hy - 16, { scale: 2, align: 'c', color: f.outCount > 7 ? '#ff5b5b' : '#ffd65a', bold: true, outline: '#05060f' });
     }
     // pin count
     if (m.pin) { const p = m.pin, x = Math.round(p.v.x - camX); drawText(g, p.count ? String(p.count) : '…', x, p.v.y - 92, { scale: 3, align: 'c', color: p.count >= 2 ? '#ff5b5b' : '#ffffff', bold: true, outline: '#05060f' }); }
@@ -468,7 +495,7 @@ export class HUD {
     g.globalAlpha = 1;
   }
   // top right, under the player panels, on a dark strip so the ring and crowd behind do not swallow them
-  toasts(g) { this.toastList.forEach((t, i) => { const a = t.t > 2.2 ? (2.6 - t.t) / .4 : 1, w = textWidth(t.text, 11) + 10, y = 66 + i * 15; g.globalAlpha = clamp01(a); rect(g, 'rgba(5,6,15,.8)', 636 - w, y - 2, w, 14); drawText(g, t.text, 632, y, { size: 11, align: 'r', color: t.col }); g.globalAlpha = 1; }); }
+  toasts(g) { this.toastList.forEach((t, i) => { const a = t.t > 2.2 ? (2.6 - t.t) / .4 : 1, w = textWidth(t.text, 11) + 10, y = this.toastY + i * 15; g.globalAlpha = clamp01(a); rect(g, 'rgba(5,6,15,.8)', 636 - w, y - 2, w, 14); drawText(g, t.text, 632, y, { size: 11, align: 'r', color: t.col }); g.globalAlpha = 1; }); }
 }
 export const hudShade = shade;
 export const hudEllipse = ellipse;

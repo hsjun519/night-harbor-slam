@@ -214,13 +214,13 @@ export class MatchScene {
     m.on('cageOut', e => { if (isH(e.f)) hud.toast('철창을 넘었다! 바깥 철창을 타고 바닥까지 내려가면 탈출 (S로 빨리)', '#ffd65a'); A.sfx('clang', { p: .6 }); fx.word('넘었다!', e.f.x, e.f.y - 100, '#ff8a2b', 2); cheer(1.2); });
     m.on('cagePullBack', e => { A.sfx('grip'); fx.word('다시 안으로!', e.v.x, e.v.y - 90, '#ff5fa2', 2); cheer(1.3); });
     m.on('cageEscape', e => { A.sfx('crowdBoom'); fx.word('탈출!', e.f.x, e.f.y - 100, '#ffd65a', 3); });
-    m.on('unyieldAwake', e => { A.sfx('horn'); A.sfx('charge'); S.flash(1, .55, .2, .4); S.shake(.6); hud.push(`${e.f.name} — 불굴 각성!`, { col: '#ff8a2b', sub: '남은 1분 30초 · 에너지 10으로 땅을 내려쳐 불기둥을 일으킨다 · 점프나 구르기로 피하라', y: 96, life: 2.6, scale: 2 }); this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.4; cheer(1.2); });
+    m.on('unyieldAwake', e => { A.sfx('horn'); A.sfx('charge'); S.flash(1, .55, .2, .4); S.shake(.6); { const left = Math.max(0, Math.ceil((m.rules.time || 0) - m.clock)); hud.push(`${e.f.name} — 불굴 각성!`, { col: '#ff8a2b', sub: `남은 ${Math.floor(left / 60)}분 ${left % 60}초 · 에너지 10으로 땅을 내려쳐 불기둥을 일으킨다 · 점프나 구르기로 피하라`, y: 96, life: 2.6, scale: 2 }); } this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.4; cheer(1.2); });
     m.on('unyieldWind', e => { A.sfx('charge', { p: .7 }); fx.word('불굴!', e.f.x, e.f.y - 110, '#ff8a2b', 2); });
     m.on('unyieldSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: .7 }); S.shake(.5); fx.dust(e.x, e.y, 1.6, '#ffb347'); });
-    m.on('unyieldPillar', e => { A.sfx('pyro', { p: .45 }); fx.spark(e.x, e.y - 30, .6, '#ffb347'); });
-    m.on('geyserWarn', e => { A.sfx('charge', { p: .55 }); fx.word('쿠구구…', e.x, e.y - 40, '#ff8a2b', 1.6); if (e.v === this.human && !this.geyHint) { this.geyHint = 1; hud.push('고동 — 분출!', { col: '#ff8a2b', sub: '링 밖에 쓰러져 있거나 오래 머물면 불기둥이 링 안으로 튕겨 올린다' }); } });
-    m.on('geyserBurst', e => { A.sfx('slam'); A.sfx('pyro'); S.shake(.7); S.flash(1, .5, .15, .25); fx.dust(e.x, e.y, 2, '#ffb347'); });
-    m.on('geyserThrow', e => { fx.word('분출!', e.x, e.y - 30, '#ff8a2b', 2.2); cheer(1); });
+    m.on('unyieldPillar', e => { A.sfx('pyro', { p: .45 }); for (let i = 0; i < 4; i++) fx.flame(e.x + (Math.random() - .5) * 16, e.y - Math.random() * 30, 1.3, 0, -140); });   // the flames off 염경일격's columns
+    m.on('geyserWarn', e => { A.sfx('charge', { p: .55 }); fx.word('쿠구구…', e.x + Math.sign(m.arena.mid - e.x) * 64, e.y - 40, '#ff8a2b', 1.6); if (e.v === this.human && !this.geyHint) { this.geyHint = 1; hud.push('고동 — 분출!', { col: '#ff8a2b', sub: '링 밖에 쓰러져 있거나 오래 머물면 불기둥이 링 안으로 튕겨 올린다' }); } });
+    m.on('geyserBurst', e => { A.sfx('slam'); A.sfx('pyro'); S.shake(.7); S.flash(1, .5, .15, .25); fx.dust(e.x, e.y, 2, '#ffb347'); for (let i = 0; i < 16; i++) fx.flame(e.x + (Math.random() - .5) * 52, e.y - Math.random() * 80, 2.1, 0, -300, 1.3); });
+    m.on('geyserThrow', e => { fx.word('분출!', e.x + Math.sign(m.arena.mid - e.x) * 60, e.y - 30, '#ff8a2b', 2.2); cheer(1); });   // the word off to the ring side: the count over their head stays clear
     m.on('unyieldBurn', e => { A.sfx('punch3'); fx.spark(e.x, e.y, 1.5, '#ff5b1a'); fx.word('화염!', e.x, e.y - 30, '#ff8a2b', 1.6); });
     // the weapon war
     m.on('storeSel', e => { if (isH(e.f)) A.sfx('ui'); });
@@ -396,7 +396,7 @@ export class MatchScene {
     m.on('yeomDue', e => { A.sfx('horn', { p: .6 }); this.fx.flameGlow(e.f.x, e.f.y - 60, 60, '#ff6a1a', .5); });
     m.on('yeomWind', e => { A.sfx('charge', { pitch: .6 }); A.sfx('horn'); hud.finisherCard(e.f, { name: '염경일격', color: '#ff6a1a', line: '바다를 불태운다!' }); this.ar.setScreen('염경일격', e.f.name, '#ff6a1a', true, 'whale'); S.flash(1, .45, .15, .3); S.shake(.4); cheer(1.2); this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.6; });
     m.on('yeomLeap', e => { A.sfx('whoosh', { pitch: .5 }); fx.dust(e.f.x, e.f.y, 1.8, '#ffb347'); fx.ring(e.f.x, e.f.y, 70, '#ff8a2b', .5); });
-    m.on('yeomSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: 1 }); A.sfx('thud', { p: 2.6 }); A.sfx('crowdBoom'); S.shake(1.2); S.flash(1, .5, .15, .55); fx.ring(e.x, e.y, 260, '#ff6a1a', .7); fx.ring(e.x, e.y, 160, '#ffd65a', .5); fx.dust(e.x, e.y, 2.4, '#ffb347'); fx.word('염경일격!!', e.f.x, e.f.y - 150, '#ff6a1a', 3); cheer(2); });
+    m.on('yeomSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: 1 }); A.sfx('thud', { p: 2.6 }); A.sfx('crowdBoom'); S.shake(1.2); S.flash(1, .5, .15, .55); fx.ring(e.x, e.y, 260, '#ff6a1a', .7); fx.ring(e.x, e.y, 160, '#ffd65a', .5); fx.dust(e.x, e.y, 2.4, '#ffb347'); fx.word('염경일격!!', e.f.x, e.f.y - 112, '#ff6a1a', 3); cheer(2); });   // the word low enough to stay off the rule line and the score at the top
     m.on('yeomPillar', e => { fx.pillar(e.x, e.y, 118 + Math.random() * 46, .95); for (let i = 0; i < 5; i++) fx.flame(e.x + (Math.random() - .5) * 16, e.y - Math.random() * 30, 1.4, 0, -140); if (e.i % 4 === 0) A.sfx('pyro', { p: .35 }); });
     // 심해 낙하 (2026-12-06): the mat bursts (canvas, padding, boards), dark water and dust come up out of the hole, rings run out
     // over the mat, the screen goes white-blue; a boom under the ring; the hole breathes bubbles, then closes clean

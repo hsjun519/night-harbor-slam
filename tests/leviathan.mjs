@@ -38,7 +38,7 @@ function whip(m, h, v, dir = 1) {
 {
   const run = mode => {
     const m = mk({ iron: 300, rules: { ko: false, ringOut: 'none' }, foe: { boss: true } }, 'rookie', 'godong', 'ai'), h = m.fighters[0], g = m.fighters[1];
-    g.ai.behavior = 'idle'; g.boss = true;
+    g.ai.behavior = 'idle'; g.boss = true; m.special.unyield.yeomLeft = -1;   // 염경일격 (its own test) kept out of this one
     let awake = 0, burn = 0; m.on('unyieldAwake', () => awake++); m.on('unyieldBurn', () => burn++);
     const early = !!m.special.unyield && (m.clock = 300 - 91, step(m, 30), !g.unyield);
     m.clock = 300 - 90.2; step(m, 30);

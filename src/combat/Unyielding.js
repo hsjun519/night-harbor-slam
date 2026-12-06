@@ -4,6 +4,7 @@
 // feet on the mat in its path are thrown up. Simulation only: SpecialRenderer draws the lines.
 import { BALANCE as B, ATTACKS } from '../data/balance.js';
 import { startAttack } from './CharacterController.js';
+import { RNG } from '../core/util.js';
 
 ATTACKS.unyieldSlam = { id: 'unyieldSlam', name: '불굴', startup: .5, active: .08, recover: .55, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: 'sp-16 hd-8 a176/20 b170/20 t12/12 u-16/12', hit: 'sp30 hd8 a70/4 b76/4 t36/30 u-30/18', sfx: 'slam' };
 
@@ -16,14 +17,20 @@ export const pillarX = (L, i) => L.x0 + L.dir * (B.unyieldFirst + i * B.unyieldG
 export const pillarAt = i => B.unyieldLead + i * B.unyieldStep;
 
 export class Unyielding {
-  constructor(m, iron) { this.m = m; this.iron = iron; this.lines = []; this.geysers = []; this.waves = []; }
+  // seed: the match's (online, both sides draw the same moment); a stream of its own so the match's other draws stay as they were
+  constructor(m, iron, seed = 1) {
+    this.m = m; this.iron = iron; this.lines = []; this.geysers = []; this.waves = [];
+    this.yeomLeft = B.yeomClockMin + new RNG((seed >>> 0) * 7 + 13).next() * (B.yeomClockMax - B.yeomClockMin);   // 염경일격's moment, s left
+  }
   // the clock: at 1:30 left the boss wakes; then, apart from the foe, energy and the cooldown willing, the strike
   update(dt) {
     const m = this.m;
     for (const f of m.fighters) {
       if (!f.boss || f.charId !== 'godong' || !f.alive || f.eliminated) continue;
       if (f.yeom) this.yeomTick(f, dt); else this.yeomWatch(f);
-      if (!f.unyield && m.phase === 'fight' && m.clock >= this.iron - B.unyieldAt) this.wake(f);
+      // in the middle of 염경일격 he wakes to 불굴 once he is up from the mat (its banner never on top of the card); a strike
+      // due but held back (he is down, a foe outside) does not hold the awakening up: it is 염경일격 that waits then
+      if (!f.unyield && m.phase === 'fight' && m.clock >= this.iron - B.unyieldAt && !f.yeom) this.wake(f);
       if (!f.unyield) continue;
       if (f.unyieldCd > 0) f.unyieldCd -= dt;
       const a = f.atk;
@@ -39,23 +46,25 @@ export class Unyielding {
     if (this.lines.some(L => L.done)) this.lines = this.lines.filter(L => !L.done);
   }
   wake(f) {
-    f.unyield = true; f.unyieldCd = 1.2;
+    f.unyield = true; f.unyieldCd = B.unyieldWakeCd; f.wokeAt = this.m.time;   // the first pillars after the banner
     f.fin = Math.min(B.finMax, f.fin + B.unyieldWakeFin);
     this.m.emit('unyieldAwake', { f });
   }
-  // ---- 염경일격 (2026-12-06). Behind by yeomBehind falls once in the match: due (and it stays due if the gap closes again);
+  // ---- 염경일격 (2026-12-06). At yeomLeft s left (drawn for the match between 1:40 and 1:10, whatever the score): due once;
   // inside the last yeomLateAt s behind by yeomLateBehind or more: due once more. It goes off the first moment he stands free
-  // in the ring with a foe on it.
+  // in the ring with a foe on it (lying on the mat when it comes due, he does it when he is up). Later the same day the user
+  // dropped the first rule it had (3 falls behind once in the match) for the clock.
   yeomWatch(f) {
     const m = this.m, S = m.special;
     if (!S || !S.score || m.phase !== 'fight') return;
     const foe = m.fighters.find(o => f.isFoe(o));
     if (!foe) return;
     const behind = (S.score[foe.team] || 0) - (S.score[f.team] || 0);
-    if (!f.yeomA && behind >= B.yeomBehind) { f.yeomA = 'due'; m.emit('yeomDue', { f, key: 'A', behind }); }
+    if (!f.yeomA && m.rules.time > 0 && m.clock >= this.iron - this.yeomLeft) { f.yeomA = 'due'; m.emit('yeomDue', { f, key: 'A', behind }); }
     if (!f.yeomB && m.rules.time > 0 && m.clock >= this.iron - B.yeomLateAt && behind >= B.yeomLateBehind) { f.yeomB = 'due'; m.emit('yeomDue', { f, key: 'B', behind }); }
     const key = f.yeomA === 'due' ? 'A' : f.yeomB === 'due' ? 'B' : null;
     if (!key || m.time - (f.yeomAt != null ? f.yeomAt : -99) < B.yeomGap) return;
+    if (f.wokeAt != null && m.time - f.wokeAt < B.yeomAfterWake) return;   // just woken to 불굴: its banner goes first
     if (!f.alive || f.st === 'KO' || f.side !== 'in' || !f.ground || f.link || f.rag || !f.fsm.is('IDLE', 'MOVE', 'GUARD', 'TAUNT')) return;
     if (!m.fighters.some(o => f.isFoe(o) && o.alive && o.st !== 'KO' && !o.eliminated && o.side === 'in')) return;
     this.yeomStart(f, key);

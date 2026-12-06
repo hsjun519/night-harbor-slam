@@ -52,7 +52,7 @@ export class MatchManager extends Emitter {
     const ad = Object.assign({}, ARENAS[cfg.arena || 'hall'] || ARENAS.hall, cfg.arenaOver || {});   // arenaOver: a backdrop, a watcher in the stands
     this.arenaDef = ad; this.arena = new Arena(ad);
     if (!this.arena.hasRing) { this.rules.ringOut = 'none'; this.rules.climb = false; }
-    this.rng = new RNG(cfg.seed || (Date.now() & 0xffffff));
+    this.seed = cfg.seed || (Date.now() & 0xffffff); this.rng = new RNG(this.seed);   // seed: kept for the streams of their own (Unyielding)
     this.physics = new PhysicsSystem(this); this.combat = new CombatSystem(this); this.stun = new StunSystem(this);
     this.grapple = new GrappleSystem(this); this.wrestle = new WrestlingMoveSystem(this); this.finisher = new FinisherSystem(this); this.anim = new AnimationSystem(this);
     this.fighters = []; this.links = []; this.queue = []; this.time = 0; this.clock = 0; this.phase = 'intro'; this.result = null;

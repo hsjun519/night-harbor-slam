@@ -3214,17 +3214,20 @@ const BALANCE = {
   // climber (up to +.45), and deckHaulAiPer more for each climb it has knocked back already.
   deckHaulR: 46, deckHaulAi: .3, deckHaulAiPer: .25,
   // 고동's 불굴 in the iron man: woken with unyieldAt s left (energy +unyieldWakeFin); a strike costs unyieldCost energy,
-  // comes again after unyieldCd s, used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
+  // comes again after unyieldCd s (the first one not before unyieldWakeCd s, the awakening's banner gone), used when the foe stands between unyieldNear and unyieldFar (unyieldRate a second);
   // unyieldPillars pillars, the first unyieldFirst px out then every unyieldGap px, erupting unyieldStep s apart after a
   // unyieldLead s glow, each burning unyieldLife s (biting the first unyieldBite s) over unyieldHalf px either side; a hit: hp, stun, thrown up
-  unyieldAt: 90, unyieldWakeFin: 30, unyieldCost: 10, unyieldCd: 4.5, unyieldNear: 96, unyieldFar: 330, unyieldRate: .9,
+  unyieldAt: 90, unyieldWakeFin: 30, unyieldCost: 10, unyieldCd: 4.5, unyieldWakeCd: 2.6, unyieldNear: 96, unyieldFar: 330, unyieldRate: .9,
   unyieldPillars: 8, unyieldFirst: 54, unyieldGap: 42, unyieldStep: .085, unyieldLead: .2, unyieldLife: .42, unyieldBite: .22, unyieldHalf: 18,
   unyieldHp: 9, unyieldStun: 22, unyieldLift: 300,
-  // 고동's 염경일격 (2026-12-06): due once he has ever been yeomBehind falls behind, and once more inside the last yeomLateAt s
-  // when he is yeomLateBehind or more behind (yeomGap s apart at least). All his energy goes into it. A crouch of yeomCrouch s,
+  // 고동's 염경일격 (2026-12-06): due once at a moment drawn for the match between yeomClockMax and yeomClockMin s left on
+  // the iron man's clock (1:40 to 1:10, whatever the score; later the same day, was once he had been 3 falls behind), and once
+  // more inside the last yeomLateAt s when he is yeomLateBehind or more behind (yeomGap s apart at least). Coming together
+  // with 불굴's awakening (unyieldAt): mid-strike, the awakening once he is up; woken first, 염경일격 waits yeomAfterWake s
+  // (the awakening's banner), so the two never share the screen. All his energy goes into it. A crouch of yeomCrouch s,
   // a leap at yeomLeap px/s, the fist into the mat; fire runs out across the ring at yeomWave px/s and every foe on the ring
   // is caught (hp yeomHp, the stun gauge emptied, a strong down, thrown up yeomLift); yeomRecover s to rise from the mat
-  yeomBehind: 3, yeomLateAt: 30, yeomLateBehind: 2, yeomGap: 8, yeomCrouch: .5, yeomLeap: 520, yeomWave: 1100, yeomHp: 12, yeomLift: 330, yeomRecover: .85,
+  yeomClockMax: 100, yeomClockMin: 70, yeomAfterWake: 2.6, yeomLateAt: 30, yeomLateBehind: 2, yeomGap: 8, yeomCrouch: .5, yeomLeap: 520, yeomWave: 1100, yeomHp: 12, yeomLift: 330, yeomRecover: .85,
   // 심연's 심해 낙하 in the ring (2026-12-06): the head goes through the mat and the body after it, under the ring, abyssBottomHp
   // more when it hits the bottom. The hole (abyssHoleW wide, at least the body's length) stays abyssHole s, then closes clean in
   // abyssClose s, lifting them back onto the mat, where they lie abyssLie s more (a pin's time)
@@ -8387,6 +8390,7 @@ __m["combat/Unyielding.js"] = (function () {
 // feet on the mat in its path are thrown up. Simulation only: SpecialRenderer draws the lines.
 const { BALANCE: B, ATTACKS } = __m["data/balance.js"];
 const { startAttack } = __m["combat/CharacterController.js"];
+const { RNG } = __m["core/util.js"];
 ATTACKS.unyieldSlam = { id: 'unyieldSlam', name: '불굴', startup: .5, active: .08, recover: .55, reach: 0, low: 0, high: 0, hp: 0, stun: 0, kb: 0, hs: 0, stop: 0, lv: 1, nohit: 1, wind: 'sp-16 hd-8 a176/20 b170/20 t12/12 u-16/12', hit: 'sp30 hd8 a70/4 b76/4 t36/30 u-30/18', sfx: 'slam' };
 
 // 염경일격: the crouch, the leap and the fall are driven by Unyielding.yeomTick (startup is only a ceiling); the fist lands,
@@ -8398,14 +8402,20 @@ const pillarX = (L, i) => L.x0 + L.dir * (B.unyieldFirst + i * B.unyieldGap);
 const pillarAt = i => B.unyieldLead + i * B.unyieldStep;
 
 class Unyielding {
-  constructor(m, iron) { this.m = m; this.iron = iron; this.lines = []; this.geysers = []; this.waves = []; }
+  // seed: the match's (online, both sides draw the same moment); a stream of its own so the match's other draws stay as they were
+  constructor(m, iron, seed = 1) {
+    this.m = m; this.iron = iron; this.lines = []; this.geysers = []; this.waves = [];
+    this.yeomLeft = B.yeomClockMin + new RNG((seed >>> 0) * 7 + 13).next() * (B.yeomClockMax - B.yeomClockMin);   // 염경일격's moment, s left
+  }
   // the clock: at 1:30 left the boss wakes; then, apart from the foe, energy and the cooldown willing, the strike
   update(dt) {
     const m = this.m;
     for (const f of m.fighters) {
       if (!f.boss || f.charId !== 'godong' || !f.alive || f.eliminated) continue;
       if (f.yeom) this.yeomTick(f, dt); else this.yeomWatch(f);
-      if (!f.unyield && m.phase === 'fight' && m.clock >= this.iron - B.unyieldAt) this.wake(f);
+      // in the middle of 염경일격 he wakes to 불굴 once he is up from the mat (its banner never on top of the card); a strike
+      // due but held back (he is down, a foe outside) does not hold the awakening up: it is 염경일격 that waits then
+      if (!f.unyield && m.phase === 'fight' && m.clock >= this.iron - B.unyieldAt && !f.yeom) this.wake(f);
       if (!f.unyield) continue;
       if (f.unyieldCd > 0) f.unyieldCd -= dt;
       const a = f.atk;
@@ -8421,23 +8431,25 @@ class Unyielding {
     if (this.lines.some(L => L.done)) this.lines = this.lines.filter(L => !L.done);
   }
   wake(f) {
-    f.unyield = true; f.unyieldCd = 1.2;
+    f.unyield = true; f.unyieldCd = B.unyieldWakeCd; f.wokeAt = this.m.time;   // the first pillars after the banner
     f.fin = Math.min(B.finMax, f.fin + B.unyieldWakeFin);
     this.m.emit('unyieldAwake', { f });
   }
-  // ---- 염경일격 (2026-12-06). Behind by yeomBehind falls once in the match: due (and it stays due if the gap closes again);
+  // ---- 염경일격 (2026-12-06). At yeomLeft s left (drawn for the match between 1:40 and 1:10, whatever the score): due once;
   // inside the last yeomLateAt s behind by yeomLateBehind or more: due once more. It goes off the first moment he stands free
-  // in the ring with a foe on it.
+  // in the ring with a foe on it (lying on the mat when it comes due, he does it when he is up). Later the same day the user
+  // dropped the first rule it had (3 falls behind once in the match) for the clock.
   yeomWatch(f) {
     const m = this.m, S = m.special;
     if (!S || !S.score || m.phase !== 'fight') return;
     const foe = m.fighters.find(o => f.isFoe(o));
     if (!foe) return;
     const behind = (S.score[foe.team] || 0) - (S.score[f.team] || 0);
-    if (!f.yeomA && behind >= B.yeomBehind) { f.yeomA = 'due'; m.emit('yeomDue', { f, key: 'A', behind }); }
+    if (!f.yeomA && m.rules.time > 0 && m.clock >= this.iron - this.yeomLeft) { f.yeomA = 'due'; m.emit('yeomDue', { f, key: 'A', behind }); }
     if (!f.yeomB && m.rules.time > 0 && m.clock >= this.iron - B.yeomLateAt && behind >= B.yeomLateBehind) { f.yeomB = 'due'; m.emit('yeomDue', { f, key: 'B', behind }); }
     const key = f.yeomA === 'due' ? 'A' : f.yeomB === 'due' ? 'B' : null;
     if (!key || m.time - (f.yeomAt != null ? f.yeomAt : -99) < B.yeomGap) return;
+    if (f.wokeAt != null && m.time - f.wokeAt < B.yeomAfterWake) return;   // just woken to 불굴: its banner goes first
     if (!f.alive || f.st === 'KO' || f.side !== 'in' || !f.ground || f.link || f.rag || !f.fsm.is('IDLE', 'MOVE', 'GUARD', 'TAUNT')) return;
     if (!m.fighters.some(o => f.isFoe(o) && o.alive && o.st !== 'KO' && !o.eliminated && o.side === 'in')) return;
     this.yeomStart(f, key);
@@ -9614,7 +9626,7 @@ class SpecialRules {
     if (this.type === 'wave') this.wave = new WaveMatch(m, cfg);
     if (this.type === 'deck') this.deck = new CollapseDeck(m);
     if (this.type === 'cell') m.on('wall', e => this.wallHit(e.f, 4, 10, 'cellHit'));
-    if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron);   // 고동's 불굴 at 1:30 left
+    if (this.iron && cfg.entrants && cfg.entrants.some(e => (e.char === 'godong' || e.char && e.char.id === 'godong') && e.boss)) this.unyield = new Unyielding(m, this.iron, m.seed);   // 고동's 불굴 at 1:30 left
     if (this.boss) m.on('kickout', e => { if (this.boss.by.includes('kickout') && e.v.boss) this.bossUp(e.v, 'kickout'); });
   }
   get multi() { return this.falls > 0 || this.iron > 0; }
@@ -11483,7 +11495,7 @@ class MatchManager extends Emitter {
     const ad = Object.assign({}, ARENAS[cfg.arena || 'hall'] || ARENAS.hall, cfg.arenaOver || {});   // arenaOver: a backdrop, a watcher in the stands
     this.arenaDef = ad; this.arena = new Arena(ad);
     if (!this.arena.hasRing) { this.rules.ringOut = 'none'; this.rules.climb = false; }
-    this.rng = new RNG(cfg.seed || (Date.now() & 0xffffff));
+    this.seed = cfg.seed || (Date.now() & 0xffffff); this.rng = new RNG(this.seed);   // seed: kept for the streams of their own (Unyielding)
     this.physics = new PhysicsSystem(this); this.combat = new CombatSystem(this); this.stun = new StunSystem(this);
     this.grapple = new GrappleSystem(this); this.wrestle = new WrestlingMoveSystem(this); this.finisher = new FinisherSystem(this); this.anim = new AnimationSystem(this);
     this.fighters = []; this.links = []; this.queue = []; this.time = 0; this.clock = 0; this.phase = 'intro'; this.result = null;
@@ -15459,6 +15471,20 @@ const { RNG, clamp, makeCanvas, ctxOf, TAU } = __m["core/util.js"];
 const { drawText, textWidth } = __m["render/pixelfont.js"];
 const { mixHex } = __m["render/palette.js"];
 const { rect, ellipse, line, glow } = __m["render/painter.js"];
+// a column of fire (염경일격's; since 2026-12-06 고동's 불굴 and 분출 columns too): H tall, w0 px either side at the foot,
+// narrowing and swaying as it climbs, red tongues at the top, orange, gold, a white-hot core low down; down 0..1 burning down
+function flameColumn(g, x, y, H, w0 = 15, time = 0, ph = 0, down = 0) {
+  if (!(H > 0)) return;
+  const s = w0 / 15;
+  glow(g, x, y - H * .4, (26 + H * .25) * Math.max(1, s * .7), '#ff6a1a', .5 * (1 - down));
+  for (let yy = 0; yy < H; yy += 3) {
+    const kk = yy / Math.max(1, H), w = Math.max(2, Math.round(w0 * (1 - kk * .6) * (1 - down * .5) + Math.sin(time * 24 + ph + yy * .2 / s) * 2.4 * s)), sway = Math.round(Math.sin(time * 9 + ph + kk * 4) * kk * 5 * s);
+    rect(g, kk > .78 ? '#c8321e' : '#ff6a1a', x - w + sway, y - yy - 3, w * 2, 3);
+    if (kk < .78) rect(g, kk > .5 ? '#ff9a3c' : '#ffd65a', x - Math.round(w * .55) + sway, y - yy - 3, Math.round(w * 1.1), 3);
+    if (kk < .45) rect(g, '#fff4c8', x - Math.round(w * .22) + sway, y - yy - 3, Math.max(1, Math.round(w * .44)), 3);
+  }
+  rect(g, '#ffd65a', x - Math.round(w0 + 1), y - 2, Math.round(w0 * 2 + 2), 3);
+}
 class Fx {
   constructor() { this.glows = []; this.p = []; this.words = []; this.rings = []; this.rng = new RNG(77); this.screenLines = 0; this.lineCol = '#ffffff'; this.time = 0; this.ink = 0; this.dark = 0; this.wordCache = new Map(); }
   clear() { this.p.length = 0; this.words.length = 0; this.rings.length = 0; this.screenLines = 0; this.ink = 0; this.dark = 0; }
@@ -15538,16 +15564,9 @@ class Fx {
           const c = k < .18 ? '#fff4c8' : k < .4 ? '#ffd65a' : k < .66 ? '#ff8a2b' : '#c8321e', s = Math.max(1, Math.round(q.r * (1 - k * .55)));
           g.globalAlpha = k < .66 ? 1 : (1 - k) * 2.6; rect(g, c, x - (s >> 1) + Math.round(Math.sin(this.time * 30 + q.ph) * .8), y - s, s, Math.max(1, Math.round(s * 1.5))); g.globalAlpha = 1; break;
         }
-        case 'pillar': {   // white core, gold, orange, red tongues at the top; it shoots up in a tenth, burns, sinks
-          const up = Math.min(1, q.t / .1), down = Math.max(0, (q.t - q.life * .55) / (q.life * .45)), H = Math.round(q.h * up * (1 - down * .85));
-          glow(g, x, y - H * .4, 26 + H * .25, '#ff6a1a', .5 * (1 - down));
-          for (let yy = 0; yy < H; yy += 3) {
-            const kk = yy / Math.max(1, H), w = Math.max(2, Math.round((15 - kk * 9) * (1 - down * .5) + Math.sin(this.time * 24 + q.ph + yy * .2) * 2.4)), sway = Math.round(Math.sin(this.time * 9 + q.ph + kk * 4) * kk * 5);
-            rect(g, kk > .78 ? '#c8321e' : '#ff6a1a', x - w + sway, y - yy - 3, w * 2, 3);
-            if (kk < .78) rect(g, kk > .5 ? '#ff9a3c' : '#ffd65a', x - Math.round(w * .55) + sway, y - yy - 3, Math.round(w * 1.1), 3);
-            if (kk < .45) rect(g, '#fff4c8', x - Math.round(w * .22) + sway, y - yy - 3, Math.max(1, Math.round(w * .44)), 3);
-          }
-          rect(g, '#ffd65a', x - 16, y - 2, 32, 3); break;
+        case 'pillar': {   // it shoots up in a tenth, burns, sinks
+          const up = Math.min(1, q.t / .1), down = Math.max(0, (q.t - q.life * .55) / (q.life * .45));
+          flameColumn(g, x, y, Math.round(q.h * up * (1 - down * .85)), 15, this.time, q.ph, down); break;
         }
         case 'shard': {
           g.save(); g.globalAlpha = Math.min(1, (q.life - q.t) / .6); g.translate(x, y); g.rotate(q.rot);
@@ -15601,7 +15620,7 @@ class Fx {
   }
 }
 
-return { Fx };
+return { flameColumn, Fx };
 })();
 // ---- render/HUD.js
 __m["render/HUD.js"] = (function () {
@@ -15625,13 +15644,38 @@ const { SPECIALS, COUNTERS } = __m["data/combos.js"];
 const { SPECIAL } = __m["combat/SpecialRules.js"];
 const { WEAPON_NAMES } = __m["combat/WeaponWar.js"];
 const SLOT_NAMES = { n: '', f: '→', b: '←', u: '↑', d: '↓' };
+// the rows a banner takes on the 640x360 UI (ui.js banner: the text 14 x scale tall, the sub under it, the band round it)
+function bannerBox(b, y = b.y) { const th = 14 * (b.scale || 3); return [y - (b.band ? 9 : 0), y + th + (b.sub ? 19 : 2) + (b.band && !b.sub ? 8 : 0)]; }
+const BANNER_TOP = 54, BANNER_BOTTOM = 240;   // under the player panels (and the lines under the clock); over the finisher card (y 242..298)
+// how far down the lines under the clock go (the match's name; the score, the time left in an iron man; the downs)
+function topLinesBottom(m) { const SP = m && m.special; return SP && SP.iron ? 70 : m && (m.rules && m.rules.downs || SP && SP.multi || m.mode === 'rumble') ? 57 : 44; }
 class HUD {
-  constructor(input) { this.input = input; this.trail = new Map(); this.banners = []; this.t = 0; this.toastList = []; this.card = null; }
-  push(text, o = {}) { this.banners.push(Object.assign({ text, t: 0, life: o.life || 1.2, col: o.col || '#ffd65a', scale: o.scale || 3, y: o.y || 120 }, o)); if (this.banners.length > 3) this.banners.shift(); }
+  constructor(input) { this.input = input; this.trail = new Map(); this.banners = []; this.t = 0; this.toastList = []; this.card = null; this.top = 44; this.toastY = 66; }
+  // banners never sit on one another (2026-12-06, '불굴 각성!' over a fall or a combo name): a new one goes under the ones
+  // still up where it would land, or above them if there is no room down to the finisher card's strip, under the player
+  // panels; with no room either way the ones in its way fade out now. One already fading (its last fifth) where the new one
+  // lands goes at once. bannerBox: the rows a banner takes (its band, its sub)
+  push(text, o = {}) {
+    const b = Object.assign({ text, t: 0, life: o.life || 1.2, col: o.col || '#ffd65a', scale: o.scale || 3, y: o.y || 120 }, o);
+    const TOP = Math.max(BANNER_TOP, this.top + 4);
+    const up = this.banners.filter(x => x.t < x.life * .8), box = (x, y) => bannerBox(x, y), hit = y => { const B0 = box(b, y); return up.find(x => { const X = box(x, x.y); return B0[0] < X[1] + 3 && X[0] < B0[1] + 3; }); };
+    let y = b.y, x;
+    for (let i = 0; i < 4 && (x = hit(y)); i++) y += box(x, x.y)[1] + 4 - box(b, y)[0];
+    if (box(b, y)[1] > BANNER_BOTTOM) {
+      y = b.y;
+      for (let i = 0; i < 4 && (x = hit(y)); i++) y -= box(b, y)[1] + 4 - box(x, x.y)[0];
+      if (box(b, y)[0] < TOP) { y = b.y; for (const x2 of up) { const X = box(x2, x2.y), B0 = box(b, y); if (B0[0] < X[1] + 3 && X[0] < B0[1] + 3) x2.t = Math.max(x2.t, x2.life - .1); } }
+    }
+    const B1 = box(b, y);
+    for (const x2 of this.banners) if (x2.t >= x2.life * .8) { const X = box(x2, x2.y); if (B1[0] < X[1] + 3 && X[0] < B1[1] + 3) x2.t = x2.life; }
+    b.y = y; this.banners = this.banners.filter(x2 => x2.t < x2.life); this.banners.push(b); if (this.banners.length > 4) this.banners.shift();
+  }
   toast(text, col = '#eef2ff') { this.toastList.push({ text, col, t: 0 }); if (this.toastList.length > 4) this.toastList.shift(); }
   finisherCard(f, F) { this.card = { f, F, t: 0 }; }
   update(dt, m) {
     this.t += dt;
+    // banners moved out of the way stay under the lines under the clock; toasts go under them and under a tag partner's panel
+    this.top = topLinesBottom(m); this.toastY = Math.max(66, this.top + 5, m.fighters.some(f => f.team === 1 && f.partner) ? 88 : 0);
     for (const b of this.banners) b.t += dt;
     this.banners = this.banners.filter(b => b.t < b.life);
     for (const t of this.toastList) t.t += dt;
@@ -15733,11 +15777,13 @@ class HUD {
     const SP = m.special;
     if (SP && SP.type) rule = SPECIAL[SP.type].name;
     if (m.cfg.title) { rule = m.cfg.title + (SP && SP.type ? ' · ' + SPECIAL[SP.type].short : ''); if (textWidth(rule, 11) > 150) rule = m.cfg.title; }   // a long title (a rival's chapter) keeps clear of the health bars
-    drawText(g, rule, x, y + 28, { size: 11, align: 'c', color: '#c9d4ff', outline: '#05060f' });
-    if (SP && SP.iron) { const h = m.human, ht = h ? h.team : 0, foe = m.fighters.find(f => f.team !== ht) || null, a = SP.score[ht] || 0, b = foe ? SP.score[foe.team] || 0 : 0; drawText(g, `${h ? h.name : 'PLAYER'}  ${a} : ${b}  ${foe ? foe.name : ''}`, x, y + 41, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' }); drawText(g, SP.sudden ? 'SUDDEN DEATH — 다음 핀폴이 결승' : `${fmtTime(left)} REMAINING`, x, y + 54, { size: 11, align: 'c', color: SP.sudden || left < 60 ? '#ff8a8a' : '#c9d4ff', outline: '#05060f' }); }
-    else if (m.rules.downs) { const h = m.human, foe = h && m.fighters.find(f => f.isFoe(h)); if (h && foe) drawText(g, `다운 ${foe.downs} : ${h.downs} · 먼저 ${m.rules.downs}번`, x, y + 41, { size: 11, align: 'c', color: '#ffd65a', outline: '#05060f' }); }
-    else if (SP && SP.multi) { const s0 = SP.score[0] || 0, s1 = SP.score[1] || 0; drawText(g, (SP.sudden ? '서든 데스 · ' : SP.iron ? '아이언맨 · 폴 ' : SP.falls === 2 ? '3판 2선승 · ' : `${SP.falls}폴 선승 · `) + `${s0} : ${s1}`, x, y + 41, { size: 11, align: 'c', color: SP.sudden ? '#ff5b5b' : '#ffd65a', outline: '#05060f' }); }
-    if (m.mode === 'rumble' && m.queue.length && m.phase === 'fight') { const s = Math.ceil(m.nextEntry); drawText(g, `다음 입장 ${s}초`, x, y + 41, { size: 11, align: 'c', color: s <= 5 ? '#ffd65a' : UI.dim, outline: '#05060f' }); }
+    // a dark strip behind each line under the clock: the arena's screen and signs behind them never show through the letters
+    const line = (text, yy, col) => { const w = textWidth(text, 11); rect(g, 'rgba(5,6,15,.62)', x - (w >> 1) - 5, yy - 2, w + 10, 13); drawText(g, text, x, yy, { size: 11, align: 'c', color: col, outline: '#05060f' }); };
+    line(rule, y + 28, '#c9d4ff');
+    if (SP && SP.iron) { const h = m.human, ht = h ? h.team : 0, foe = m.fighters.find(f => f.team !== ht) || null, a = SP.score[ht] || 0, b = foe ? SP.score[foe.team] || 0 : 0; line(`${h ? h.name : 'PLAYER'}  ${a} : ${b}  ${foe ? foe.name : ''}`, y + 41, '#ffd65a'); line(SP.sudden ? 'SUDDEN DEATH — 다음 핀폴이 결승' : `${fmtTime(left)} REMAINING`, y + 54, SP.sudden || left < 60 ? '#ff8a8a' : '#c9d4ff'); }
+    else if (m.rules.downs) { const h = m.human, foe = h && m.fighters.find(f => f.isFoe(h)); if (h && foe) line(`다운 ${foe.downs} : ${h.downs} · 먼저 ${m.rules.downs}번`, y + 41, '#ffd65a'); }
+    else if (SP && SP.multi) { const s0 = SP.score[0] || 0, s1 = SP.score[1] || 0; line((SP.sudden ? '서든 데스 · ' : SP.iron ? '아이언맨 · 폴 ' : SP.falls === 2 ? '3판 2선승 · ' : `${SP.falls}폴 선승 · `) + `${s0} : ${s1}`, y + 41, SP.sudden ? '#ff5b5b' : '#ffd65a'); }
+    if (m.mode === 'rumble' && m.queue.length && m.phase === 'fight') { const s = Math.ceil(m.nextEntry); line(`다음 입장 ${s}초`, y + 41, s <= 5 ? '#ffd65a' : UI.dim); }
   }
   worldMarks(g, m, camX) {
     const h = m.human;
@@ -15779,7 +15825,7 @@ class HUD {
       }
       if (f.st === 'ROPE_HUNG' && f.ropeHung) { const h = f.ropeHung; drawText(g, '로프에 걸림!', hx, hy - 10, { size: 11, align: 'c', color: '#ff8a2b', outline: '#05060f' }); gauge(g, hx - 18, hy + 4, 36, 3, h.pause ? 1 : 1 - h.t / B.ropeHangTime, 'fin', { col: '#ff8a2b', colD: '#3a2010' }); }
       if (m.props.threat(f) && Math.floor(this.t * 8) % 2) drawText(g, '!', hx, hy - 30, { scale: 2, align: 'c', color: '#ff5b5b', bold: true, outline: '#05060f' });
-      if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount >= 1 && m.phase === 'fight') drawText(g, String(Math.floor(f.outCount)), hx, hy - 16, { scale: 2, align: 'c', color: f.outCount > 7 ? '#ff5b5b' : '#ffd65a', bold: true, outline: '#05060f' });
+      if (f.side === 'out' && m.rules.ringOut === 'count' && f.outCount >= 1 && m.phase === 'fight' && f.ground && !f.rag) drawText(g, String(Math.floor(f.outCount)), hx, hy - 16, { scale: 2, align: 'c', color: f.outCount > 7 ? '#ff5b5b' : '#ffd65a', bold: true, outline: '#05060f' });
     }
     // pin count
     if (m.pin) { const p = m.pin, x = Math.round(p.v.x - camX); drawText(g, p.count ? String(p.count) : '…', x, p.v.y - 92, { scale: 3, align: 'c', color: p.count >= 2 ? '#ff5b5b' : '#ffffff', bold: true, outline: '#05060f' }); }
@@ -16074,12 +16120,12 @@ class HUD {
     g.globalAlpha = 1;
   }
   // top right, under the player panels, on a dark strip so the ring and crowd behind do not swallow them
-  toasts(g) { this.toastList.forEach((t, i) => { const a = t.t > 2.2 ? (2.6 - t.t) / .4 : 1, w = textWidth(t.text, 11) + 10, y = 66 + i * 15; g.globalAlpha = clamp01(a); rect(g, 'rgba(5,6,15,.8)', 636 - w, y - 2, w, 14); drawText(g, t.text, 632, y, { size: 11, align: 'r', color: t.col }); g.globalAlpha = 1; }); }
+  toasts(g) { this.toastList.forEach((t, i) => { const a = t.t > 2.2 ? (2.6 - t.t) / .4 : 1, w = textWidth(t.text, 11) + 10, y = this.toastY + i * 15; g.globalAlpha = clamp01(a); rect(g, 'rgba(5,6,15,.8)', 636 - w, y - 2, w, 14); drawText(g, t.text, 632, y, { size: 11, align: 'r', color: t.col }); g.globalAlpha = 1; }); }
 }
 const hudShade = shade;
 const hudEllipse = ellipse;
 
-return { HUD, hudShade, hudEllipse };
+return { bannerBox, topLinesBottom, HUD, hudShade, hudEllipse };
 })();
 // ---- render/PropRenderer.js
 __m["render/PropRenderer.js"] = (function () {
@@ -16348,6 +16394,7 @@ const { J } = __m["anim/skeleton.js"];
 const { pillarX, pillarAt } = __m["combat/Unyielding.js"];
 const { drawWaveBack, drawWaveFront } = __m["render/WaveRenderer.js"];
 const { drawDeckBack } = __m["render/DeckRenderer.js"];
+const { flameColumn } = __m["render/Fx.js"];
 const mk = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 const cache = new WeakMap();
 // chain link: two diagonal dot lattices
@@ -16436,17 +16483,16 @@ function drawSpecialBack(g, m, camX) {
   if (S.type === 'cell') { g.globalAlpha = .12; rect(g, '#3a0a14', 0, 0, 640, 360); g.globalAlpha = 1; }
   if (S.ladder) { drawCase(g, S, m, camX); drawLadder(g, S.ladder, ar, camX); }
 }
-// 고동's 불굴: a glow on the mat, then a column of fire, one after another along the line
+// 고동's 불굴: a glow on the mat, then a column of fire, one after another along the line (염경일격's columns: 2026-12-06)
 function drawFire(g, U, ar, camX) {
   for (const L of U.lines) for (let i = 0; i < B.unyieldPillars; i++) {
     const x = Math.round(pillarX(L, i) - camX), base = ar.matY, t = L.t - pillarAt(i);
     if (pillarX(L, i) < ar.ropeL + 8 || pillarX(L, i) > ar.ropeR - 8) continue;
     if (t < 0 && t > -B.unyieldLead - .05) { const k = 1 + t / (B.unyieldLead + .05); rect(g, '#ff8a2b', x - 10, base - 1, 20, 2); glow(g, x, base, 8 + k * 8, '#ff8a2b', .35 + k * .3); continue; }   // about to erupt
     if (t < 0 || t > B.unyieldLife + .1) continue;
-    const k = Math.min(1, t / .08) * (t > B.unyieldLife ? Math.max(0, 1 - (t - B.unyieldLife) / .1) : 1), h = Math.round(118 * k), fl = Math.sin((L.t + i) * 40) * 2;
-    glow(g, x, base - h * .5, 26, '#ff5b1a', .5 * k);
-    rect(g, '#c2331a', x - 13, base - h, 26, h); rect(g, '#ff5b1a', x - 10 + fl, base - h + 6, 20, h - 6); rect(g, '#ffb347', x - 6 - fl, base - h + 14, 12, h - 14); rect(g, '#fff3b0', x - 2, base - h + 26, 4, Math.max(0, h - 26));
-    for (let j = 0; j < 4; j++) { const yy = base - h - 6 - ((L.t * 120 + j * 17 + i * 9) % 26); rect(g, j % 2 ? '#ffb347' : '#ff8a2b', x - 8 + ((j * 7 + i * 5) % 16), yy, 3, 3); }
+    // full height while it bites, then it burns down
+    const up = Math.min(1, t / .08), sink = t > B.unyieldBite ? Math.min(1, (t - B.unyieldBite) / (B.unyieldLife + .1 - B.unyieldBite)) : 0;
+    flameColumn(g, x, base, Math.round((118 + (i * 37) % 23) * up * (1 - sink * .85)), B.unyieldHalf - 3, L.t + i * .37, i * 1.9 + L.dir, sink);
   }
 }
 // 고동's geyser: a widening glow on the floor under the one outside, then one giant column of fire
@@ -16460,16 +16506,11 @@ function drawGeyser(g, U, ar, camX) {
       for (let j = 0; j < 3; j++) rect(g, '#ffb347', x - 14 + ((j * 13 + Math.floor(G.t * 30)) % 28), base - 4 - Math.round(p * 4 * k), 2, 2);
       continue;
     }
-    const t = G.t - B.geyserLead, k = Math.min(1, t / .1) * (t > B.geyserLife - .2 ? Math.max(0, (B.geyserLife - t) / .2) : 1);
-    const h = Math.round(260 * k), fl = Math.round(Math.sin(G.t * 38) * 3);
-    if (h <= 0) continue;
-    glow(g, x, base - h * .5, 60, '#ff5b1a', .55 * k);
-    rect(g, '#8a1a10', x - w - 4, base - h, w * 2 + 8, h);
-    rect(g, '#c2331a', x - w, base - h + 4, w * 2, h - 4);
-    rect(g, '#ff5b1a', x - w + 6 + fl, base - h + 12, w * 2 - 12, h - 12);
-    rect(g, '#ffb347', x - w + 14 - fl, base - h + 24, w * 2 - 28, h - 24);
-    rect(g, '#fff3b0', x - 5, base - h + 40, 10, Math.max(0, h - 40));
-    for (let j = 0; j < 8; j++) { const yy = base - h - 8 - ((G.t * 160 + j * 19) % 40); rect(g, j % 2 ? '#ffb347' : '#ff8a2b', x - w + ((j * 11 + Math.floor(G.t * 20)) % (w * 2)), yy, 4, 4); }
+    // the same column of fire as 염경일격's, giant: up in a tenth, burning, down over its last quarter second
+    const t = G.t - B.geyserLead;
+    if (t > B.geyserLife + .05) continue;
+    const up = Math.min(1, t / .1), sink = t > B.geyserLife - .25 ? Math.min(1, (t - B.geyserLife + .25) / .3) : 0;
+    flameColumn(g, x, base, Math.round(260 * up * (1 - sink * .85)), w - 4, G.t, G.x * .013, sink);
   }
 }
 // over the wrestlers
@@ -19450,13 +19491,13 @@ class MatchScene {
     m.on('cageOut', e => { if (isH(e.f)) hud.toast('철창을 넘었다! 바깥 철창을 타고 바닥까지 내려가면 탈출 (S로 빨리)', '#ffd65a'); A.sfx('clang', { p: .6 }); fx.word('넘었다!', e.f.x, e.f.y - 100, '#ff8a2b', 2); cheer(1.2); });
     m.on('cagePullBack', e => { A.sfx('grip'); fx.word('다시 안으로!', e.v.x, e.v.y - 90, '#ff5fa2', 2); cheer(1.3); });
     m.on('cageEscape', e => { A.sfx('crowdBoom'); fx.word('탈출!', e.f.x, e.f.y - 100, '#ffd65a', 3); });
-    m.on('unyieldAwake', e => { A.sfx('horn'); A.sfx('charge'); S.flash(1, .55, .2, .4); S.shake(.6); hud.push(`${e.f.name} — 불굴 각성!`, { col: '#ff8a2b', sub: '남은 1분 30초 · 에너지 10으로 땅을 내려쳐 불기둥을 일으킨다 · 점프나 구르기로 피하라', y: 96, life: 2.6, scale: 2 }); this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.4; cheer(1.2); });
+    m.on('unyieldAwake', e => { A.sfx('horn'); A.sfx('charge'); S.flash(1, .55, .2, .4); S.shake(.6); { const left = Math.max(0, Math.ceil((m.rules.time || 0) - m.clock)); hud.push(`${e.f.name} — 불굴 각성!`, { col: '#ff8a2b', sub: `남은 ${Math.floor(left / 60)}분 ${left % 60}초 · 에너지 10으로 땅을 내려쳐 불기둥을 일으킨다 · 점프나 구르기로 피하라`, y: 96, life: 2.6, scale: 2 }); } this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.4; cheer(1.2); });
     m.on('unyieldWind', e => { A.sfx('charge', { p: .7 }); fx.word('불굴!', e.f.x, e.f.y - 110, '#ff8a2b', 2); });
     m.on('unyieldSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: .7 }); S.shake(.5); fx.dust(e.x, e.y, 1.6, '#ffb347'); });
-    m.on('unyieldPillar', e => { A.sfx('pyro', { p: .45 }); fx.spark(e.x, e.y - 30, .6, '#ffb347'); });
-    m.on('geyserWarn', e => { A.sfx('charge', { p: .55 }); fx.word('쿠구구…', e.x, e.y - 40, '#ff8a2b', 1.6); if (e.v === this.human && !this.geyHint) { this.geyHint = 1; hud.push('고동 — 분출!', { col: '#ff8a2b', sub: '링 밖에 쓰러져 있거나 오래 머물면 불기둥이 링 안으로 튕겨 올린다' }); } });
-    m.on('geyserBurst', e => { A.sfx('slam'); A.sfx('pyro'); S.shake(.7); S.flash(1, .5, .15, .25); fx.dust(e.x, e.y, 2, '#ffb347'); });
-    m.on('geyserThrow', e => { fx.word('분출!', e.x, e.y - 30, '#ff8a2b', 2.2); cheer(1); });
+    m.on('unyieldPillar', e => { A.sfx('pyro', { p: .45 }); for (let i = 0; i < 4; i++) fx.flame(e.x + (Math.random() - .5) * 16, e.y - Math.random() * 30, 1.3, 0, -140); });   // the flames off 염경일격's columns
+    m.on('geyserWarn', e => { A.sfx('charge', { p: .55 }); fx.word('쿠구구…', e.x + Math.sign(m.arena.mid - e.x) * 64, e.y - 40, '#ff8a2b', 1.6); if (e.v === this.human && !this.geyHint) { this.geyHint = 1; hud.push('고동 — 분출!', { col: '#ff8a2b', sub: '링 밖에 쓰러져 있거나 오래 머물면 불기둥이 링 안으로 튕겨 올린다' }); } });
+    m.on('geyserBurst', e => { A.sfx('slam'); A.sfx('pyro'); S.shake(.7); S.flash(1, .5, .15, .25); fx.dust(e.x, e.y, 2, '#ffb347'); for (let i = 0; i < 16; i++) fx.flame(e.x + (Math.random() - .5) * 52, e.y - Math.random() * 80, 2.1, 0, -300, 1.3); });
+    m.on('geyserThrow', e => { fx.word('분출!', e.x + Math.sign(m.arena.mid - e.x) * 60, e.y - 30, '#ff8a2b', 2.2); cheer(1); });   // the word off to the ring side: the count over their head stays clear
     m.on('unyieldBurn', e => { A.sfx('punch3'); fx.spark(e.x, e.y, 1.5, '#ff5b1a'); fx.word('화염!', e.x, e.y - 30, '#ff8a2b', 1.6); });
     // the weapon war
     m.on('storeSel', e => { if (isH(e.f)) A.sfx('ui'); });
@@ -19632,7 +19673,7 @@ class MatchScene {
     m.on('yeomDue', e => { A.sfx('horn', { p: .6 }); this.fx.flameGlow(e.f.x, e.f.y - 60, 60, '#ff6a1a', .5); });
     m.on('yeomWind', e => { A.sfx('charge', { pitch: .6 }); A.sfx('horn'); hud.finisherCard(e.f, { name: '염경일격', color: '#ff6a1a', line: '바다를 불태운다!' }); this.ar.setScreen('염경일격', e.f.name, '#ff6a1a', true, 'whale'); S.flash(1, .45, .15, .3); S.shake(.4); cheer(1.2); this.focusPair = { a: e.f, v: e.f }; this.focusT = 1.6; });
     m.on('yeomLeap', e => { A.sfx('whoosh', { pitch: .5 }); fx.dust(e.f.x, e.f.y, 1.8, '#ffb347'); fx.ring(e.f.x, e.f.y, 70, '#ff8a2b', .5); });
-    m.on('yeomSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: 1 }); A.sfx('thud', { p: 2.6 }); A.sfx('crowdBoom'); S.shake(1.2); S.flash(1, .5, .15, .55); fx.ring(e.x, e.y, 260, '#ff6a1a', .7); fx.ring(e.x, e.y, 160, '#ffd65a', .5); fx.dust(e.x, e.y, 2.4, '#ffb347'); fx.word('염경일격!!', e.f.x, e.f.y - 150, '#ff6a1a', 3); cheer(2); });
+    m.on('yeomSlam', e => { A.sfx('slam'); A.sfx('pyro', { p: 1 }); A.sfx('thud', { p: 2.6 }); A.sfx('crowdBoom'); S.shake(1.2); S.flash(1, .5, .15, .55); fx.ring(e.x, e.y, 260, '#ff6a1a', .7); fx.ring(e.x, e.y, 160, '#ffd65a', .5); fx.dust(e.x, e.y, 2.4, '#ffb347'); fx.word('염경일격!!', e.f.x, e.f.y - 112, '#ff6a1a', 3); cheer(2); });   // the word low enough to stay off the rule line and the score at the top
     m.on('yeomPillar', e => { fx.pillar(e.x, e.y, 118 + Math.random() * 46, .95); for (let i = 0; i < 5; i++) fx.flame(e.x + (Math.random() - .5) * 16, e.y - Math.random() * 30, 1.4, 0, -140); if (e.i % 4 === 0) A.sfx('pyro', { p: .35 }); });
     // 심해 낙하 (2026-12-06): the mat bursts (canvas, padding, boards), dark water and dust come up out of the hole, rings run out
     // over the mat, the screen goes white-blue; a boom under the ring; the hole breathes bubbles, then closes clean

@@ -7,6 +7,7 @@ import { J } from '../anim/skeleton.js';
 import { pillarX, pillarAt } from '../combat/Unyielding.js';
 import { drawWaveBack, drawWaveFront } from './WaveRenderer.js';
 import { drawDeckBack } from './DeckRenderer.js';
+import { flameColumn } from './Fx.js';
 
 const mk = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }));
 const cache = new WeakMap();
@@ -96,17 +97,16 @@ export function drawSpecialBack(g, m, camX) {
   if (S.type === 'cell') { g.globalAlpha = .12; rect(g, '#3a0a14', 0, 0, 640, 360); g.globalAlpha = 1; }
   if (S.ladder) { drawCase(g, S, m, camX); drawLadder(g, S.ladder, ar, camX); }
 }
-// 고동's 불굴: a glow on the mat, then a column of fire, one after another along the line
+// 고동's 불굴: a glow on the mat, then a column of fire, one after another along the line (염경일격's columns: 2026-12-06)
 function drawFire(g, U, ar, camX) {
   for (const L of U.lines) for (let i = 0; i < B.unyieldPillars; i++) {
     const x = Math.round(pillarX(L, i) - camX), base = ar.matY, t = L.t - pillarAt(i);
     if (pillarX(L, i) < ar.ropeL + 8 || pillarX(L, i) > ar.ropeR - 8) continue;
     if (t < 0 && t > -B.unyieldLead - .05) { const k = 1 + t / (B.unyieldLead + .05); rect(g, '#ff8a2b', x - 10, base - 1, 20, 2); glow(g, x, base, 8 + k * 8, '#ff8a2b', .35 + k * .3); continue; }   // about to erupt
     if (t < 0 || t > B.unyieldLife + .1) continue;
-    const k = Math.min(1, t / .08) * (t > B.unyieldLife ? Math.max(0, 1 - (t - B.unyieldLife) / .1) : 1), h = Math.round(118 * k), fl = Math.sin((L.t + i) * 40) * 2;
-    glow(g, x, base - h * .5, 26, '#ff5b1a', .5 * k);
-    rect(g, '#c2331a', x - 13, base - h, 26, h); rect(g, '#ff5b1a', x - 10 + fl, base - h + 6, 20, h - 6); rect(g, '#ffb347', x - 6 - fl, base - h + 14, 12, h - 14); rect(g, '#fff3b0', x - 2, base - h + 26, 4, Math.max(0, h - 26));
-    for (let j = 0; j < 4; j++) { const yy = base - h - 6 - ((L.t * 120 + j * 17 + i * 9) % 26); rect(g, j % 2 ? '#ffb347' : '#ff8a2b', x - 8 + ((j * 7 + i * 5) % 16), yy, 3, 3); }
+    // full height while it bites, then it burns down
+    const up = Math.min(1, t / .08), sink = t > B.unyieldBite ? Math.min(1, (t - B.unyieldBite) / (B.unyieldLife + .1 - B.unyieldBite)) : 0;
+    flameColumn(g, x, base, Math.round((118 + (i * 37) % 23) * up * (1 - sink * .85)), B.unyieldHalf - 3, L.t + i * .37, i * 1.9 + L.dir, sink);
   }
 }
 // 고동's geyser: a widening glow on the floor under the one outside, then one giant column of fire
@@ -120,16 +120,11 @@ function drawGeyser(g, U, ar, camX) {
       for (let j = 0; j < 3; j++) rect(g, '#ffb347', x - 14 + ((j * 13 + Math.floor(G.t * 30)) % 28), base - 4 - Math.round(p * 4 * k), 2, 2);
       continue;
     }
-    const t = G.t - B.geyserLead, k = Math.min(1, t / .1) * (t > B.geyserLife - .2 ? Math.max(0, (B.geyserLife - t) / .2) : 1);
-    const h = Math.round(260 * k), fl = Math.round(Math.sin(G.t * 38) * 3);
-    if (h <= 0) continue;
-    glow(g, x, base - h * .5, 60, '#ff5b1a', .55 * k);
-    rect(g, '#8a1a10', x - w - 4, base - h, w * 2 + 8, h);
-    rect(g, '#c2331a', x - w, base - h + 4, w * 2, h - 4);
-    rect(g, '#ff5b1a', x - w + 6 + fl, base - h + 12, w * 2 - 12, h - 12);
-    rect(g, '#ffb347', x - w + 14 - fl, base - h + 24, w * 2 - 28, h - 24);
-    rect(g, '#fff3b0', x - 5, base - h + 40, 10, Math.max(0, h - 40));
-    for (let j = 0; j < 8; j++) { const yy = base - h - 8 - ((G.t * 160 + j * 19) % 40); rect(g, j % 2 ? '#ffb347' : '#ff8a2b', x - w + ((j * 11 + Math.floor(G.t * 20)) % (w * 2)), yy, 4, 4); }
+    // the same column of fire as 염경일격's, giant: up in a tenth, burning, down over its last quarter second
+    const t = G.t - B.geyserLead;
+    if (t > B.geyserLife + .05) continue;
+    const up = Math.min(1, t / .1), sink = t > B.geyserLife - .25 ? Math.min(1, (t - B.geyserLife + .25) / .3) : 0;
+    flameColumn(g, x, base, Math.round(260 * up * (1 - sink * .85)), w - 4, G.t, G.x * .013, sink);
   }
 }
 // over the wrestlers
