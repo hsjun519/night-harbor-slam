@@ -3029,7 +3029,7 @@ const CHARACTERS = {
     stats: { hp: 175, stun: 165, atk: 1.28, grp: 1.3, spd: .96, jump: .9, rec: 1.12, down: 1.2, fin: 1.15, weight: 175, lift: 2.8, kbr: 1.8 },
     chain: ['palm', 'overhand', 'uppercut'], run: 'lariat', air: 'flyingElbow', dive: 'diveQuake', ground: 'elbowdrop',
     moves: { front: front('chokeslam', 'irishWhip', 'powerSlam', 'powerbomb', 'airplane'), rear: front('backdropDriver', 'ringOut', 'giantSwing', 'atomic', 'german'), catch: 'spinebuster', counter: 'hipToss' },
-    finisher: 'godong', taunt: 'tauntCall', win: 'win', brace: 1, ai: { aggr: .6, air: .05, grab: .75, def: .7, rope: .1, taunt: .2, dirty: .1, runRead: .65 }, voice: .45,
+    finisher: 'godong', taunt: 'tauntCall', win: 'win', brace: 1, ai: { aggr: .6, air: .05, grab: .75, def: .7, rope: .1, taunt: .2, dirty: .1, runRead: .25, runCounter: .35, chainCounter: 0 }, voice: .45,   // 2026-12-06: he blocks the J strikes and does not counter them; reads a running J far less (was .65)
     lines: { intro: '처음부터 정의도 악도 없다. 승리가 정할 뿐이다.', win: '패배함으로써 악이, 승리함으로써 정의가 발현되는 법이지.', lose: '…좋은 파도였다.' },
   },
   owchief: {
@@ -3297,7 +3297,7 @@ const BALANCE = {
   // mashing (combat/Mash.js): J only, each press worth mashHuman for a person (it used to take J K L at once);
   // strength from mashShiftFrom up makes the key jump to K or L every mashShiftSlow..mashShiftFast s; a wrong key costs mashWrong
   mashHuman: 2.8, mashWrong: .3, mashFirst: 1.4, mashShiftFrom: .34, mashShiftSlow: 2.6, mashShiftFast: 1.15, mashBoss: .3, mashBig: .22, mashCarry: .42, mashHard: .4,   // (2026-11-30: easier, the key changes less often)
-  pinStep: .92, pinBase: 26, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5, pinTotal: 70, pinRecent: 150, pinRecentCap: .45, pinBig: 48, pinBigWindow: 6, pinFollowK: .25, pinSpent: 60,   // pinSpent: pinned at 0 health (a match without KO): nothing more is taken from them, so the damage terms stop growing; a spent body kicks out of a three only by mashing hard (2026-12-03)
+  pinStep: .92, pinBase: 26, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5, pinTotal: 70, pinRecent: 150, pinRecentCap: .45, pinBig: 48, pinBigWindow: 6, pinFollowK: .25, pinSpent: 60, pinPersonK: .8, pinBossK: .5,   // pinSpent: pinned at 0 health (a match without KO): nothing more is taken from them, so the damage terms stop growing; a spent body kicks out of a three only by mashing hard (2026-12-03); pinPersonK: what a person pinned needs, of that, and pinBossK: a boss's pin on a person weighs that much of mashBoss (2026-12-06: kicking out of a big move's pin was near hopeless, of 고동's hopeless)
   // tag
   tagHeal: 3.2, tagStun: 9.8, tagRange: 46, tagMaxHeal: .5,
   // rumble
@@ -3672,10 +3672,11 @@ const person = f => f.ctrl === 'human' || f.ctrl === 'remote';
 const pressK = f => (person(f) ? B.mashHuman : 1);
 // how hard a hold is to read, 0 (J the whole way) .. 1 (the key jumps about every half second)
 //   o.carry: up on the shoulders · o.big: a big move or a finisher behind it (the pin after it, its hold)
+//   o.pin: a pin (2026-12-06: a boss's pin on a person weighs pinBossK of a boss's other holds)
 function holdStrength(a, v, o = {}) {
   if (!a || !v) return 0;
   const size = clamp(a.maxHp / Math.max(1, v.maxHp) - .95, 0, .6);
-  return clamp(size + (a.boss ? B.mashBoss : 0) + (o.big ? B.mashBig : 0) + (o.carry ? B.mashCarry : 0) + (a.char && a.char.champion ? .15 : 0), 0, 1);
+  return clamp(size + (a.boss ? B.mashBoss * (o.pin && person(v) ? B.pinBossK : 1) : 0) + (o.big ? B.mashBig : 0) + (o.carry ? B.mashCarry : 0) + (a.char && a.char.champion ? .15 : 0), 0, 1);
 }
 // one frame of mashing for f: the presses that count (the right key +1, a wrong one -B.mashWrong)
 function mash(f, dt, strength = 0) {
@@ -6765,7 +6766,9 @@ class CombatSystem {
     }
     // guard
     if (v.st === 'GUARD' && facing && !d.unblock && !d.floorOnly) {
-      if (v.guardT <= B.perfectGuard && (!d.dive || d.topStand)) {
+      // (a computer with char.ai.chainCounter 0, 고동: a J strike is only blocked, never parried back: 2026-12-06)
+      const noParry = v.ai && v.char.ai && v.char.ai.chainCounter === 0 && a.atk.chain != null && a.atk.chain >= 0;
+      if (v.guardT <= B.perfectGuard && (!d.dive || d.topStand) && !noParry) {
         a.atk.connected = false;
         this.addFin(v, B.finPerfect); v.perfects++;
         if (d.run || d.air) this.launch(a, -dir * 190, -130, dir * 4, null);
@@ -10179,7 +10182,7 @@ class AIController {
       if (o === this.f) continue;
       let h = this.mem.get(o);
       if (!h) { h = []; this.mem.set(o, h); }
-      h.push({ t: now, x: o.x, y: o.y, st: o.st, face: o.face, atk: o.atk ? { id: o.atk.def.id, t: o.atk.t, d: o.atk.def, hit: o.atk.connected } : null, vx: o.vx, side: o.side, fin: o.fin, finPhase: o.finPhase ? o.finPhase.stage : null });
+      h.push({ t: now, x: o.x, y: o.y, st: o.st, face: o.face, atk: o.atk ? { id: o.atk.def.id, t: o.atk.t, d: o.atk.def, hit: o.atk.connected, chain: o.atk.chain } : null, vx: o.vx, side: o.side, fin: o.fin, finPhase: o.finPhase ? o.finPhase.stage : null });
       while (h.length > 2 && now - h[1].t > this.D.react) h.shift();
     }
   }
@@ -10282,10 +10285,14 @@ class AIController {
       const left = d.startup - s.atk.t - D.react;
       // a chair coming up: sometimes step in and take it
       if (d.chair && dist < 66 && f.fsm.is('IDLE', 'MOVE', 'GUARD') && r < D.counter * 2 + .12) { this.faceTo(o); this.tap('grab'); this.note = '의자 받아치기'; return true; }
-      // with energy: the counter for blows a plain counter cannot take (running, from the corner), and the big ones
-      const sk = d.run ? 'run' : (d.air && d.topStand) ? 'dash' : (!d.air && !d.ground && d.lv >= 3) ? 'heavy' : null;
-      if (sk && f.fin >= COUNTERS[sk].cost && f.dodgeCd <= 0 && f.counterCd <= 0 && left > .01 && left < .12 && r < D.counter * 1.4 + .015) { this.faceTo(o); f.intent.mx = 0; this.tap('dodge'); this.defHeat = (this.defHeat || 0) + 1; this.note = COUNTERS[sk].name; return true; }
-      const canCounter = left > .03 && left < .15 && !d.air && !d.run && f.dodgeCd <= 0;
+      // with energy: the counter for blows a plain counter cannot take (running, from the corner), and the big ones.
+      // char.ai.chainCounter 0 (고동, 2026-12-06): the J strikes (s.atk.chain >= 0) are blocked or dodged, never countered;
+      // char.ai.runCounter: how readily he counters a running attack this way (x1 by default)
+      const chainBlow = s.atk.chain != null && s.atk.chain >= 0, noChain = chainBlow && this.tr.chainCounter === 0;
+      const sk = d.run ? 'run' : (d.air && d.topStand) ? 'dash' : (!d.air && !d.ground && d.lv >= 3 && !noChain) ? 'heavy' : null;
+      const skK = sk === 'run' && this.tr.runCounter != null ? this.tr.runCounter : 1;
+      if (sk && f.fin >= COUNTERS[sk].cost && f.dodgeCd <= 0 && f.counterCd <= 0 && left > .01 && left < .12 && r < (D.counter * 1.4 + .015) * skK) { this.faceTo(o); f.intent.mx = 0; this.tap('dodge'); this.defHeat = (this.defHeat || 0) + 1; this.note = COUNTERS[sk].name; return true; }
+      const canCounter = left > .03 && left < .15 && !d.air && !d.run && f.dodgeCd <= 0 && !noChain;
       if (canCounter && r < D.counter * (f.char.style === 'tech' ? 1.4 : 1) * 1.7) { this.faceTo(o); this.tap('dodge'); this.defHeat = (this.defHeat || 0) + 1; this.note = '반격 노림'; return true; }
       if (r < D.counter + D.dodge * (lowSt ? 1.3 : 1) && f.dodgeCd <= 0) { this.defHeat = (this.defHeat || 0) + .7; f.intent.mx = sgn(f.x - o.x) * (this.rng.chance(.5) ? 1 : -1); if (d.run || d.air) f.intent.mx = 0; this.tap('dodge'); this.note = '회피'; return true; }
       if (r < D.counter + D.dodge + D.guard * (lowSt ? .7 : 1) * (.6 + (this.tr.def || .5) * .8)) { this.guardT = d.startup + d.active + .06 + this.rng.next() * .2 * (1 - D.punish * .7); this.lastThreat = o; f.intent.down = true; this.faceTo(o); this.note = '방어'; return true; }
@@ -11468,7 +11475,7 @@ __m["combat/MatchManager.js"] = (function () {
 const { EntranceDirector } = __m["combat/Entrance.js"];
 const { pinFollowTick } = __m["combat/Dives.js"];
 const { catchTopRope } = __m["combat/RopeRecovery.js"];
-const { mash, holdStrength, holdGrip, aiMashK, pressK } = __m["combat/Mash.js"];
+const { mash, holdStrength, holdGrip, aiMashK, pressK, person } = __m["combat/Mash.js"];
 const { Emitter, RNG, clamp, sgn } = __m["core/util.js"];
 const { BALANCE: B } = __m["data/balance.js"];
 const { CHARACTERS } = __m["data/characters.js"];
@@ -11757,11 +11764,11 @@ class MatchManager extends Emitter {
     const now = this.time, log = v.dmgLog || [];
     let recent = 0; for (let i = 0; i < log.length; i += 2) if (now - log[i] <= 5) recent += log[i + 1];
     const total = Math.min(1, v.dmgTaken / Math.max(1, v.maxHp)), big = v.bigAt != null && now - v.bigAt <= B.pinBigWindow;
-    const need = (B.pinBase + B.pinTotal * total + B.pinRecent * Math.min(B.pinRecentCap, recent / Math.max(1, v.maxHp)) + (big ? B.pinBig : 0) + (v.hp <= 0 ? B.pinSpent : 0) + B.pinPerTry * (v.pinTries - 1)) * (1 + ((o.bonus || 1) - 1) * B.pinFollowK);
+    const need = (B.pinBase + B.pinTotal * total + B.pinRecent * Math.min(B.pinRecentCap, recent / Math.max(1, v.maxHp)) + (big ? B.pinBig : 0) + (v.hp <= 0 ? B.pinSpent : 0) + B.pinPerTry * (v.pinTries - 1)) * (1 + ((o.bonus || 1) - 1) * B.pinFollowK) * (person(v) ? B.pinPersonK : 1);   // a person pinned: a little less (2026-12-06)
     this.pin = { a, v, t: 0, count: 0, next: o.quick ? .4 : .55, kick: 0, need, struggle: 0, bonus: o.bonus || 1, pressure: clamp((need - 30) / 150, 0, 1), big };
     a.pin = v.pin = this.pin;
     this.ref.act = 'count'; this.ref.target = v;
-    if (v.ai) { const S = holdStrength(a, v, { big: this.pin.bonus >= 1.3 || this.pin.big }); this.pin.rateK = holdGrip(S) * (.7 + .3 * v.stats.down) * (1 - .25 * S); v.ai.onPinned(this.pin); }   // rateK: what a press is worth here, for the computer's timing
+    if (v.ai) { const S = holdStrength(a, v, { big: this.pin.bonus >= 1.3 || this.pin.big, pin: true }); this.pin.rateK = holdGrip(S) * (.7 + .3 * v.stats.down) * (1 - .25 * S); v.ai.onPinned(this.pin); }   // rateK: what a press is worth here, for the computer's timing
     if (o.bonus > 1) this.emit('pinBonus', { a, v, bonus: o.bonus });
     this.emit('pin', { a, v });
   }
@@ -11776,7 +11783,7 @@ class MatchManager extends Emitter {
     p.t += dt;
     // a pin counts in the ring only: one who goes through a hole in the deck (or off it) is out of it
     if (!a.alive || !v.alive || a.st !== 'PIN' || v.st !== 'PINNED' || a.side !== 'in' || v.side !== 'in') { this.breakPin('state'); return; }
-    const S = holdStrength(a, v, { big: p.bonus >= 1.3 || p.big });
+    const S = holdStrength(a, v, { big: p.bonus >= 1.3 || p.big, pin: true });
     let n = mash(v, dt, S) * pressK(v);
     if (v.ai) n += v.ai.pinMash(p, dt) * aiMashK(v);
     n *= holdGrip(S);

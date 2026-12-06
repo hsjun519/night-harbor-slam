@@ -92,7 +92,9 @@ export class CombatSystem {
     }
     // guard
     if (v.st === 'GUARD' && facing && !d.unblock && !d.floorOnly) {
-      if (v.guardT <= B.perfectGuard && (!d.dive || d.topStand)) {
+      // (a computer with char.ai.chainCounter 0, 고동: a J strike is only blocked, never parried back: 2026-12-06)
+      const noParry = v.ai && v.char.ai && v.char.ai.chainCounter === 0 && a.atk.chain != null && a.atk.chain >= 0;
+      if (v.guardT <= B.perfectGuard && (!d.dive || d.topStand) && !noParry) {
         a.atk.connected = false;
         this.addFin(v, B.finPerfect); v.perfects++;
         if (d.run || d.air) this.launch(a, -dir * 190, -130, dir * 4, null);

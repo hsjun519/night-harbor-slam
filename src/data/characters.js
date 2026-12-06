@@ -286,7 +286,7 @@ export const CHARACTERS = {
     stats: { hp: 175, stun: 165, atk: 1.28, grp: 1.3, spd: .96, jump: .9, rec: 1.12, down: 1.2, fin: 1.15, weight: 175, lift: 2.8, kbr: 1.8 },
     chain: ['palm', 'overhand', 'uppercut'], run: 'lariat', air: 'flyingElbow', dive: 'diveQuake', ground: 'elbowdrop',
     moves: { front: front('chokeslam', 'irishWhip', 'powerSlam', 'powerbomb', 'airplane'), rear: front('backdropDriver', 'ringOut', 'giantSwing', 'atomic', 'german'), catch: 'spinebuster', counter: 'hipToss' },
-    finisher: 'godong', taunt: 'tauntCall', win: 'win', brace: 1, ai: { aggr: .6, air: .05, grab: .75, def: .7, rope: .1, taunt: .2, dirty: .1, runRead: .65 }, voice: .45,
+    finisher: 'godong', taunt: 'tauntCall', win: 'win', brace: 1, ai: { aggr: .6, air: .05, grab: .75, def: .7, rope: .1, taunt: .2, dirty: .1, runRead: .25, runCounter: .35, chainCounter: 0 }, voice: .45,   // 2026-12-06: he blocks the J strikes and does not counter them; reads a running J far less (was .65)
     lines: { intro: '처음부터 정의도 악도 없다. 승리가 정할 뿐이다.', win: '패배함으로써 악이, 승리함으로써 정의가 발현되는 법이지.', lose: '…좋은 파도였다.' },
   },
   owchief: {

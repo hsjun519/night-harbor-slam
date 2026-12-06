@@ -203,7 +203,7 @@ export const BALANCE = {
   // mashing (combat/Mash.js): J only, each press worth mashHuman for a person (it used to take J K L at once);
   // strength from mashShiftFrom up makes the key jump to K or L every mashShiftSlow..mashShiftFast s; a wrong key costs mashWrong
   mashHuman: 2.8, mashWrong: .3, mashFirst: 1.4, mashShiftFrom: .34, mashShiftSlow: 2.6, mashShiftFast: 1.15, mashBoss: .3, mashBig: .22, mashCarry: .42, mashHard: .4,   // (2026-11-30: easier, the key changes less often)
-  pinStep: .92, pinBase: 26, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5, pinTotal: 70, pinRecent: 150, pinRecentCap: .45, pinBig: 48, pinBigWindow: 6, pinFollowK: .25, pinSpent: 60,   // pinSpent: pinned at 0 health (a match without KO): nothing more is taken from them, so the damage terms stop growing; a spent body kicks out of a three only by mashing hard (2026-12-03)
+  pinStep: .92, pinBase: 26, pinPerHp: 92, pinPerTry: 9, pinMash: 8.5, pinTotal: 70, pinRecent: 150, pinRecentCap: .45, pinBig: 48, pinBigWindow: 6, pinFollowK: .25, pinSpent: 60, pinPersonK: .8, pinBossK: .5,   // pinSpent: pinned at 0 health (a match without KO): nothing more is taken from them, so the damage terms stop growing; a spent body kicks out of a three only by mashing hard (2026-12-03); pinPersonK: what a person pinned needs, of that, and pinBossK: a boss's pin on a person weighs that much of mashBoss (2026-12-06: kicking out of a big move's pin was near hopeless, of 고동's hopeless)
   // tag
   tagHeal: 3.2, tagStun: 9.8, tagRange: 46, tagMaxHeal: .5,
   // rumble

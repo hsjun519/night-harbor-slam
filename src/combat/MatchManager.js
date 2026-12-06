@@ -2,7 +2,7 @@
 import { EntranceDirector } from './Entrance.js';
 import { pinFollowTick } from './Dives.js';
 import { catchTopRope } from './RopeRecovery.js';
-import { mash, holdStrength, holdGrip, aiMashK, pressK } from './Mash.js';
+import { mash, holdStrength, holdGrip, aiMashK, pressK, person } from './Mash.js';
 import { Emitter, RNG, clamp, sgn } from '../core/util.js';
 import { BALANCE as B } from '../data/balance.js';
 import { CHARACTERS } from '../data/characters.js';
@@ -292,11 +292,11 @@ export class MatchManager extends Emitter {
     const now = this.time, log = v.dmgLog || [];
     let recent = 0; for (let i = 0; i < log.length; i += 2) if (now - log[i] <= 5) recent += log[i + 1];
     const total = Math.min(1, v.dmgTaken / Math.max(1, v.maxHp)), big = v.bigAt != null && now - v.bigAt <= B.pinBigWindow;
-    const need = (B.pinBase + B.pinTotal * total + B.pinRecent * Math.min(B.pinRecentCap, recent / Math.max(1, v.maxHp)) + (big ? B.pinBig : 0) + (v.hp <= 0 ? B.pinSpent : 0) + B.pinPerTry * (v.pinTries - 1)) * (1 + ((o.bonus || 1) - 1) * B.pinFollowK);
+    const need = (B.pinBase + B.pinTotal * total + B.pinRecent * Math.min(B.pinRecentCap, recent / Math.max(1, v.maxHp)) + (big ? B.pinBig : 0) + (v.hp <= 0 ? B.pinSpent : 0) + B.pinPerTry * (v.pinTries - 1)) * (1 + ((o.bonus || 1) - 1) * B.pinFollowK) * (person(v) ? B.pinPersonK : 1);   // a person pinned: a little less (2026-12-06)
     this.pin = { a, v, t: 0, count: 0, next: o.quick ? .4 : .55, kick: 0, need, struggle: 0, bonus: o.bonus || 1, pressure: clamp((need - 30) / 150, 0, 1), big };
     a.pin = v.pin = this.pin;
     this.ref.act = 'count'; this.ref.target = v;
-    if (v.ai) { const S = holdStrength(a, v, { big: this.pin.bonus >= 1.3 || this.pin.big }); this.pin.rateK = holdGrip(S) * (.7 + .3 * v.stats.down) * (1 - .25 * S); v.ai.onPinned(this.pin); }   // rateK: what a press is worth here, for the computer's timing
+    if (v.ai) { const S = holdStrength(a, v, { big: this.pin.bonus >= 1.3 || this.pin.big, pin: true }); this.pin.rateK = holdGrip(S) * (.7 + .3 * v.stats.down) * (1 - .25 * S); v.ai.onPinned(this.pin); }   // rateK: what a press is worth here, for the computer's timing
     if (o.bonus > 1) this.emit('pinBonus', { a, v, bonus: o.bonus });
     this.emit('pin', { a, v });
   }
@@ -311,7 +311,7 @@ export class MatchManager extends Emitter {
     p.t += dt;
     // a pin counts in the ring only: one who goes through a hole in the deck (or off it) is out of it
     if (!a.alive || !v.alive || a.st !== 'PIN' || v.st !== 'PINNED' || a.side !== 'in' || v.side !== 'in') { this.breakPin('state'); return; }
-    const S = holdStrength(a, v, { big: p.bonus >= 1.3 || p.big });
+    const S = holdStrength(a, v, { big: p.bonus >= 1.3 || p.big, pin: true });
     let n = mash(v, dt, S) * pressK(v);
     if (v.ai) n += v.ai.pinMash(p, dt) * aiMashK(v);
     n *= holdGrip(S);

@@ -33,7 +33,7 @@ export class AIController {
       if (o === this.f) continue;
       let h = this.mem.get(o);
       if (!h) { h = []; this.mem.set(o, h); }
-      h.push({ t: now, x: o.x, y: o.y, st: o.st, face: o.face, atk: o.atk ? { id: o.atk.def.id, t: o.atk.t, d: o.atk.def, hit: o.atk.connected } : null, vx: o.vx, side: o.side, fin: o.fin, finPhase: o.finPhase ? o.finPhase.stage : null });
+      h.push({ t: now, x: o.x, y: o.y, st: o.st, face: o.face, atk: o.atk ? { id: o.atk.def.id, t: o.atk.t, d: o.atk.def, hit: o.atk.connected, chain: o.atk.chain } : null, vx: o.vx, side: o.side, fin: o.fin, finPhase: o.finPhase ? o.finPhase.stage : null });
       while (h.length > 2 && now - h[1].t > this.D.react) h.shift();
     }
   }
@@ -136,10 +136,14 @@ export class AIController {
       const left = d.startup - s.atk.t - D.react;
       // a chair coming up: sometimes step in and take it
       if (d.chair && dist < 66 && f.fsm.is('IDLE', 'MOVE', 'GUARD') && r < D.counter * 2 + .12) { this.faceTo(o); this.tap('grab'); this.note = '의자 받아치기'; return true; }
-      // with energy: the counter for blows a plain counter cannot take (running, from the corner), and the big ones
-      const sk = d.run ? 'run' : (d.air && d.topStand) ? 'dash' : (!d.air && !d.ground && d.lv >= 3) ? 'heavy' : null;
-      if (sk && f.fin >= COUNTERS[sk].cost && f.dodgeCd <= 0 && f.counterCd <= 0 && left > .01 && left < .12 && r < D.counter * 1.4 + .015) { this.faceTo(o); f.intent.mx = 0; this.tap('dodge'); this.defHeat = (this.defHeat || 0) + 1; this.note = COUNTERS[sk].name; return true; }
-      const canCounter = left > .03 && left < .15 && !d.air && !d.run && f.dodgeCd <= 0;
+      // with energy: the counter for blows a plain counter cannot take (running, from the corner), and the big ones.
+      // char.ai.chainCounter 0 (고동, 2026-12-06): the J strikes (s.atk.chain >= 0) are blocked or dodged, never countered;
+      // char.ai.runCounter: how readily he counters a running attack this way (x1 by default)
+      const chainBlow = s.atk.chain != null && s.atk.chain >= 0, noChain = chainBlow && this.tr.chainCounter === 0;
+      const sk = d.run ? 'run' : (d.air && d.topStand) ? 'dash' : (!d.air && !d.ground && d.lv >= 3 && !noChain) ? 'heavy' : null;
+      const skK = sk === 'run' && this.tr.runCounter != null ? this.tr.runCounter : 1;
+      if (sk && f.fin >= COUNTERS[sk].cost && f.dodgeCd <= 0 && f.counterCd <= 0 && left > .01 && left < .12 && r < (D.counter * 1.4 + .015) * skK) { this.faceTo(o); f.intent.mx = 0; this.tap('dodge'); this.defHeat = (this.defHeat || 0) + 1; this.note = COUNTERS[sk].name; return true; }
+      const canCounter = left > .03 && left < .15 && !d.air && !d.run && f.dodgeCd <= 0 && !noChain;
       if (canCounter && r < D.counter * (f.char.style === 'tech' ? 1.4 : 1) * 1.7) { this.faceTo(o); this.tap('dodge'); this.defHeat = (this.defHeat || 0) + 1; this.note = '반격 노림'; return true; }
       if (r < D.counter + D.dodge * (lowSt ? 1.3 : 1) && f.dodgeCd <= 0) { this.defHeat = (this.defHeat || 0) + .7; f.intent.mx = sgn(f.x - o.x) * (this.rng.chance(.5) ? 1 : -1); if (d.run || d.air) f.intent.mx = 0; this.tap('dodge'); this.note = '회피'; return true; }
       if (r < D.counter + D.dodge + D.guard * (lowSt ? .7 : 1) * (.6 + (this.tr.def || .5) * .8)) { this.guardT = d.startup + d.active + .06 + this.rng.next() * .2 * (1 - D.punish * .7); this.lastThreat = o; f.intent.down = true; this.faceTo(o); this.note = '방어'; return true; }

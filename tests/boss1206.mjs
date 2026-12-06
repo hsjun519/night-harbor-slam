@@ -68,10 +68,14 @@ function runAt(m, me, b, ar) {
     }
     return { first, later, laterN };
   };
+  const R = {};
   for (const key of ['godong', 'simyeon', 'mukhae']) {
-    const T = tally(key);
-    check(T.first === 0 && T.later >= T.laterN * .25, `${CHARACTERS[key].name} reads the running attack: first ${T.first}/10, 4th-5th ${T.later}/${T.laterN}`);
+    const T = R[key] = tally(key);
+    // 고동 far less since 2026-12-06 ('he counters the running J too much': runRead .65 -> .25)
+    const lo = key === 'godong' ? 1 : T.laterN * .25, hi = key === 'godong' ? T.laterN * .45 : T.laterN;
+    check(T.first === 0 && T.later >= lo && T.later <= hi, `${CHARACTERS[key].name} reads the running attack: first ${T.first}/10, 4th-5th ${T.later}/${T.laterN}`);
   }
+  check(R.godong.later < R.simyeon.later, '고동 reads it less than 심연 now');
   const { m, me, b, ar } = ship('baegan', 0); void m; void me; void ar;
   check(CHARACTERS.haemu.ai.runRead == null && CHARACTERS.baegan.ai.runRead < CHARACTERS.mukhae.ai.runRead && b, 'the lower floors read it less or not at all');
 }

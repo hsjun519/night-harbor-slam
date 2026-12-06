@@ -11,10 +11,11 @@ export const person = f => f.ctrl === 'human' || f.ctrl === 'remote';
 export const pressK = f => (person(f) ? B.mashHuman : 1);
 // how hard a hold is to read, 0 (J the whole way) .. 1 (the key jumps about every half second)
 //   o.carry: up on the shoulders · o.big: a big move or a finisher behind it (the pin after it, its hold)
+//   o.pin: a pin (2026-12-06: a boss's pin on a person weighs pinBossK of a boss's other holds)
 export function holdStrength(a, v, o = {}) {
   if (!a || !v) return 0;
   const size = clamp(a.maxHp / Math.max(1, v.maxHp) - .95, 0, .6);
-  return clamp(size + (a.boss ? B.mashBoss : 0) + (o.big ? B.mashBig : 0) + (o.carry ? B.mashCarry : 0) + (a.char && a.char.champion ? .15 : 0), 0, 1);
+  return clamp(size + (a.boss ? B.mashBoss * (o.pin && person(v) ? B.pinBossK : 1) : 0) + (o.big ? B.mashBig : 0) + (o.carry ? B.mashCarry : 0) + (a.char && a.char.champion ? .15 : 0), 0, 1);
 }
 // one frame of mashing for f: the presses that count (the right key +1, a wrong one -B.mashWrong)
 export function mash(f, dt, strength = 0) {
