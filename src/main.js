@@ -10,6 +10,7 @@ import { CreateScene } from './world/CreateScene.js';
 import { TutorialOffer } from './scenes/Tutorial.js';
 import { OnlineScene } from './scenes/OnlineScene.js';
 import { EndingScene } from './scenes/EndingScene.js';
+import { devRequested, openDevLab } from './scenes/DevLab.js';
 
 const canvas = document.getElementById('game');
 const game = new GameManager(canvas);
@@ -32,6 +33,8 @@ function startCareer(kind, given, slot, confirmed) {
   }, n, !!confirmed));
 }
 game.startCareer = startCareer;
+// the developer's test page ('?dev' in the address): the LEVIATHAN matches straight away, a career made on the spot
+if (devRequested()) game.toTitle = () => openDevLab(game);
 game.toTitle();
 game.start();
 // Test hook: step the game by hand from the console or a test driver.

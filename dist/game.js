@@ -13628,8 +13628,10 @@ function latestSlot() { let best = 0, at = -1; for (let n = 1; n <= SLOTS; n++) 
 function deleteCareer(n) { Save.del(saveKey(n)); Save.del(saveKey(n) + '.chk'); if (n === 1) for (const k of LEGACY) { Save.del(k); Save.del(k + '.chk'); } }
 
 class Career {
-  static create(n, setup) {
+  // o.scratch: a career that is never saved (the developer's test page, ?dev: scenes/DevLab.js)
+  static create(n, setup, o = {}) {
     const c = new Career();
+    if (o.scratch) c.scratch = true;
     const S = STYLE_BASE[setup.style] || STYLE_BASE.all;
     Object.assign(c.d, {
       saveSlot: n, name: setup.name || '신인', style: setup.style || 'all', look: setup.look, created: Date.now(),
@@ -13695,6 +13697,7 @@ class Career {
   markStory(e) { const st = this.d.story || (this.d.story = {}); if (st.lost) return; if (!st.firstMatch) st.firstMatch = e; if (e.won && !st.firstWin) st.firstWin = e; if (!e.won && !e.draw && !st.firstLoss) st.firstLoss = e; }
   // d.slot is the time of day (0 morning, 1 afternoon, 2 evening); the save slot is d.saveSlot.
   save(checkpoint) {
+    if (this.scratch) return;
     const n = this.d.saveSlot || 1;
     this.d.savedAt = Date.now();
     Save.set(saveKey(n), this.d);
@@ -25692,6 +25695,204 @@ class OnlineScene {
 
 return { netDelay, onlineConfig, OnlineScene, NET_TYPES };
 })();
+// ---- scenes/DevLab.js
+__m["scenes/DevLab.js"] = (function () {
+// The developer's test page (2026-12-06): '?dev' (or '#dev') in the address opens this instead of the title. Any LEVIATHAN
+// gate match plays straight away, as its gate plays it (WorldScene.matchConfig), with a career made on the spot: the
+// style, the level, the ten stat levels (0..20), the season, the AI, the energy at the bell. That career is never saved
+// (Career.create's scratch), so the save slots are not touched. The panel is HTML over the canvas; the end of the match
+// (or 기권 in the pause menu) comes back to it with the result.
+const { Career, STYLE_BASE, STAT_GROWTH } = __m["world/CareerManager.js"];
+const { WorldScene } = __m["world/WorldScene.js"];
+const { SHIP_MATCH, FLOORS } = __m["world/leviathan.js"];
+const { CHARACTERS } = __m["data/characters.js"];
+const { LOOKS } = __m["data/looks.js"];
+const { Save } = __m["core/SaveManager.js"];
+const { clamp, VIEW_W, VIEW_H } = __m["core/util.js"];
+const { rect } = __m["render/painter.js"];
+const { matchHow } = __m["scenes/MatchScene.js"];
+function devRequested() {
+  try { return /[?&]dev(=|&|$)/.test(location.search) || /^#dev\b/.test(location.hash); } catch (e) { return false; }
+}
+// every gate match, the two-match ones as two entries, in floor order (심연's exhibition after 묵해 on the 8th)
+function devMatches() {
+  const out = [];
+  for (const [key, M] of Object.entries(SHIP_MATCH)) {
+    const n = M.steps ? M.steps.length : 1;
+    for (let s = 0; s < n; s++) out.push({ id: M.steps ? key + ':' + s : key, key, step: s, floor: M.floor, ex: key === 'simyeonEx', opp: M.opp, title: M.steps ? M.steps[s].title : M.title });
+  }
+  return out.sort((a, b) => a.floor - b.floor);
+}
+const DEV_AI = { auto: '원래대로', normal: '보통', hard: '어려움', expert: '전문가' };
+// where a player stands on reaching a floor (the floor proxies' guess: level 10 / 13 / 16 by wave, two points a level
+// spread over 기본 공격력, 체력, 스킬 공격력, 기절 저항, 테크닉, 맷집)
+const ARRIVE_LV = { 1: 10, 2: 13, 3: 16 };
+const ARRIVE_ORDER = ['atk', 'hp', 'grp', 'stun', 'rec', 'tough'];
+function devArrival(floor) {
+  const level = ARRIVE_LV[floor <= 3 ? 1 : floor <= 7 ? 2 : 3], lv = devZero();
+  for (let i = 0; i < (level - 1) * 2; i++) lv[ARRIVE_ORDER[i % ARRIVE_ORDER.length]]++;
+  return { level, lv };
+}
+function devZero(v = 0) { const lv = {}; for (const k in STAT_GROWTH) lv[k] = v; return lv; }
+function devDefaults() { const A = devArrival(10); return { match: 'godong', ai: 'auto', season: 1, style: 'all', level: A.level, lv: A.lv, fin: 10, entrance: 0, talk: 0, slotF: 1 }; }
+function tidy(S) {
+  const D = devDefaults(), o = Object.assign({}, D, S || {});
+  if (!devMatches().some(m => m.id === o.match)) o.match = D.match;
+  if (!DEV_AI[o.ai]) o.ai = 'auto';
+  if (!STYLE_BASE[o.style]) o.style = 'all';
+  o.season = o.season >= 2 ? 2 : 1;
+  o.level = clamp(Math.round(+o.level || 1), 1, 30);
+  o.fin = clamp(Math.round(+o.fin || 0), 0, 100);
+  const lv = devZero(); for (const k in lv) lv[k] = clamp(Math.round(+((o.lv || {})[k]) || 0), 0, 20); o.lv = lv;
+  return o;
+}
+// the career for a test: never saved
+function devCareer(S) {
+  S = tidy(S);
+  const bd = STYLE_BASE[S.style].build, look = Object.assign({}, LOOKS.rookie, { build: bd, scale: bd === 'heavy' ? 1.05 : 1 });   // the style's build, as the creation screen's '스타일에 맞춤'
+  const c = Career.create(0, { name: '테스트', style: S.style, look }, { scratch: true }), d = c.d;
+  Object.assign(d, { level: S.level, season: S.season, points: 0, fatigue: 0, injury: 0 });
+  d.flags.tutored = 1;
+  if (S.slotF) d.flags.slotF = 1;
+  Object.assign(d.lv, S.lv);
+  c.frontOnly();   // Q/E/R + K open by the level
+  return c;
+}
+// the match as its gate plays it, with the test's options on top
+function devConfig(S, game) {
+  S = tidy(S);
+  const c = devCareer(S), m = devMatches().find(x => x.id === S.match), M = SHIP_MATCH[m.key];
+  const W = Object.assign(Object.create(WorldScene.prototype), { c, game, player: { x: 600 }, npcs: [] });
+  const kind = m.ex ? 'shipEx' : 'ship', o = { kind, key: m.key, step: m.step, opp: M.opp, oppName: CHARACTERS[M.opp].name };
+  const cfg = W.matchConfig(kind, o);
+  if (S.ai !== 'auto') cfg.entrants[1].difficulty = S.ai;
+  cfg.entrants[0].fin = S.fin;
+  if (!cfg.exhibition) cfg.entrances = S.entrance ? c.entranceOpt(kind, o, { entrance: 1 }) : null;
+  if (!S.talk) { cfg.preTalk = null; cfg.talk = null; }
+  cfg.dev = 1;
+  return cfg;
+}
+// what the stats come to (the panel shows it beside each slider)
+function devStatText(st) {
+  const x = v => '×' + v.toFixed(2);
+  return { hp: String(Math.round(st.hp)), stun: String(Math.round(st.stun)), atk: x(st.atk), grp: x(st.grp), agi: `속도 ${x(st.spd)} · 점프 ${x(st.jump)}`, crit: (st.crit * 100).toFixed(1) + '%', rec: x(st.rec), tough: `일어나기 ${x(st.down)}`, fin: x(st.fin), brk: x(st.brk) };
+}
+function devResultText(res) {
+  if (!res) return '';
+  const r = res.result || {}, how = r.forfeit || r.how === 'forfeit' ? '기권' : matchHow[r.how] || r.how || '', t = Math.max(0, res.time || 0);
+  const head = res.won ? '승리' : res.draw ? '무승부' : '패배';
+  return `직전 경기: ${head}${how ? ' · ' + how : ''} · ${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+}
+
+// ---- the page ---------------------------------------------------------------------------------------------------
+class DevLabScene {
+  constructor(game) { this.game = game; this.t = 0; }
+  update(dt) { this.t += dt; }
+  draw(w, u) {
+    rect(w, '#05060f', 0, 0, VIEW_W, VIEW_H);
+    for (let i = 0; i < 6; i++) rect(w, i % 2 ? '#0a1024' : '#0c1430', 0, 250 + i * 18, VIEW_W, 18);
+    u.clearRect(0, 0, VIEW_W, VIEW_H);
+  }
+}
+let el = null, state = null, lastText = '';
+const CSS = `
+#devlab{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,96vw);max-height:94vh;overflow:auto;box-sizing:border-box;padding:16px 20px;background:rgba(8,11,26,.96);border:1px solid #3a4a8c;border-radius:6px;color:#c9d4ff;font:13px/1.45 system-ui,'Malgun Gothic',sans-serif;z-index:10}
+#devlab h1{margin:0 0 2px;font-size:18px;color:#3fe0d0}
+#devlab .sub{margin:0 0 12px;color:#7d89b8;font-size:12px}
+#devlab .row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:8px 0}
+#devlab label{display:flex;align-items:center;gap:6px}
+#devlab select,#devlab button,#devlab input[type=number]{background:#111936;color:#e8ecff;border:1px solid #3a4a8c;border-radius:4px;padding:4px 6px;font:inherit}
+#devlab select#dlMatch{min-width:360px;max-width:100%}
+#devlab button{cursor:pointer}
+#devlab button:hover{border-color:#3fe0d0}
+#devlab .go{background:#0f5a52;border-color:#3fe0d0;color:#fff;font-weight:700;padding:8px 18px;font-size:15px}
+#devlab fieldset{border:1px solid #26305e;border-radius:5px;margin:10px 0;padding:8px 12px}
+#devlab legend{color:#ffb347;padding:0 4px}
+#devlab .stats{display:grid;grid-template-columns:110px 1fr 34px 150px;gap:4px 10px;align-items:center}
+#devlab .stats input[type=range]{width:100%}
+#devlab .val{color:#fff;text-align:right;font-variant-numeric:tabular-nums}
+#devlab .eff{color:#8fe8c8;font-variant-numeric:tabular-nums}
+#devlab .res{margin:8px 0 0;color:#ffd27a;min-height:1.2em}
+#devlab .info{color:#7d89b8;font-size:12px}
+#devlab a{color:#7da8ff}
+`;
+function build(game) {
+  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  el = document.createElement('div'); el.id = 'devlab';
+  const floors = {}; for (const m of devMatches()) (floors[m.floor] = floors[m.floor] || []).push(m);
+  const matchOpts = Object.keys(floors).sort((a, b) => a - b).map(n => `<optgroup label="${(FLOORS[n] && FLOORS[n].name) || n + '층'}">${floors[n].map(m => `<option value="${m.id}">${m.title} (${CHARACTERS[m.opp].name})</option>`).join('')}</optgroup>`).join('');
+  const sel = (id, obj) => `<select id="${id}">${Object.entries(obj).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`;
+  const styles = {}; for (const k in STYLE_BASE) styles[k] = STYLE_BASE[k].label;
+  el.innerHTML = `<h1>개발자 테스트 — 리바이어던</h1>
+<p class="sub">층 경기를 바로 시작합니다. 여기서 만든 선수는 저장되지 않습니다(저장 슬롯은 그대로). 경기 중 Esc → 기권하면 이 화면으로 돌아옵니다.</p>
+<div class="row"><label>경기 <select id="dlMatch">${matchOpts}</select></label></div>
+<div class="row"><label>상대 AI ${sel('dlAi', DEV_AI)}</label><label>시즌 ${sel('dlSeason', { 1: '1시즌', 2: '2시즌 이상' })}</label><span class="info" id="dlAiInfo"></span></div>
+<fieldset><legend>선수</legend>
+<div class="row"><label>스타일 ${sel('dlStyle', styles)}</label><label>레벨 <input type="range" id="dlLevel" min="1" max="30"><span class="val" id="dlLevelV"></span></label><span class="info">레벨: 잡기 칸 Q·E·R(4·8·12)과 부상 저항</span></div>
+<div class="stats" id="dlStats"></div>
+<div class="row"><button id="dlArrive">이 층 도착 무렵 (추정)</button><button data-all="0">모두 0</button><button data-all="10">모두 10</button><button data-all="20">모두 최대 (20)</button><span class="info" id="dlSum"></span></div>
+</fieldset>
+<div class="row"><label>시작 에너지 <input type="range" id="dlFin" min="0" max="100" step="5"><span class="val" id="dlFinV"></span></label><label><input type="checkbox" id="dlSlotF"> F+K 잡기 칸</label><label><input type="checkbox" id="dlEnt"> 입장 연출</label><label><input type="checkbox" id="dlTalk"> 경기 전 대화</label></div>
+<div class="row"><button class="go" id="dlGo">경기 시작 (Enter)</button><a href="./">일반 게임으로</a></div>
+<div class="res" id="dlRes"></div>`;
+  document.body.appendChild(el);
+  const $ = id => el.querySelector('#' + id);
+  // the page's keys stay on the page (the game reads keys on the window); Enter starts the match wherever the focus is
+  // (but on a button, a link or a list, which take it themselves), and the game never sees that Enter
+  for (const t of ['keydown', 'keyup']) el.addEventListener(t, e => e.stopPropagation());
+  window.addEventListener('keydown', e => {
+    if (el.style.display === 'none' || e.key !== 'Enter' || e.repeat || /^(BUTTON|A|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
+    e.preventDefault(); e.stopPropagation(); start(game);
+  }, true);
+  const rows = Object.keys(STAT_GROWTH).map(k => `<span>${STAT_GROWTH[k][1]}</span><input type="range" min="0" max="20" data-k="${k}"><span class="val" data-v="${k}"></span><span class="eff" data-e="${k}"></span>`).join('');
+  $('dlStats').innerHTML = rows;
+  const set = (f) => { f(state); state = tidy(state); Save.set('devlab', state); paint(); };
+  $('dlMatch').onchange = e => set(S => { S.match = e.target.value; });
+  $('dlAi').onchange = e => set(S => { S.ai = e.target.value; });
+  $('dlSeason').onchange = e => set(S => { S.season = +e.target.value; });
+  $('dlStyle').onchange = e => set(S => { S.style = e.target.value; });
+  $('dlLevel').oninput = e => set(S => { S.level = +e.target.value; });
+  $('dlFin').oninput = e => set(S => { S.fin = +e.target.value; });
+  $('dlSlotF').onchange = e => set(S => { S.slotF = e.target.checked ? 1 : 0; });
+  $('dlEnt').onchange = e => set(S => { S.entrance = e.target.checked ? 1 : 0; });
+  $('dlTalk').onchange = e => set(S => { S.talk = e.target.checked ? 1 : 0; });
+  el.querySelectorAll('#dlStats input').forEach(i => { i.oninput = e => set(S => { S.lv[e.target.dataset.k] = +e.target.value; }); });
+  el.querySelectorAll('button[data-all]').forEach(b => { b.onclick = () => set(S => { S.lv = devZero(+b.dataset.all); }); });
+  $('dlArrive').onclick = () => set(S => { const m = devMatches().find(x => x.id === S.match), A = devArrival(m.floor); S.level = A.level; S.lv = A.lv; });
+  $('dlGo').onclick = () => start(game);
+}
+function paint() {
+  const S = state, $ = id => el.querySelector('#' + id);
+  $('dlMatch').value = S.match; $('dlAi').value = S.ai; $('dlSeason').value = String(S.season); $('dlStyle').value = S.style;
+  $('dlLevel').value = S.level; $('dlLevelV').textContent = S.level;
+  $('dlFin').value = S.fin; $('dlFinV').textContent = S.fin;
+  $('dlSlotF').checked = !!S.slotF; $('dlEnt').checked = !!S.entrance; $('dlTalk').checked = !!S.talk;
+  const eff = devStatText(devCareer(S).stats);
+  for (const k in S.lv) { el.querySelector(`input[data-k="${k}"]`).value = S.lv[k]; el.querySelector(`[data-v="${k}"]`).textContent = S.lv[k]; el.querySelector(`[data-e="${k}"]`).textContent = eff[k]; }
+  const sum = Object.values(S.lv).reduce((a, b) => a + b, 0);
+  $('dlSum').textContent = `능력치 합계 ${sum} (레벨 ${S.level}까지 오르며 받는 포인트 ${(S.level - 1) * 2})`;
+  const m = devMatches().find(x => x.id === S.match), L = SHIP_MATCH[m.key].lv || [];
+  $('dlAiInfo').textContent = `이 경기의 원래 AI: ${DEV_AI[L[S.season >= 2 ? 1 : 0]] || '보통'}`;
+  $('dlRes').textContent = lastText;
+}
+function start(game) {
+  const cfg = devConfig(state, game);
+  el.style.display = 'none';
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const cv = document.getElementById('game'); if (cv) cv.focus();
+  game.playMatch(cfg, res => { lastText = devResultText(res); openDevLab(game); });
+}
+function openDevLab(game) {
+  if (!state) state = tidy(Save.get('devlab', null));
+  if (!el) build(game);
+  paint();
+  el.style.display = '';
+  if (game.audio && game.audio.music) game.audio.music(null);
+  game.go(() => new DevLabScene(game));
+}
+
+return { devRequested, devMatches, devArrival, devZero, devDefaults, devCareer, devConfig, devStatText, devResultText, openDevLab, DEV_AI };
+})();
 // ---- main.js
 __m["main.js"] = (function () {
 // Entry point: builds the game and wires the top-level flow (title, quick match, career).
@@ -25706,6 +25907,7 @@ const { CreateScene } = __m["world/CreateScene.js"];
 const { TutorialOffer } = __m["scenes/Tutorial.js"];
 const { OnlineScene } = __m["scenes/OnlineScene.js"];
 const { EndingScene } = __m["scenes/EndingScene.js"];
+const { devRequested, openDevLab } = __m["scenes/DevLab.js"];
 const canvas = document.getElementById('game');
 const game = new GameManager(canvas);
 game.toTitle = () => game.go(() => new TitleScene(game, { hasSave: anyCareer(), onCareer: kind => startCareer(kind), onSlots: mode => game.go(() => new SlotScene(game, mode, { onPick: (k, n, ok) => startCareer(k, null, n, ok) })) }));
@@ -25727,6 +25929,8 @@ function startCareer(kind, given, slot, confirmed) {
   }, n, !!confirmed));
 }
 game.startCareer = startCareer;
+// the developer's test page ('?dev' in the address): the LEVIATHAN matches straight away, a career made on the spot
+if (devRequested()) game.toTitle = () => openDevLab(game);
 game.toTitle();
 game.start();
 // Test hook: step the game by hand from the console or a test driver.

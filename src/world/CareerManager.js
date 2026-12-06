@@ -173,8 +173,10 @@ export function latestSlot() { let best = 0, at = -1; for (let n = 1; n <= SLOTS
 export function deleteCareer(n) { Save.del(saveKey(n)); Save.del(saveKey(n) + '.chk'); if (n === 1) for (const k of LEGACY) { Save.del(k); Save.del(k + '.chk'); } }
 
 export class Career {
-  static create(n, setup) {
+  // o.scratch: a career that is never saved (the developer's test page, ?dev: scenes/DevLab.js)
+  static create(n, setup, o = {}) {
     const c = new Career();
+    if (o.scratch) c.scratch = true;
     const S = STYLE_BASE[setup.style] || STYLE_BASE.all;
     Object.assign(c.d, {
       saveSlot: n, name: setup.name || '신인', style: setup.style || 'all', look: setup.look, created: Date.now(),
@@ -240,6 +242,7 @@ export class Career {
   markStory(e) { const st = this.d.story || (this.d.story = {}); if (st.lost) return; if (!st.firstMatch) st.firstMatch = e; if (e.won && !st.firstWin) st.firstWin = e; if (!e.won && !e.draw && !st.firstLoss) st.firstLoss = e; }
   // d.slot is the time of day (0 morning, 1 afternoon, 2 evening); the save slot is d.saveSlot.
   save(checkpoint) {
+    if (this.scratch) return;
     const n = this.d.saveSlot || 1;
     this.d.savedAt = Date.now();
     Save.set(saveKey(n), this.d);
